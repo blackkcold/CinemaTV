@@ -2,6 +2,7 @@ package dev.cinematv.data.library
 
 import dev.cinematv.data.MediaItem
 import dev.cinematv.data.TvSource
+import dev.cinematv.data.ratings.Rating
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,6 +29,17 @@ object MediaItemCodec {
         .put("ratingPublic", item.ratingPublic)
         .put("mediaTypeKnown", item.mediaTypeKnown).put("catalogProvider", item.catalogProvider)
         .put("catalogAttribution", item.catalogAttribution).put("catalogLicenseExpiresAt", item.catalogLicenseExpiresAt)
+        .put("ratings", JSONArray().apply {
+            item.ratings.take(8).forEach { rating ->
+                put(JSONObject()
+                    .put("source", rating.source).put("kind", rating.kind)
+                    .put("score", rating.score).put("scale", rating.scale)
+                    .put("votes", rating.votes ?: JSONObject.NULL)
+                    .put("attribution", rating.attribution).put("url", rating.url)
+                    .put("licenseExpiresAt", rating.licenseExpiresAt)
+                    .put("fetchedAt", rating.fetchedAt))
+            }
+        })
 
     fun decode(value: String): MediaItem = decode(JSONObject(value))
 
@@ -41,6 +53,27 @@ object MediaItemCodec {
             ids.keys().asSequence().mapNotNull { key ->
                 ids.optString(key).takeIf(String::isNotBlank)?.let { key to it }
             }.toMap()
+        }.orEmpty()
+        val ratings = j.optJSONArray("ratings")?.let { array ->
+            (0 until array.length()).mapNotNull { index ->
+                val rating = array.optJSONObject(index) ?: return@mapNotNull null
+                val source = rating.optString("source").trim()
+                val kind = rating.optString("kind").trim()
+                val score = rating.optDouble("score", Double.NaN)
+                val scale = rating.optInt("scale", 0)
+                if (source.isBlank() || kind.isBlank() || !score.isFinite() || scale !in 1..100) {
+                    null
+                } else {
+                    Rating(
+                        source = source, kind = kind, score = score, scale = scale,
+                        votes = if (rating.isNull("votes")) null else rating.optInt("votes").takeIf { it >= 0 },
+                        attribution = rating.optString("attribution"),
+                        url = rating.optString("url"),
+                        licenseExpiresAt = rating.optLong("licenseExpiresAt").coerceAtLeast(0),
+                        fetchedAt = rating.optLong("fetchedAt").coerceAtLeast(0),
+                    )
+                }
+            }.take(8)
         }.orEmpty()
         return MediaItem(
             id = j.optString("id"), title = j.optString("title"),
@@ -60,7 +93,8 @@ object MediaItemCodec {
             ratingPublic = j.optBoolean("ratingPublic", false),
             mediaTypeKnown = j.optBoolean("mediaTypeKnown", true),
             catalogProvider = j.optString("catalogProvider"), catalogAttribution = j.optString("catalogAttribution"),
-            catalogLicenseExpiresAt = j.optLong("catalogLicenseExpiresAt")
+            catalogLicenseExpiresAt = j.optLong("catalogLicenseExpiresAt").coerceAtLeast(0),
+            ratings = ratings
         )
     }
 

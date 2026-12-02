@@ -1,5 +1,6 @@
 package dev.cinematv.data
 
+import dev.cinematv.data.ratings.RatingSources
 import java.text.Normalizer
 import java.util.Locale
 
@@ -220,9 +221,12 @@ data class SearchHit(
  * deliberately narrower than [withoutDoubanHomeBadges], which also strips catalog attribution.
  */
 internal fun MediaItem.withoutDoubanBadges(): MediaItem {
-    if (RatingPolicy.normalizeProvider(ratingSource) != "douban" && doubanTopRank == null) return this
+    val doubanRatings = ratings.filter { RatingSources.normalize(it.source) == RatingSources.DOUBAN }
+    if (RatingPolicy.normalizeProvider(ratingSource) != "douban" && doubanTopRank == null &&
+        doubanRatings.isEmpty()) return this
     return copy(rating = "", ratingSource = "", doubanTopRank = null,
-        ratingLicenseExpiresAt = 0L, ratingPublic = false)
+        ratingLicenseExpiresAt = 0L, ratingPublic = false,
+        ratings = ratings.filterNot { RatingSources.normalize(it.source) == RatingSources.DOUBAN })
 }
 
 /**

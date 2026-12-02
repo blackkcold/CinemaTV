@@ -1,5 +1,7 @@
 package dev.cinematv.data
 
+import dev.cinematv.data.ratings.Rating
+
 data class TvSource(
     val key: String,
     val name: String,
@@ -53,7 +55,12 @@ data class MediaItem(
     /** Explicit provider episode identifiers, aligned with episodes. Never generated from position. */
     val episodeIds: List<String> = emptyList(),
     /** True only when a successful detail response supplied an authoritative playlist, even empty. */
-    val playlistKnown: Boolean = false
+    val playlistKnown: Boolean = false,
+    /**
+     * Bounded, source-labelled scores. Each entry keeps its own provider, kind and scale; do not
+     * collapse them into [rating]. Empty means no multi-source score is known yet.
+     */
+    val ratings: List<Rating> = emptyList()
 ) {
     /**
      * Per-instance memo for the provider+id digest. Kept outside the data-class

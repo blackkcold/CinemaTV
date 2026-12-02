@@ -1,5 +1,7 @@
 package dev.cinematv.data
 
+import dev.cinematv.data.ratings.RatingSources
+
 /**
  * Douban is a separate chain. A public Douban score, rank or catalogue attribution may appear
  * where the user asked for Douban; it must never decorate a home rail or a continue-watching
@@ -12,7 +14,9 @@ fun MediaItem.withoutDoubanHomeBadges(): MediaItem {
     // second string table that would drift.
     val doubanRating = RatingPolicy.normalizeProvider(ratingSource) == "douban"
     val doubanCatalog = RatingPolicy.normalizeProvider(catalogProvider) == "douban-public"
-    if (!doubanRating && !doubanCatalog && doubanTopRank == null) return this
+    val nonDoubanRatings = ratings.filter { RatingSources.normalize(it.source) != RatingSources.DOUBAN }
+    if (!doubanRating && !doubanCatalog && doubanTopRank == null &&
+        nonDoubanRatings.size == ratings.size) return this
     return copy(
         rating = if (doubanRating) "" else rating,
         ratingSource = if (doubanRating) "" else ratingSource,
@@ -20,6 +24,7 @@ fun MediaItem.withoutDoubanHomeBadges(): MediaItem {
         ratingLicenseExpiresAt = if (doubanRating) 0L else ratingLicenseExpiresAt,
         doubanTopRank = null,
         catalogProvider = if (doubanCatalog) "" else catalogProvider,
-        catalogAttribution = if (doubanCatalog) "" else catalogAttribution
+        catalogAttribution = if (doubanCatalog) "" else catalogAttribution,
+        ratings = nonDoubanRatings
     )
 }
