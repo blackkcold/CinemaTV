@@ -1,10 +1,12 @@
 # CinemaTV release acceptance scope
 
-Status: **v0.8.0 stable released with the evidence and limits below.**
-Dev **0.8.0-dev.2 / code12** is a separate published prerelease with its scoped
-acceptance below. The stable feed is public; Dev12 requires manual APK download
-while channel-dev remains unpublished. Dev11 remains unpublished. Stable and main
-exclude the account module.
+Status: **v0.9.0 stable released with the evidence and limits below.**
+Dev **0.9.0-dev.5 / code 18** is the latest published prerelease with its scoped
+acceptance below. A **0.10.0 / code 19** stable candidate is prepared on
+`stable/v0.10.0-candidate`; it is not published until signing and the release record.
+The stable feed is public but its 2026-12-02 manifest has expired; the next stable
+publication refreshes it. channel-dev has not been published. Dev11 remains unpublished.
+Stable and main contain no personal-account module.
 This is not physical Android TV, codec/HDR or hardware-performance certification.
 A stable channel label does not mean every possible device or workflow was tested.
 

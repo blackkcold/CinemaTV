@@ -254,16 +254,16 @@ versionCode sequence:
 
 | Invocation | Channel | Version | Code | Output | Published |
 |---|---|---|---|---|---|
-| no argument (unchanged default), or `stable` | stable | `0.9.0` | `16` | `candidate/` | yes, `v0.9.0` |
-| `dev` | dev | `0.9.0-dev.5` | `18` | `candidate-dev/` | yes, `v0.9.0-dev.5` |
+| no argument (unchanged default), or `stable` | stable | `0.10.0` | `19` | `candidate/` | reserved, signing pending |
+| `dev` | dev | `0.10.0-dev.1` | `20` | `candidate-dev/` | reserved |
 
 The stable candidate is built from `main`, which carries the accepted `dev-compose`
 payload. The personal-account module was removed from both lines by `95376a5`; the
 Gradle stable guard remains as a regression fence even though those paths are absent. Codes 10 (`v0.8.0`), 12 (`v0.8.0-dev.2`), 13 (the archived TV Web build),
 14 (`v0.9.0-dev.2`), 15 (`v0.9.0-dev.3`), 16 (`v0.9.0`), 17 (`v0.9.0-dev.4`) and
 18 (`v0.9.0-dev.5`) are public. Code 16 is the highest published stable build and
-code 18 the highest published Dev build, so 19 is the next reservation and no other
-candidate may reuse it.
+code 18 the highest published Dev build. 19 is reserved for stable 0.10.0 and 20 for
+the next Dev candidate; no other candidate may reuse them.
 
 The dedicated stable and dev CI jobs check out the exact workflow SHA (the tested
 merge commit on a PR), not a moving branch. Each builds release bytes with the
