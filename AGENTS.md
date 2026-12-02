@@ -24,7 +24,7 @@ from `archive/tv-web-5c24360`, never by re-creating the tree.
 7. Glass production path is `backdrop` + `ProductionGlassScene` + `cinemaGlassMaterial` + `ProductionGlassPolicy`. Do not add Haze/Liquid or upgrade Compose/Kotlin/compileSdk as part of migration. `AUTO` may stay BLUR; Full requires API33+ and ENHANCED. Dialog and player overlays stay Basic.
 8. Glass selection principle: feature-first. G1/G2/G5 implement the full glass intent first, including large-area Blur/Full panels; performance limits (area caps, one-panel, Basic fallback) are introduced only after measurement in G6. Hard constraints: Dialog and player overlays stay Basic; never sample the video Surface; API fallback still applies. Quality tiers must not change focus, Back, favorites, source switching or playback rules.
 9. `dev-compose` is the only development mainline and the Dev-channel source. Every feature, fix, performance and test branch derives from it and opens its PR against it. `dev` is retired as of 2026-11-25; its historical commits remain in `dev-compose`, and the TV Web route is archived at `archive/tv-web-5c24360`. `main` is the Stable release line and accepts only reviewed release candidates. Never force-push a shared branch. Do not work on `feature/hybrid-tv-liquid-glass-complete`; it is historical. Push coherent incremental commits; never overwrite working history.
-10. Keep the Douban personal-account experiment dev-only: `data/douban` and `ui/douban` are refused by the stable source guard, and unaccepted personal-account code must never merge into `main`. The anonymous public-list channel (`data/doubanchart`) and the diagnostic log (`diagnostics/`, `ui/diagnostics/`) carry no account state and ship in both channels.
+10. The Douban personal-account experiment was removed from both lines by `95376a5`; `data/douban` and `ui/douban` are absent from `dev-compose` and `main`. The stable source guard remains as a regression fence: unaccepted personal-account code must never merge into `main`. The anonymous public-list channel (`data/doubanchart`) and the diagnostic log (`diagnostics/`, `ui/diagnostics/`) carry no account state and ship in both channels.
 11. MIT licensing applies. Do not copy GPL DpadTV/FongMi/Jellyfin implementation code or redistribute third-party proprietary fonts/assets.
 12. Compile and test the exact candidate with GitHub Actions before claiming success. A source commit is not a tested APK; emulator results are not physical TV certification.
 13. Keep the existing public package and fixed signing identity for installable Dev releases. All private signing material stays outside GitHub, Actions, artifacts and logs. Do not bypass signing gates, publish a differently signed same-package APK as an upgrade, or fabricate performance results.
@@ -36,7 +36,7 @@ from `archive/tv-web-5c24360`, never by re-creating the tree.
 ## Current plan and branch state
 
 - Governing plan: `docs/superpowers/plans/2026-11-07-native-tv-consolidation-reviewed.md` (the reviewed revision; it supersedes the original plan wherever they differ).
-- Branch: `dev-compose` @ `7e2d831` (re-verified 2026-11-23). Ahead/behind counts change on every merge, so read them from git rather than from this file. The native TV surfaces, the reviewed plan, the capture protocol and the refreshed goldens are on this branch. The transitional `dev` branch was retired on 2026-11-25; its tip `7d3ec00` is an ancestor of `dev-compose`. Use `dev-compose` for development and `main` for Stable.
+- Branch: `dev-compose` @ `0891376` (re-verified 2026-12-02). Ahead/behind counts change on every merge, so read them from git rather than from this file. The native TV surfaces, the reviewed plan, the capture protocol and the refreshed goldens are on this branch. The transitional `dev` branch was retired on 2026-11-25; its tip `7d3ec00` is an ancestor of `dev-compose`. Use `dev-compose` for development and `main` for Stable.
 - Branch roles: `dev-compose` develops and publishes the Dev channel; `main` holds Stable; the transitional `dev` branch is retired. Dev and Stable share one package name and one signing identity, with a single monotonically increasing versionCode ledger.
 - Baseline tag: `baseline/native-tv-8787e1e` marks the G0 governance state (tested source `6bc1c7f`, identical tree). Never move it.
 - Web archive tag: `archive/tv-web-5c24360` exists (created 2026-11-24; original hybrid APK and fingerprint in the same-named release). G4 deletion was completed 2026-11-25; do not move the tag.
@@ -73,11 +73,11 @@ Device QA:
 - `app/src/main/java/dev/cinematv/ui/TvPlayerPage.kt`: native Media3 player UI and overlay.
 - `app/src/main/java/dev/cinematv/playback/`: Media3 factory, cache and lifecycle.
 - `app/src/main/java/dev/cinematv/data/`: source schemas, authenticated adapters and persistence; provider decoding stays here.
-- `app/src/main/java/dev/cinematv/ui/douban/`: Douban official login using system WebView; no JS bridge; dev-only.
+- `app/src/main/java/dev/cinematv/ui/douban/`: removed with the personal-account experiment on 2026-11-25; recover only from history, never re-create it on the mainline.
 - `app/src/main/java/dev/cinematv/ui/update/` and `data/update/`: updater and installer.
 - `app/src/main/java/dev/cinematv/hybrid/` and `frontend/tv-web/`: removed in G4 on 2026-11-25; recover only from `archive/tv-web-5c24360`; never re-create on the mainline.
 - `backend/tv-bff/`: optional metadata service.
-- `docs/superpowers/plans/2026-11-07-native-tv-consolidation-reviewed.md`: current plan; G4 completed 2026-11-25 under the owner G3.4 waiver; G6 remains.
+- `docs/superpowers/plans/2026-11-07-native-tv-consolidation-reviewed.md`: current plan; G4 completed 2026-11-25 under the owner G3.4 waiver; G6.3/G6.5 evidenced on `8868d91` (`docs/evidence/2026-12-02-g6.3-g6.5-matrix.md`); G6.4 T-gate optional and not run.
 - `docs/GLASS_PRODUCTION.md`: current glass doc; `docs/GLASS_V4.md`: V4 depth/lens contract, reconciled in G6.4.
 - `docs/UPDATE_CHANNELS.md`: external signing, versionCode ledger and channel safety.
 - `docs/TEST_PLAN.md`: the single test-plan entry point (layers, TV AVD, E-gate/T-gate boundaries, triage).

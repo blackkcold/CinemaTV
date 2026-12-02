@@ -133,8 +133,10 @@ composition only through a debug-only entry, and that is never TV certification.
 6. A T-gate receipt is optional. When no physical run happened, the release notes say so;
    no emulator result is ever relabeled as physical.
 
-## Known open items (2026-11-23)
+## Known open items (2026-12-02)
 
+- G6.3/G6.5 evidence for source `8868d91` is recorded in
+  `docs/evidence/2026-12-02-g6.3-g6.5-matrix.md`; `tv4k` needed the documented rerun.
 - `tier-direct` sampling: one FULL run paired 4/6 while two `input-causality` runs on the same
   build paired 6/6 and 5/6. Treat `tier-direct` as a tier check and `input-causality` as the
   latency sample; investigate the 450 ms window under FULL before tightening anything.
@@ -229,9 +231,9 @@ Measured A/B on the same commit and lane, from the JUnit XML of each run:
 | `45960680901` (full CI) | failed at the 15 s wait | 31.982 s |
 | `45966092461` (re-run) | passed, continued past it | 58.989 s |
 
-The passing run is the slower one, so "4K software rendering is too slow" is not established:
-the failing run only looks shorter because it aborts at the timeout. The XML records one wall
-time per test case and nothing per statement, so there is no measurement of how long this
-particular wait actually needs. **Do not raise the 15 s budget on this evidence** — a wider
-budget would hide the race instead of removing it. The durable fix is to wait on a deterministic
-signal (the recommendation build completing) rather than on a producer that runs after it.
+The durable fix is implemented in this branch. `loadHome()` now bumps `homeSettledGeneration`
+after it has joined the asynchronous ranker and decided the hero, and the shared test helper
+waits on that signal instead of on `focused`. `focused` is not a load signal: several producers
+write it, and it legitimately stays null when the ranker returns no rows. The 15 s budget is
+unchanged; the test now distinguishes "the load did not settle" from "the load settled without
+a hero", and it still removes the seeded favorite at the end.

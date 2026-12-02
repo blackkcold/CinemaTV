@@ -17,9 +17,12 @@ on:
     - cron: '40 3 * * 1'
 permissions:
   contents: read
+  actions: read
 concurrency:
   # A reusable workflow must never share its caller's concurrency group.
-  group: cinematv-device-ui-${{ github.ref }}
+  # Include the target so independent single-lane diagnostics do not cancel
+  # each other; a duplicate of the same target still does.
+  group: cinematv-device-ui-${{ github.ref }}-${{ inputs.target || 'all' }}
   cancel-in-progress: true
 jobs:
   select-devices:
@@ -36,8 +39,14 @@ jobs:
       - id: select
         env:
           QA_TARGET: ${{ inputs.target || 'all' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          MATRIX=$(python3 scripts/qa-device-matrix.py "$QA_TARGET")
+          TARGET="$QA_TARGET"
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            LAST=$(gh api "repos/${{ github.repository }}/actions/workflows/tv-smoke.yml/runs?event=schedule&branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""' 2>/dev/null || true)
+            TARGET=$(python3 scripts/scheduled-matrix-target.py "${{ github.sha }}" "$LAST" "$TARGET")
+          fi
+          MATRIX=$(python3 scripts/qa-device-matrix.py "$TARGET")
           printf 'matrix=%s\n' "$MATRIX" >> "$GITHUB_OUTPUT"
   instrumented:
     name: UI / ${{ matrix.name }}
@@ -58,6 +67,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+          # One writer avoids the ReserveCacheError storms when the full matrix
+          # starts eight lanes at once; the rest only read the shared cache.
+          cache-read-only: ${{ matrix.name != 'phone' }}
       - name: Restore pinned offline Noto fonts
         uses: actions/cache@v4
         with:

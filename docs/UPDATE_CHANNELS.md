@@ -1,12 +1,13 @@
 # Stable / dev updates
 
-Published APKs are [stable **0.8.0 / code 10**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.8.0)
-and [dev **0.8.0-dev.2 / code 12**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.8.0-dev.2). Dev11 remains an unpublished
-acceptance target. The stable feed is public; Dev12 currently requires a manual
-APK download because channel-dev has not been published. Dev12 includes a
-default-OFF personal-account experiment;
-`main` and stable do not contain that module. Both use the public identity in
-`release/signing-identity.json`; private signing material remains outside GitHub.
+Published APKs are [stable **0.9.0 / code 16**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0)
+and [dev **0.9.0-dev.5 / code 18**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0-dev.5).
+Both use the public identity in `release/signing-identity.json`; private signing
+material remains outside GitHub. The stable feed is public, but its published manifest
+expired on 2026-12-02 09:33:33 UTC; refreshing it is part of the next stable release.
+The Dev channel requires a manual APK download because channel-dev has not been published.
+Neither line contains the personal-account experiment (removed by `95376a5`); the
+anonymous public-list channel and the diagnostic log ship in both.
 This release APK explicitly enables user-initiated update checks. Ordinary builds
 still default to disabled network updates, and debug APKs always disable them.
 
@@ -243,10 +244,10 @@ export/import migration needs to exist before offering a data-preserving move.
 
 ## Public unsigned candidate transfer
 
-The following is the main-branch candidate path for stable10 and unpublished
-dev11, not the Dev12 download/build path. Dev12 was built separately from the
-dev branch with the account-candidate workflow; its source and build receipt are
-linked in the [Dev12 release](https://github.com/blackkcold/CinemaTV/releases/tag/v0.8.0-dev.2).
+The following is the candidate path used for the published stable 0.9.0 and dev
+0.9.0-dev.5 builds. Earlier Dev12 was built separately with the account-candidate
+workflow; that module has since been removed, and no account candidate path is
+current.
 
 `build-unsigned-candidate.sh` supports these two entries in one global
 versionCode sequence:
@@ -257,9 +258,8 @@ versionCode sequence:
 | `dev` | dev | `0.9.0-dev.5` | `18` | `candidate-dev/` | yes, `v0.9.0-dev.5` |
 
 The stable candidate is built from `main`, which carries the accepted `dev-compose`
-payload and still refuses the Douban personal-account sources. The dev candidate is
-built from `dev-compose` and may include that dev-only experiment, matching the Gradle
-channel guard. Codes 10 (`v0.8.0`), 12 (`v0.8.0-dev.2`), 13 (the archived TV Web build),
+payload. The personal-account module was removed from both lines by `95376a5`; the
+Gradle stable guard remains as a regression fence even though those paths are absent. Codes 10 (`v0.8.0`), 12 (`v0.8.0-dev.2`), 13 (the archived TV Web build),
 14 (`v0.9.0-dev.2`), 15 (`v0.9.0-dev.3`), 16 (`v0.9.0`), 17 (`v0.9.0-dev.4`) and
 18 (`v0.9.0-dev.5`) are public. Code 16 is the highest published stable build and
 code 18 the highest published Dev build, so 19 is the next reservation and no other
@@ -280,6 +280,30 @@ the signed APK's package/channel/version/minSdk and approved public certificate,
 and record its new hash. Only the signed bytes can undergo final installer/device
 acceptance. The unsigned candidate, test-key fixtures and earlier debug evidence
 are never a production release. The candidate job does not publish or certify it.
+
+## Release provenance preflight
+
+A release is published only from an **annotated** tag whose source matches the
+unsigned receipt. A docs-only commit may legitimately follow the tested source, so
+commit SHAs alone cannot prove this; the trees can, because documentation never
+changes them.
+
+```sh
+python3 scripts/updates/verify-release-provenance.py \
+  --tag v0.10.0 --receipt candidate/unsigned-receipt.json
+```
+
+The check requires `tag:app/src`, `tag:backdrop/src` and `tag:app/build.gradle.kts`
+to equal the receipt's `applicationSourceTree`, `backdropSourceTree` and
+`applicationBuildBlob`, and the receipt's `sourceCommit` to be an ancestor of the
+tag's peeled commit. A lightweight tag fails. Create the tag on the exact candidate
+commit (or a docs-only descendant) and create the GitHub release with that explicit
+commit as the target; never use a moving branch such as `main` as the target.
+
+`v0.9.0-dev.5` has exactly this defect: its published tag points at `9bd1a4b`, the
+0.9.0 documentation commit on `main`, not at the tested source. It is recorded in
+`docs/evidence/2026-12-02-dev5-tag-provenance.md` and is not rewritten. `v0.9.0-dev.4`
+is annotated and correct; use it as the pattern.
 
 ## Fixed public release identity
 

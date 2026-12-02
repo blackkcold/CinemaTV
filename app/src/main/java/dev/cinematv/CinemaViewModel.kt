@@ -277,6 +277,13 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     var recommendationSnapshots by mutableStateOf<List<Pair<String, LocalRecommendationSnapshot>>>(emptyList())
         private set
     private var recommendationJob: Job? = null
+    /**
+     * Bumped once per home load that joined the ranker and decided the hero. Test-observable only:
+     * no product surface reads it. [focused] is not this signal — several producers write it, and
+     * it stays null when the ranker legitimately returns no rows.
+     */
+    var homeSettledGeneration by mutableIntStateOf(0)
+        private set
     var recommendationReasons by mutableStateOf<Map<String, String>>(emptyMap())
         private set
     var searchHits by mutableStateOf<List<SearchHit>>(emptyList())
@@ -835,6 +842,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
             }
             if (generation != browseGeneration) return@launch
             if (focused == null) focused = featured.firstOrNull()
+            // This load has joined the ranker and decided the hero. The counter is bumped after
+            // the assignment above, in the same main-thread frame, so a reader that observes the
+            // new count has also observed the hero decision.
+            homeSettledGeneration++
             featured.firstOrNull()?.let { first ->
                 try {
                     val enhanced = repo.enrichMetadata(first)

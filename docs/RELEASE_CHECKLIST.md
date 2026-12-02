@@ -26,7 +26,21 @@ A stable channel label does not mean every possible device or workflow was teste
 | Unpublished acceptance target | `0.8.0-dev.1`, code `11`; not a download/release |
 | Unpublished dev target signed SHA-256 | `1bd9f3f6fb28d7d9c62fb14bfa79682e5a0c6213e79081a132298c1063249262` |
 
-## Optional physical-TV QA (owner-run)
+## Release provenance (required before publication)
+
+- [ ] The release tag is **annotated** and sits on the exact candidate commit (or a
+  docs-only descendant):
+  `git cat-file -t <tag>` prints `tag`, never `commit`.
+- [ ] `python3 scripts/updates/verify-release-provenance.py --tag <tag> --receipt <candidate/unsigned-receipt.json>`
+  prints `provenance OK`. It compares `app/src`, `backdrop/src` and
+  `app/build.gradle.kts` against the receipt and requires the tested source to be an
+  ancestor of the tag.
+- [ ] The GitHub release was created with that exact commit as the target, never with
+  `--target main`.
+- [ ] The provenance record and the tag object/peeled commit are written into the release
+  evidence file.
+
+## Optional physical-TV acceptance (owner-run)
 
 This list is optional. CI device lanes and the signed-artifact checks are the release
 gate; the items below are for a physical run when the owner chooses to do one, and
