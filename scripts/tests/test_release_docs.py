@@ -8,7 +8,7 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-STABLE_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0'
+STABLE_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.10.0'
 DEV_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0-dev.5'
 
 
@@ -37,7 +37,7 @@ class ReleaseDocsTest(unittest.TestCase):
         self.assertIn('都不包含豆瓣个人账号模块', readme)
         install = self.read('docs/INSTALL.md')
         self.assertIn(DEV_RELEASE, install)
-        self.assertIn('code 16', install)
+        self.assertIn('code 19', install)
         self.assertIn('code 18', install)
         self.assertIn('都不包含豆瓣个人账号模块', install)
 
@@ -50,8 +50,8 @@ class ReleaseDocsTest(unittest.TestCase):
 
     def test_upgrade_preference_and_downgrade_limits_remain_explicit(self):
         install = self.read('docs/INSTALL.md')
-        for value in ('Stable 未明确保存渠道选择时', '当前 Dev code 18 已高于 Stable code 16',
-                      '反向从 Dev 降回 Stable 需要等待更高的 Stable code', '卸载',
+        for value in ('Stable 未明确保存渠道选择时', '当前 Stable code 19 高于 Dev code 18',
+                      '反向从 Stable 19 降回 Dev 18 需要等待更高的 Dev code', '卸载',
                       '升级前明确渠道偏好', 'code 18'):
             self.assertIn(value, install)
         channels = self.read('docs/UPDATE_CHANNELS.md')
@@ -59,7 +59,7 @@ class ReleaseDocsTest(unittest.TestCase):
         self.assertIn('do not\n  guarantee complete Room or preference migration', channels)
         self.assertIn('pre-upgrade explicit preference migration was\nnot tested', channels)
         self.assertIn('wait for a higher-code stable APK, without uninstalling', channels)
-        self.assertIn('2026-12-02 09:33:33 UTC', channels)
+        self.assertIn('2026-12-09 07:42:17 UTC', channels)
         self.assertNotIn('2026-11-12 14:40:12 UTC', channels)
         self.assertIn('channel-dev has not been published', channels)
         self.assertIn('reserved, not an active feed', channels)
