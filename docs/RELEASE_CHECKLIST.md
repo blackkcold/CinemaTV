@@ -1,11 +1,9 @@
 # CinemaTV release acceptance scope
 
-Status: **v0.9.0 stable released with the evidence and limits below.**
+Status: **v0.10.0 stable released with the evidence and limits below.**
 Dev **0.9.0-dev.5 / code 18** is the latest published prerelease with its scoped
-acceptance below. A **0.10.0 / code 19** stable candidate is prepared on
-`stable/v0.10.0-candidate`; it is not published until signing and the release record.
-The stable feed is public but its 2026-12-02 manifest has expired; the next stable
-publication refreshes it. channel-dev has not been published. Dev11 remains unpublished.
+acceptance below. The stable feed was refreshed for 0.10.0 and expires on
+2026-12-09 07:42:17 UTC. channel-dev has not been published. Dev11 remains unpublished.
 Stable and main contain no personal-account module.
 This is not physical Android TV, codec/HDR or hardware-performance certification.
 A stable channel label does not mean every possible device or workflow was tested.
@@ -14,6 +12,12 @@ A stable channel label does not mean every possible device or workflow was teste
 
 | Item | Recorded value |
 |---|---|
+| Stable release commit (0.10.0) | `f90ca3801e5fcc6ff91ff297c4a7b27f8abaa1af` |
+| Source tree (0.10.0) | `ca341844368ddca70efc5c2222fb7d4a20ae0d8e` |
+| Production certificate SHA-256 | `0798f1686a28ae4a386a376efcabba3a4c4bb547de760210d944a58455092e8c` |
+| Stable (0.10.0) | `0.10.0`, code `19`, `CinemaTV-0.10.0-code19-stable.apk`, 62,932,627 bytes |
+| Stable final signed SHA-256 (0.10.0) | `6843867e419f60dd0b19078d125556b1ee52ea77beca9810e6f63f26ad166fdb` |
+| Unsigned candidate SHA-256 (0.10.0) | `c2f1d7e50f703c6cdc17d2db857c7fab738a98993df05bb7a65f80662271a5c0` |
 | Stable release commit (0.9.0) | `4ff32d99c5d2b8e516f114d3e1a227d7db5009c7` |
 | Source tree (0.9.0) | `8671343ad8d5c1d958de96b04b11b3f470ea2210` |
 | Production certificate SHA-256 | `0798f1686a28ae4a386a376efcabba3a4c4bb547de760210d944a58455092e8c` |
@@ -30,17 +34,18 @@ A stable channel label does not mean every possible device or workflow was teste
 
 ## Release provenance (required before publication)
 
-- [ ] The release tag is **annotated** and sits on the exact candidate commit (or a
+- [x] The release tag is **annotated** and sits on the exact candidate commit (or a
   docs-only descendant):
-  `git cat-file -t <tag>` prints `tag`, never `commit`.
-- [ ] `python3 scripts/updates/verify-release-provenance.py --tag <tag> --receipt <candidate/unsigned-receipt.json>`
+  `git cat-file -t <tag>` prints `tag`, never `commit`. (0.10.0: `v0.10.0` →
+  `f90ca3801e5fcc6ff91ff297c4a7b27f8abaa1af`, checked 2026-12-02.)
+- [x] `python3 scripts/updates/verify-release-provenance.py --tag <tag> --receipt <candidate/unsigned-receipt.json>`
   prints `provenance OK`. It compares `app/src`, `backdrop/src` and
   `app/build.gradle.kts` against the receipt and requires the tested source to be an
-  ancestor of the tag.
-- [ ] The GitHub release was created with that exact commit as the target, never with
-  `--target main`.
-- [ ] The provenance record and the tag object/peeled commit are written into the release
-  evidence file.
+  ancestor of the tag. (0.10.0: `provenance OK` against the f90ca38 receipt.)
+- [x] The GitHub release was created with that exact commit as the target, never with
+  `--target main`. (0.10.0: target f90ca38.)
+- [x] The provenance record and the tag object/peeled commit are written into the release
+  evidence file. (`docs/evidence/2026-12-02-release-v0.10.0.md`.)
 
 ## Optional physical-TV acceptance (owner-run)
 
