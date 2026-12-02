@@ -51,22 +51,22 @@ BASELINES = {
 
 }
 
-# A screen may be re-captured later than the manifest default when the Stable
-# source guard changes only that screen. The comparison script already reads the
-# per-screen sourceCommit/workflowRun override; record the exact capture here.
+# A screen may be re-captured later than the manifest default when a theme, font or
+# line-specific source change moves only that screen. The comparison script already
+# reads the per-screen sourceCommit/workflowRun override; record the exact capture here.
 SCREEN_OVERRIDES = {
     ("tv1080", "11-settings.png"): {
-        "source": "9bd1a4b6d0bf74b78b48200a62df074165cc803d",
-        "run": 46438642985,
-        "artifact": 15390230012,
-        "date": "2026-12-02",
+        "source": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
+        "run": 45942087491,
+        "artifact": 15174690731,
+        "date": "2026-11-27",
         "size": [1920, 1080],
     },
     ("tv4k", "11-settings.png"): {
-        "source": "90c6532575f9765ba2b477fcfc910e7d6ed82f3b",
-        "run": 46800531905,
-        "artifact": 15567955078,
-        "date": "2026-12-02",
+        "source": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
+        "run": 45942087491,
+        "artifact": 15174735855,
+        "date": "2026-11-27",
         "size": [3840, 2160],
     },
 }
