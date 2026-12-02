@@ -17,6 +17,7 @@ import dev.cinematv.data.update.UpdateChannel
 import dev.cinematv.data.update.UpdatePolicy
 import dev.cinematv.data.update.UpdateRelease
 import dev.cinematv.data.update.UpdateRepository
+import dev.cinematv.data.update.UpdateFilePolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -133,5 +134,8 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun discardFile() { file?.delete(); file = null; ready = false }
-    override fun onCleared() { discardFile(); super.onCleared() }
+    override fun onCleared() {
+        if (UpdateFilePolicy.discardOnCleared(awaitingSystem)) discardFile()
+        super.onCleared()
+    }
 }

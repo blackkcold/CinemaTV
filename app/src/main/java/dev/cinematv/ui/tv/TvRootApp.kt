@@ -67,7 +67,6 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
             NativePerfProbe.record(model.page.name, perfFocusKey)
         }
         var navigationHasFocus by remember { mutableStateOf(false) }
-        var decodedArt by remember { mutableStateOf<String?>(null) }
         val glassScene = rememberProductionGlassScene(model.page != Page.PLAYER)
         val artworkItems = remember(model.featured, model.tvShows) { model.featured + model.tvShows }
         val showNav = navigationFocusOwner.available
@@ -96,7 +95,6 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
             LocalTvContentFocusOwner provides navigationFocusOwner,
             LocalTvNavigationDown provides navigationDown,
             LocalTvSearchChrome provides searchChrome,
-            LocalBackdropArt provides decodedArt,
             LocalProductionGlassScene provides glassScene,
             LocalPerfProbePage provides model.page.name) {
             val layout = LocalTvLayout.current
@@ -106,7 +104,7 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
                     if (model.page == Page.DETAIL) model.selected else model.focused ?: model.featured.firstOrNull(),
                     modifier = Modifier.recordProductionGlass(glassScene),
                     denseText = model.page != Page.HOME,
-                ) { decodedArt = it; onSceneDecoded(it) }
+                ) { onSceneDecoded(it) }
                 savedPages.SaveableStateProvider(model.focusRoute) {
                   key(model.focusRoute) {
                     when (model.page) {
