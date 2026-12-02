@@ -690,6 +690,20 @@ private fun MobileSettings(model: CinemaViewModel) {
                 }
             }
         }
+        HorizontalDivider(color = stroke)
+        Text("评分来源", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        Column(Modifier.fillMaxWidth().selectableGroup()) {
+            listOf("" to "自动", "douban" to "豆瓣", "tmdb" to "TMDB").forEach { (value, label) ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .testTag("mobile-primary-rating-${value.ifBlank { "auto" }}")
+                    .selectable(selected = model.primaryRatingSource == value, role = Role.RadioButton,
+                        onClick = { model.updatePrimaryRatingSource(value) }),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = model.primaryRatingSource == value, onClick = null)
+                    Text(label, Modifier.padding(start = 10.dp))
+                }
+            }
+        }
         Text("设备策略：${LocalTvEffects.current.glass.title}。${LocalGlassStatus.current}",
             color = Muted, fontSize = 13.sp)
         Text("首页头图区可使用实时 Compose 背景材质。本页及其他未接入背景采样的区域、独立弹窗和视频控件使用基础材质。",
