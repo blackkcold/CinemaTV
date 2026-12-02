@@ -1,0 +1,56 @@
+"""The docs-only fast path must never widen to product source or workflows."""
+import importlib.util
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "scripts"
+spec = importlib.util.spec_from_file_location("docs_only_change", SCRIPTS / "docs-only-change.py")
+docs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(docs)
+
+
+class DocsOnlyChangeTest(unittest.TestCase):
+    def test_docs_and_golden_data_are_docs_only(self):
+        for paths in (
+            ["docs/TEST_PLAN.md"],
+            ["README.md", "AGENTS.md"],
+            ["design/ui/goldens/tv1080/11-settings.png"],
+            ["docs/a.md", "design/ui/goldens/tv4k/manifest.json"],
+        ):
+            with self.subTest(paths=paths):
+                self.assertTrue(docs.is_docs_only(paths))
+
+    def test_code_mixed_and_empty_lists_are_not_docs_only(self):
+        for paths in (
+            ["app/src/main/java/dev/cinematv/MainActivity.kt"],
+            ["docs/a.md", "scripts/qa-device-matrix.py"],
+            [".github/workflows/android.yml"],
+            ["gradle/wrapper/gradle-wrapper.properties"],
+            [],
+        ):
+            with self.subTest(paths=paths):
+                self.assertFalse(docs.is_docs_only(paths))
+
+    def test_cli_reads_stdin_and_arguments(self):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / "docs-only-change.py")],
+            input="docs/a.md\ndesign/ui/goldens/tv1080/manifest.json\n",
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout, "true\n")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / "docs-only-change.py"), "docs/a.md", "app/Main.kt"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout, "false\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
