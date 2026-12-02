@@ -133,8 +133,10 @@ composition only through a debug-only entry, and that is never TV certification.
 6. A T-gate receipt is optional. When no physical run happened, the release notes say so;
    no emulator result is ever relabeled as physical.
 
-## Known open items (2026-11-23)
+## Known open items (2026-12-02)
 
+- G6.3/G6.5 evidence for source `8868d91` is recorded in
+  `docs/evidence/2026-12-02-g6.3-g6.5-matrix.md`; `tv4k` needed the documented rerun.
 - `tier-direct` sampling: one FULL run paired 4/6 while two `input-causality` runs on the same
   build paired 6/6 and 5/6. Treat `tier-direct` as a tier check and `input-causality` as the
   latency sample; investigate the 450 ms window under FULL before tightening anything.
@@ -172,6 +174,28 @@ Fill the checklist by hand and keep the result in `docs/evidence/<date>-t-gate.m
 A signature mismatch stops the run: never uninstall or clear data to work around it, and never
 relabel a phone or emulator result as TV evidence.
 
+## Two contracts that look like product bugs
+
+Both have already cost a release lane a week of red runs. They are platform behaviour, not defects.
+
+**HOME Back has two legitimate implementations.** With no local state to pop, the system either
+finishes the activity or moves its task to the background, and which one you get depends on the
+image. The API33 Google TV image takes the second — its device log shows
+`ActivityTaskManager: moveTaskToBack` and lifecycle goes `PAUSED` → `STOPPED` with
+`isFinishing` never becoming true, while the local API34 Google TV AVD takes the first. Assert
+the contract — the app leaves the foreground and no second press is needed — not
+`isFinishing`. Poll that state with `runOnMainSync` on the instrumentation thread: once the app
+is backgrounded the Compose clock is no longer idle, so `rule.waitUntil` throws
+`ComposeNotIdleException` instead of answering.
+
+**Television identity is declared in one of two ways.** `ro.build.characteristics` is one
+source, not the only one: the API33 Google TV system image reports `emulator` there and declares
+itself through `android.hardware.type.television` and `android.software.leanback_only`. A gate
+that requires the property alone fails closed on a truthful television build, which is how the
+only production-TV lane stayed red while the product behaved correctly. Accept both sources;
+pair `android.software.leanback` with a check that the device is not a phone, since Leanback is
+also present on some phones.
+
 ## Failure triage
 
 - Re-run once with the same artifact before suspecting the code; record both runs.
@@ -179,6 +203,18 @@ relabel a phone or emulator result as TV evidence.
   without a review note.
 - Infrastructure failures (Maven 429, emulator attach, runner disk) are diagnosed from the
   job log and re-run; they are not product failures and are not counted as passes.
+- **A local-only failure is an environment difference until proven otherwise.** Before calling
+  it a repo defect, check whether CI runs the same suite and what it reports:
+  ```sh
+  grep -rn "unittest discover\|scripts/tests" .github/workflows/*.yml
+  gh api repos/<owner>/<repo>/actions/jobs/<apk-job-id>/logs | grep -E "Ran [0-9]+ tests|OK$"
+  ```
+  A suite that is green on CI and red on one workstation is describing the workstation. Report
+  the local failure as a host gap with its cause, and do not rewrite the fixture to make the
+  host pass: changing a harness that CI depends on, to satisfy an environment it never runs in,
+  edits the thing under test instead of the setup. This has already happened once here — a
+  macOS-only `TypeError` was "fixed" by replacing the fixture's real `timeout` propagation with
+  a local imitation, which changed what the assertions measure. It was reverted.
 - `tv4k` on 2026-11-30 failed before any test: `sdkmanager --install
   'system-images;android-33;default;x86_64'` printed `Error on ZipFile unknown archive`
   and the emulator never started. That is a corrupted or partial system-image download,
@@ -187,3 +223,23 @@ relabel a phone or emulator result as TV evidence.
   another attempt.
 - A flaky test is fixed by removing the timing assumption; if it cannot be made
   deterministic, the assertion is narrowed and the gap is written down.
+
+### Known flaky: tv4k `TvRecommendationDashboardTest`
+
+`RecommendationDashboardUiTest.kt:48` waits 15 s for `model.focused != null`. That value is only
+assigned inside `loadHome()` after it joins the asynchronous recommendation build, so the wait is
+inherently waiting for the ranker rather than for a route transition.
+
+Measured A/B on the same commit and lane, from the JUnit XML of each run:
+
+| Run | Result | Test wall time |
+|---|---|---|
+| `45960680901` (full CI) | failed at the 15 s wait | 31.982 s |
+| `45966092461` (re-run) | passed, continued past it | 58.989 s |
+
+The durable fix is implemented in this branch. `loadHome()` now bumps `homeSettledGeneration`
+after it has joined the asynchronous ranker and decided the hero, and the shared test helper
+waits on that signal instead of on `focused`. `focused` is not a load signal: several producers
+write it, and it legitimately stays null when the ranker returns no rows. The 15 s budget is
+unchanged; the test now distinguishes "the load did not settle" from "the load settled without
+a hero", and it still removes the seeded favorite at the end.
