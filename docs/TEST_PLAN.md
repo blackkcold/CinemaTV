@@ -168,7 +168,7 @@ Fill the checklist by hand and keep the result in `docs/evidence/<date>-t-gate.m
 | Dialog | Cancel is focused by default; one Back closes it and returns focus to its trigger |
 | SEARCH | First Back hides the keyboard and keeps the page; the next follows the page rule |
 | Playback | Panel → controls → previous route, in that order |
-| Browsing routes | Back returns HOME; HOME Back leaves the app |
+| Browsing routes | Back returns HOME; the first HOME Back arms the exit, the second leaves the app |
 | Stability | No crash, ANR or visible stall during the run |
 
 A signature mismatch stops the run: never uninstall or clear data to work around it, and never
@@ -178,12 +178,13 @@ relabel a phone or emulator result as TV evidence.
 
 Both have already cost a release lane a week of red runs. They are platform behaviour, not defects.
 
-**HOME Back has two legitimate implementations.** With no local state to pop, the system either
-finishes the activity or moves its task to the background, and which one you get depends on the
-image. The API33 Google TV image takes the second — its device log shows
-`ActivityTaskManager: moveTaskToBack` and lifecycle goes `PAUSED` → `STOPPED` with
-`isFinishing` never becoming true, while the local API34 Google TV AVD takes the first. Assert
-the contract — the app leaves the foreground and no second press is needed — not
+**HOME Back is a two-step exit.** The first Back arms the exit and shows
+`再按一次返回退出`; the second Back within the arm window leaves the app. The platform still
+chooses how the second Back leaves — finish the activity or move its task to the background —
+and which one you get depends on the image. The API33 Google TV image takes the second — its
+device log shows `ActivityTaskManager: moveTaskToBack` and lifecycle goes `PAUSED` → `STOPPED`
+with `isFinishing` never becoming true, while the local API34 Google TV AVD takes the first.
+Assert the lifecycle contract on the second Back — the app leaves the foreground — not
 `isFinishing`. Poll that state with `runOnMainSync` on the instrumentation thread: once the app
 is backgrounded the Compose clock is no longer idle, so `rule.waitUntil` throws
 `ComposeNotIdleException` instead of answering.

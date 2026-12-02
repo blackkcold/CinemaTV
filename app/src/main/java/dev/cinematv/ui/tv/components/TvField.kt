@@ -98,6 +98,9 @@ fun TvField(
         else if (imeWasVisible) {
             imeWasVisible = false
             editing = false
+            // The IME window can consume Back before the field sees it. Keep the field
+            // shell focused so the next D-pad move does not jump to another route node.
+            runCatching { shell.requestFocus() }
         }
     }
 
@@ -132,11 +135,11 @@ fun TvField(
                             editing = true; true
                         }
                         editing && event.key == Key.Back -> {
-                            // Consume only while the IME was actually visible. After
-                            // the keyboard is gone, let the route owner handle Back.
-                            val consume = imeVisible
+                            // The first Back leaves the editor; the second follows the page
+                            // rule. Do not depend on IME visibility: a hardware keyboard can
+                            // be editing without a software IME.
                             leaveEdit()
-                            consume
+                            true
                         }
                         else -> false
                     }
@@ -169,9 +172,8 @@ fun TvField(
                     }
                     .onPreviewKeyEvent { event ->
                         if (enabled && editing && event.type == KeyEventType.KeyDown && event.key == Key.Back) {
-                            val consume = imeVisible
                             leaveEdit()
-                            consume
+                            true
                         } else false
                     },
             )

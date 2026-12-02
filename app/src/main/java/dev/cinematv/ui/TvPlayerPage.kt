@@ -154,6 +154,7 @@ fun TvPlayerPage(model: CinemaViewModel) {
     val audioFocus = remember(session) { FocusRequester() }
     val subtitleFocus = remember(session) { FocusRequester() }
     val speedFocus = remember(session) { FocusRequester() }
+    val retryFocus = remember(session) { FocusRequester() }
     var returnFocus by remember(session) { mutableStateOf(playFocus) }
     val backPress = remember(session) { RemoteBackPress() }
     val layout = LocalTvLayout.current
@@ -165,6 +166,11 @@ fun TvPlayerPage(model: CinemaViewModel) {
         }
     }
     BackHandler { backPress.reset(); handleBack() }
+    LaunchedEffect(error.isNotBlank(), model.failoverBusy) {
+        // The error overlay sits above the player controls; without this request the OK key
+        // would still act on the covered play button. Only request once the buttons exist.
+        if (error.isNotBlank() && !model.failoverBusy) runCatching { retryFocus.requestFocus() }
+    }
     val openPanel: (PlayerPanel, FocusRequester) -> Unit = { next, trigger ->
         controlsVisible = true
         returnFocus = trigger
@@ -427,7 +433,8 @@ fun TvPlayerPage(model: CinemaViewModel) {
                 verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
                 Text(model.failoverMessage.ifBlank { error }, color = Ivory, fontSize = 18.sp)
-                if (!model.failoverBusy) GlassAction("重试播放", Modifier.width(145.dp).height(47.dp)) {
+                if (!model.failoverBusy) GlassAction("重试播放",
+                    Modifier.width(145.dp).height(47.dp).focusRequester(retryFocus)) {
                     error = ""; player.prepare(); player.play()
                 }
                 GlassAction("返回换源", Modifier.width(145.dp).height(47.dp)) { model.back() }

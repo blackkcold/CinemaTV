@@ -417,6 +417,9 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
 
     fun dismissMessage() { message = "" }
 
+    /** Shows a transient root message, such as the HOME exit confirmation. */
+    fun showTransientMessage(text: String) { message = text }
+
     private fun connectionError(error: Throwable, connection: LibreTvConnection = repo.connectionContext()) {
         if (error is CancellationException || !repo.isCurrentConnectionError(error, connection)) return
         message = ConnectionErrors.message(error)
