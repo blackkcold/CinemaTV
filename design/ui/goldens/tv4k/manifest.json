@@ -122,17 +122,17 @@
           298
         ]
       ],
-      "sourceCommit": "5034b64649dae2caae460826efaaa89f03ee451a",
-      "workflowRun": 45324367460,
-      "artifactId": 14889319771,
+      "sourceCommit": "90c6532575f9765ba2b477fcfc910e7d6ed82f3b",
+      "workflowRun": 46800531905,
+      "artifactId": 15567955078,
       "rawCaptureSize": [
         3840,
         2160
       ],
-      "rawCaptureSha256": "9bfd85dd0c61ca12caf38a24945879b5b3cdaf895ac477c25e75ae426480102c",
-      "baselineSha256": "64f735fb15327e567aa32614af9dcb81c4b3980b89aec33798fe927c5583ee25",
-      "reviewedDate": "2026-11-24",
-      "reviewReason": "阅读遮罩 B：设置页的背景画作在文字密集路由上被压暗，分区侧栏与面板文字因此更稳。布局、焦点顺序、字段内容与更新入口未变，玻璃白面与高光提高后侧栏选中态更容易辨认，面板内控件保持原位，未改动滚动位置与焦点恢复路径。"
+      "rawCaptureSha256": "4cdf78c9ba231a471b33977e7dced9f0aeb280dc976931f5a6d018bada906f92",
+      "baselineSha256": "41d3745ea4497ee7cfca5a112069cb5722e860348bcec94183cfbc493c0e5117",
+      "reviewedDate": "2026-12-02",
+      "reviewReason": "Stable 0.9.0 移除了 Dev 专属的豆瓣开发者入口，设置首屏因此整体上移；旧基线来自 5034b64。本张按 main 90c6532 / run 46800531905 重采，21/21 tests 通过，仅金标比较失败（0.032224 / 0.119518）；阈值、遮罩与焦点顺序未变。"
     }
   ],
   "provenanceNotes": "Per-screen sourceCommit/workflowRun override the original manifest defaults. See ../REVIEW.md; comparison thresholds are unchanged, and the existing settings port mask follows its input without expanding."
