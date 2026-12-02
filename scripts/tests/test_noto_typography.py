@@ -35,7 +35,8 @@ class NotoTypographyContractTest(unittest.TestCase):
         regression = (ROOT / 'app/src/androidTest/java/dev/cinematv/ui/typography/NotoComposeWeightEvidence.kt').read_text()
         for required in ('CinemaText(', 'CinemaTvText(', 'FontSynthesis.None',
                          'bold.isBold', 'NotoCompositorCapture.capture(', 'boldInk > normalInk',
-                         'regular/no-synthesis pixels differ', 'boundsInWindow'):
+                         'regular/no-synthesis dimensions differ',
+                         'synthesisDelta * 100L < strokeSignal', 'boundsInWindow'):
             self.assertIn(required, regression)
         self.assertNotIn('isFakeBoldText', regression)
         self.assertNotIn('captureToImage', regression)
