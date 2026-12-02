@@ -122,17 +122,17 @@
           298
         ]
       ],
-      "sourceCommit": "8532f98a9d44fbac9b1e0f6eee97dfb4d5d1aa09",
-      "workflowRun": 45314161245,
-      "artifactId": 14885387790,
+      "sourceCommit": "9bd1a4b6d0bf74b78b48200a62df074165cc803d",
+      "workflowRun": 46438642985,
+      "artifactId": 15390230012,
       "rawCaptureSize": [
         1920,
         1080
       ],
-      "rawCaptureSha256": "fe8f22905f593711961f3a702078e2d0cde627622c97ff87797a05863fcbe72b",
-      "baselineSha256": "dbbed3132fead147017704f7764b74180af9b5ade2c167ecac9b0444202cfb5f",
-      "reviewedDate": "2026-11-24",
-      "reviewReason": "阅读遮罩 B：设置页的背景画作在文字密集路由上被压暗，分区侧栏与面板文字因此更稳。布局、焦点顺序、字段内容与更新入口未变，玻璃白面与高光提高后侧栏选中态更容易辨认，面板内控件保持原位，未改动滚动位置与焦点恢复路径。"
+      "rawCaptureSha256": "3ccfcd53fd90fa49af6e229a8509d97b82c11f43565ef117d834c1b25770e651",
+      "baselineSha256": "0e5e5013d80c0f4a61e32eb328f71890f7aa9135098eae5356078e7dd28978a1",
+      "reviewedDate": "2026-12-02",
+      "reviewReason": "Stable 0.9.0 移除了 Dev 专属的豆瓣开发者入口，设置首屏因此整体上移；旧基线摄于 Dev 线 8532f98，仍带该入口。本张按 main 9bd1a4b / run 46438642985 重采，其余五屏与旧基线逐像素一致；阈值、遮罩与焦点顺序未变，仅接受 Stable 的真实布局。"
     }
   ],
   "provenanceNotes": "Per-screen sourceCommit/workflowRun override the original manifest defaults. See ../REVIEW.md; comparison thresholds are unchanged, and the existing settings port mask follows its input without expanding."

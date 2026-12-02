@@ -47,6 +47,19 @@ BASELINES = {
 
 }
 
+# A screen may be re-captured later than the manifest default when the Stable
+# source guard changes only that screen. The comparison script already reads the
+# per-screen sourceCommit/workflowRun override; record the exact capture here.
+SCREEN_OVERRIDES = {
+    ("tv1080", "11-settings.png"): {
+        "source": "9bd1a4b6d0bf74b78b48200a62df074165cc803d",
+        "run": 46438642985,
+        "artifact": 15390230012,
+        "date": "2026-12-02",
+        "size": [1920, 1080],
+    },
+}
+
 CAPTURES = {
         "tv1080": {
         "01-home.png": ("23cf4aa6d06ed1c0afb43aa7cf5ab9b88be91e98f1e4e1adaad80421d3c3aa7b",
@@ -59,8 +72,8 @@ CAPTURES = {
                         "5fb5362e0d893824d5adf0ed487eddf89fc701dd1a951d1d5cdef4abb3012784"),
         "07-discovery.png": ("399763ba433cf2e0ad0c20a1f4272465fcef7477d4b8f30feec63433dca9fd8d",
                         "045152253d6e5b67a3a6441c4e3ea3e7578e6d1c6a688e217460744aa6bc471b"),
-        "11-settings.png": ("fe8f22905f593711961f3a702078e2d0cde627622c97ff87797a05863fcbe72b",
-                        "dbbed3132fead147017704f7764b74180af9b5ade2c167ecac9b0444202cfb5f"),
+        "11-settings.png": ("3ccfcd53fd90fa49af6e229a8509d97b82c11f43565ef117d834c1b25770e651",
+                        "0e5e5013d80c0f4a61e32eb328f71890f7aa9135098eae5356078e7dd28978a1"),
     },
 
         "tv4k": {
@@ -211,15 +224,16 @@ class GoldenProvenanceTest(unittest.TestCase):
             self.assertEqual(list(captures), list(SCREENS))
             for row in manifest["screens"]:
                 with self.subTest(viewport=viewport, screen=row["file"]):
-                    self.assertEqual(row["sourceCommit"], baseline["source"])
-                    self.assertEqual(row["workflowRun"], baseline["run"])
+                    expected = SCREEN_OVERRIDES.get((viewport, row["file"]), baseline)
+                    self.assertEqual(row["sourceCommit"], expected["source"])
+                    self.assertEqual(row["workflowRun"], expected["run"])
                     self.assertEqual(compare.baseline_provenance(manifest, row), {
-                        "baselineSourceCommit": baseline["source"], "baselineWorkflowRun": baseline["run"],
+                        "baselineSourceCommit": expected["source"], "baselineWorkflowRun": expected["run"],
                     })
-                    self.assertEqual(row["artifactId"], baseline["artifact"])
-                    self.assertEqual(row["rawCaptureSize"], baseline["size"])
+                    self.assertEqual(row["artifactId"], expected["artifact"])
+                    self.assertEqual(row["rawCaptureSize"], expected["size"])
                     self.assertEqual((row["rawCaptureSha256"], row["baselineSha256"]), captures[row["file"]])
-                    self.assertEqual(row["reviewedDate"], baseline["date"])
+                    self.assertEqual(row["reviewedDate"], expected["date"])
                     self.assertGreater(len(row["reviewReason"]), 100)
             self.assertEqual(len({row["reviewReason"] for row in manifest["screens"]}), 6)
 
