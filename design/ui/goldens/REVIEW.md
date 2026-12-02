@@ -167,3 +167,14 @@ screens. Masks are unchanged, no mask is baked into the PNG, and normalization s
 existing 960×540 RGB/LANCZOS path. Reviewed at tv1080: the sidebar, focus ring, field, glass
 highlights and section list remain intact; the removed row is the intended Stable difference.
 The full hashes are in `manifest.json`.
+
+The tv4k lane showed the same Stable source-guard difference. Run `46800531905` passed all
+21 tests and failed only `11-settings.png` at `0.032224 / 0.119518`; the 3840×2160 capture
+from artifact `15567955078` was normalized with the same path and accepted:
+
+| screen | raw SHA-256 | normalized baseline SHA-256 |
+|---|---|---|
+| `tv4k/11-settings.png` | `4cdf78c9ba231a471b33977e7dced9f0aeb280dc976931f5a6d018bada906f92` | `41d3745ea4497ee7cfca5a112069cb5722e860348bcec94183cfbc493c0e5117` |
+
+The other five tv4k screens matched their prior baselines (the largest mean was 0.000014 on
+`05-movies.png`, under the unchanged limits), so only the settings baseline moved.

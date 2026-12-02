@@ -58,6 +58,13 @@ SCREEN_OVERRIDES = {
         "date": "2026-12-02",
         "size": [1920, 1080],
     },
+    ("tv4k", "11-settings.png"): {
+        "source": "90c6532575f9765ba2b477fcfc910e7d6ed82f3b",
+        "run": 46800531905,
+        "artifact": 15567955078,
+        "date": "2026-12-02",
+        "size": [3840, 2160],
+    },
 }
 
 CAPTURES = {
@@ -87,8 +94,8 @@ CAPTURES = {
                         "0234bc0bc937f1edecc107c1b99d02561f3c414b75bff70ae3d63cc7d2fe8414"),
         "07-discovery.png": ("caddf5fe463c808cd89cc0d31614721d80ef1be0e6500b647d17ed9fd7e5a9e8",
                         "87a38efa7fd77f4dc041decdb4ea94cb3aece6e42ee8ec6df7915bc9784d53ca"),
-        "11-settings.png": ("9bfd85dd0c61ca12caf38a24945879b5b3cdaf895ac477c25e75ae426480102c",
-                        "64f735fb15327e567aa32614af9dcb81c4b3980b89aec33798fe927c5583ee25"),
+        "11-settings.png": ("4cdf78c9ba231a471b33977e7dced9f0aeb280dc976931f5a6d018bada906f92",
+                        "41d3745ea4497ee7cfca5a112069cb5722e860348bcec94183cfbc493c0e5117"),
     },
 
 }
