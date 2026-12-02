@@ -180,13 +180,25 @@ class NotoTypographyContractTest(unittest.TestCase):
             self.assertIn('path: .cache/cinematv-noto-fonts\n', block)
             self.assertIn('key: ' + expected_key + '\n', block)
             self.assertNotIn('restore-keys:', block)
-            self.assertNotIn('if:', block)
+            if name == 'android.yml':
+                # The only allowed skip is the docs-only fast path; never a cache hit.
+                self.assertEqual(block.count("if: steps.changes.outputs.code == 'true'"), 1)
+                self.assertNotIn('cache-hit', block)
+            else:
+                self.assertNotIn('if:', block)
 
     def test_font_cache_does_not_skip_verification_or_standalone_build(self):
         for name, build_step in (('android.yml', 'Build, lint and test'),
                                  ('tv-smoke.yml', 'Compile instrumentation before allocating emulator memory')):
             workflow = (ROOT / '.github/workflows' / name).read_text()
-            verify = '      - name: Verify exact Noto font bytes before further gates\n        run: python3 scripts/fonts/verify-noto-fonts.py\n'
+            if name == 'android.yml':
+                verify = (
+                    '      - name: Verify exact Noto font bytes before further gates\n'
+                    "        if: steps.changes.outputs.code == 'true'\n"
+                    '        run: python3 scripts/fonts/verify-noto-fonts.py\n'
+                )
+            else:
+                verify = '      - name: Verify exact Noto font bytes before further gates\n        run: python3 scripts/fonts/verify-noto-fonts.py\n'
             self.assertEqual(workflow.count(verify), 1, name)
             self.assertLess(workflow.index('Restore pinned offline Noto fonts'), workflow.index(build_step))
             self.assertLess(workflow.index(build_step), workflow.index(verify))
@@ -194,7 +206,10 @@ class NotoTypographyContractTest(unittest.TestCase):
                               r'\n(.*?)(?=^      - |\Z)', workflow,
                               flags=re.MULTILINE | re.DOTALL).group(1)
             self.assertNotIn('cache-hit', block)
-            self.assertNotIn('if:', block)
+            if name == 'android.yml':
+                self.assertEqual(block.count("if: steps.changes.outputs.code == 'true'"), 1)
+            else:
+                self.assertNotIn('if:', block)
             self.assertIn(':app:assembleDebug', block)
             if name == 'tv-smoke.yml':
                 self.assertLess(workflow.index(verify), workflow.index('      - name: Enable KVM'))

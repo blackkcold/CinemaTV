@@ -104,6 +104,9 @@ class DeviceMatrixTest(unittest.TestCase):
         for target in matrix.DEVICES:
             self.assertEqual(matrix.select(target["name"])["include"], [target])
 
+    def test_canary_selects_the_compat26_lane(self):
+        self.assertEqual(matrix.select("canary"), matrix.select("compat26"))
+
     def test_workflow_offers_every_target_and_all_test_classes_exist(self):
         root = SCRIPTS.parent
         workflow = (root / ".github/workflows/tv-smoke.yml").read_text()
