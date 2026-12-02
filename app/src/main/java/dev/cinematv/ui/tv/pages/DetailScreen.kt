@@ -100,8 +100,9 @@ fun DetailScreen(model: CinemaViewModel) {
                 Spacer(Modifier.height((layout.height * .07f).coerceAtLeast(15.dp)))
                 Text(item.title, color = TvColors.Text, fontSize = 44.sp, lineHeight = 50.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(.76f))
-                val ratingViews = remember(item.presentationKey, item.ratings, item.rating, item.ratingSource) {
-                    item.ratingViews()
+                val ratingViews = remember(item.presentationKey, item.ratings, item.rating, item.ratingSource,
+                    model.primaryRatingSource) {
+                    item.ratingViews(primarySource = model.primaryRatingSource)
                 }
                 if (ratingViews.isEmpty()) {
                     Text(item.metadataLine().ifBlank { if (item.isTv) "剧集" else "电影" },

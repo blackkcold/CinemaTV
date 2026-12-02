@@ -79,10 +79,13 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
     val glassQuality get() = prefs.getString("glass_quality", if (opticalGlassEnabled) "ENHANCED" else "AUTO") ?: "AUTO"
     /** Persisted visual language. Only the preference is stored; the resolved theme is not. */
     val visualTheme get() = prefs.getString("visual_theme", "AUTO") ?: "AUTO"
+    /** Empty means automatic order; otherwise douban or tmdb. Display-only, never written back. */
+    val primaryRatingSource get() = prefs.getString("primary_rating_source", "") ?: ""
 
     fun setReducedMotion(enabled: Boolean) { prefs.edit().putBoolean("reduced_motion", enabled).apply() }
     fun setGlassQuality(quality: String) { prefs.edit().putString("glass_quality", quality).apply() }
     fun setVisualTheme(theme: String) { prefs.edit().putString("visual_theme", theme).apply() }
+    fun setPrimaryRatingSource(source: String) { prefs.edit().putString("primary_rating_source", source).apply() }
 
     fun setOpticalGlass(enabled: Boolean) {
         prefs.edit().putBoolean("optical_glass", enabled).apply()

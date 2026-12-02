@@ -36,8 +36,11 @@ fun MediaItem.doubanRankLabel(): String? =
  * carries up to two source-labelled scores in the same single line, so the grid geometry and
  * its row virtualization stay untouched.
  */
-fun MediaItem.searchMetadataLine(nowMs: Long = System.currentTimeMillis()): String {
-    val ratings = ratingViews(nowMs, limit = 2)
+fun MediaItem.searchMetadataLine(
+    primarySource: String? = null,
+    nowMs: Long = System.currentTimeMillis(),
+): String {
+    val ratings = ratingViews(nowMs, primarySource, limit = 2)
     val ratingText = if (ratings.isEmpty()) {
         RatingPolicy.score(this, nowMs)?.let {
             "★ ${rating.trim()} ${ratingSource.ifBlank { "来源评分" }}"
@@ -71,10 +74,12 @@ fun MediaItem.ratingViews(
 ): List<RatingView> {
     val ratings = RatingRepository.display(this, nowMs, includeDouban)
     if (ratings.isEmpty()) return emptyList()
-    val primary = primarySource?.let { source ->
+    val preferred = primarySource?.let { source ->
         ratings.firstOrNull { RatingSources.normalize(it.source) == RatingSources.normalize(source) }
-    } ?: ratings.first()
-    return ratings.take(limit).map { rating ->
+    }
+    val ordered = if (preferred != null) listOf(preferred) + ratings.filter { it !== preferred } else ratings
+    val primary = preferred ?: ratings.first()
+    return ordered.take(limit).map { rating ->
         RatingView(
             sourceKey = RatingSources.normalize(rating.source),
             sourceLabel = RatingSources.label(rating.source),

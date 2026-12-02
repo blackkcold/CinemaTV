@@ -66,6 +66,10 @@ import dev.cinematv.data.SearchFilters
 import dev.cinematv.ui.shared.metadataLine
 import dev.cinematv.ui.shared.doubanRankLabel
 import dev.cinematv.ui.shared.cardMetadataLine
+import dev.cinematv.ui.shared.ratingViews
+import dev.cinematv.ui.shared.RatingStrip
+import dev.cinematv.ui.shared.presentationKey
+import dev.cinematv.ui.tv.design.TvType
 import dev.cinematv.ui.shared.sourceOptionLabels
 import dev.cinematv.ui.shared.ManualWorkAssociationPanel
 import dev.cinematv.ui.shared.WorkNavigationPanel
@@ -432,7 +436,20 @@ private fun MobileDetail(model: CinemaViewModel) {
         Column(Modifier.padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(item.title, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text(item.metadataLine(), color = Muted)
+            val detailRatings = remember(item.presentationKey, item.ratings, item.rating, item.ratingSource) {
+                item.ratingViews(primarySource = model.primaryRatingSource)
+            }
+            if (detailRatings.isEmpty()) {
+                Text(item.metadataLine(), color = Muted)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(item.metadataLine(includeRating = false).ifBlank { if (item.isTv) "剧集" else "电影" },
+                        color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false))
+                    RatingStrip(detailRatings, style = TvType.meta)
+                }
+            }
             Text(item.description.ifBlank { if (model.busy) "正在加载详情..." else "暂无简介" },
                 color = Ivory.copy(alpha = .86f), fontSize = 14.sp, lineHeight = 22.sp)
             if (model.resolutionStatus.isNotBlank()) Text(model.resolutionStatus, color = Muted, fontSize = 12.sp)

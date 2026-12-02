@@ -45,9 +45,12 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         private set
     var visualTheme by mutableStateOf(runCatching { VisualTheme.valueOf(repo.visualTheme) }.getOrDefault(VisualTheme.AUTO))
         private set
+    var primaryRatingSource by mutableStateOf(repo.primaryRatingSource)
+        private set
 
     fun updateReducedMotion(enabled: Boolean) { repo.setReducedMotion(enabled); reducedMotion = enabled }
     fun updateVisualTheme(theme: VisualTheme) { repo.setVisualTheme(theme.name); visualTheme = theme }
+    fun updatePrimaryRatingSource(source: String) { repo.setPrimaryRatingSource(source); primaryRatingSource = source }
     fun updateGlassQuality(quality: GlassQuality) {
         repo.setGlassQuality(quality.name)
         glassQuality = quality
