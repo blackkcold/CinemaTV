@@ -100,7 +100,28 @@ fun DetailScreen(model: CinemaViewModel) {
                 Spacer(Modifier.height((layout.height * .07f).coerceAtLeast(15.dp)))
                 Text(item.title, color = TvColors.Text, fontSize = 44.sp, lineHeight = 50.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(.76f))
-                Text(item.metadataLine().ifBlank { if (item.isTv) "剧集" else "电影" }, color = TvColors.Accent, fontSize = 14.sp)
+                val ratingViews = remember(item.presentationKey, item.ratings, item.rating, item.ratingSource) {
+                    item.ratingViews()
+                }
+                if (ratingViews.isEmpty()) {
+                    Text(item.metadataLine().ifBlank { if (item.isTv) "剧集" else "电影" },
+                        color = TvColors.Accent, fontSize = 14.sp)
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(.76f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(TvSpace.xs),
+                    ) {
+                        Text(
+                            item.metadataLine(includeRating = false)
+                                .ifBlank { if (item.isTv) "剧集" else "电影" },
+                            color = TvColors.Accent, fontSize = 14.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        RatingStrip(ratingViews, style = TvType.caption)
+                    }
+                }
                 TvAboutSection(
                     description = item.description.ifBlank {
                         if (model.busy) "正在读取作品详情…" else "暂无作品简介"

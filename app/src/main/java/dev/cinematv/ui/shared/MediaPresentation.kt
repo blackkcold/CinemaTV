@@ -3,15 +3,23 @@ package dev.cinematv.ui.shared
 import dev.cinematv.data.MediaItem
 import dev.cinematv.data.RatingPolicy
 import dev.cinematv.data.MediaDomainMapper
+import dev.cinematv.data.ratings.Rating
+import dev.cinematv.data.ratings.RatingKinds
+import dev.cinematv.data.ratings.RatingRepository
+import dev.cinematv.data.ratings.RatingSources
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Provider + id is stable across progressive search batches and route returns. */
 val MediaItem.presentationKey: String get() = MediaDomainMapper.entryId(this)
 
 val MediaItem.watchProgress: Float? get() = if (durationMs > 0L) (positionMs.toDouble() / durationMs).toFloat().coerceIn(0f, 1f) else null
 
-fun MediaItem.metadataLine(): String = listOf(
+fun MediaItem.metadataLine(includeRating: Boolean = true): String = listOf(
     year, category,
-    RatingPolicy.score(this)?.let { "★ ${ratingSource.ifBlank { "来源评分" }} $rating" }.orEmpty(),
+    if (includeRating) {
+        RatingPolicy.score(this)?.let { "★ ${ratingSource.ifBlank { "来源评分" }} $rating" }.orEmpty()
+    } else "",
     doubanRankLabel().orEmpty(),
     if (sourceCount > 1) "$sourceCount 个片源" else ""
 ).filter(String::isNotBlank).joinToString(" · ")
@@ -23,12 +31,63 @@ fun MediaItem.doubanRankLabel(): String? =
 /**
  * Search-only caption. It names the number of **grouped sources**, which is not a count of
  * verified-playable sources: no liveness probe backs this line.
+ *
+ * Search has no separate header row; the caption is the only rating surface. It therefore
+ * carries up to two source-labelled scores in the same single line, so the grid geometry and
+ * its row virtualization stay untouched.
  */
-fun MediaItem.searchMetadataLine(): String = listOf(
-    RatingPolicy.score(this)?.let { "★ ${rating.trim()} ${ratingSource.ifBlank { "来源评分" }}" }.orEmpty(),
-    year, category,
-    if (sourceCount > 1) "$sourceCount 个来源" else ""
-).filter(String::isNotBlank).joinToString(" · ")
+fun MediaItem.searchMetadataLine(nowMs: Long = System.currentTimeMillis()): String {
+    val ratings = ratingViews(nowMs, limit = 2)
+    val ratingText = if (ratings.isEmpty()) {
+        RatingPolicy.score(this, nowMs)?.let {
+            "★ ${rating.trim()} ${ratingSource.ifBlank { "来源评分" }}"
+        }.orEmpty()
+    } else {
+        ratings.joinToString(" · ") { "★ ${it.scoreText} ${it.sourceLabel}" }
+    }
+    return listOf(
+        ratingText, year, category,
+        if (sourceCount > 1) "$sourceCount 个来源" else ""
+    ).filter(String::isNotBlank).joinToString(" · ")
+}
+
+/**
+ * One source-labelled score for the detail strip. Scores are never averaged or relabelled:
+ * each row keeps its own provider, score and scale.
+ */
+data class RatingView(
+    val sourceKey: String,
+    val sourceLabel: String,
+    val kindLabel: String,
+    val scoreText: String,
+    val isPrimary: Boolean,
+)
+
+fun MediaItem.ratingViews(
+    nowMs: Long = System.currentTimeMillis(),
+    primarySource: String? = null,
+    includeDouban: Boolean = true,
+    limit: Int = 3,
+): List<RatingView> {
+    val ratings = RatingRepository.display(this, nowMs, includeDouban)
+    if (ratings.isEmpty()) return emptyList()
+    val primary = primarySource?.let { source ->
+        ratings.firstOrNull { RatingSources.normalize(it.source) == RatingSources.normalize(source) }
+    } ?: ratings.first()
+    return ratings.take(limit).map { rating ->
+        RatingView(
+            sourceKey = RatingSources.normalize(rating.source),
+            sourceLabel = RatingSources.label(rating.source),
+            kindLabel = RatingKinds.label(rating.kind),
+            scoreText = formatRatingScore(rating),
+            isPrimary = rating === primary,
+        )
+    }
+}
+
+/** Ten-point scores keep one decimal; 100-point scores read as a percentage. */
+private fun formatRatingScore(rating: Rating): String =
+    if (rating.scale == 100) "${rating.score.roundToInt()}%" else String.format(Locale.ROOT, "%.1f", rating.score)
 
 /**
  * A readable label for one selectable source/version. It never contains a URL or a credential.
