@@ -1,6 +1,6 @@
 """Offline contracts for the release documentation, not APK certification.
 
-The Dev12 acceptance facts live in the release record; the public README and install
+The published acceptance facts live in the release record; the public README and install
 guide describe the current channel state. Both are asserted here so a channel or
 version edit cannot silently drop either one.
 """
@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 STABLE_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0'
-DEV_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0-dev.4'
+DEV_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0-dev.5'
 
 
 class ReleaseDocsTest(unittest.TestCase):
@@ -34,12 +34,12 @@ class ReleaseDocsTest(unittest.TestCase):
         self.assertIn(DEV_RELEASE, readme)
         self.assertIn('dev-compose', readme)
         self.assertIn('archive/tv-web-5c24360', readme)
-        self.assertIn('不进入 Stable 源码范围', readme)
+        self.assertIn('都不包含豆瓣个人账号模块', readme)
         install = self.read('docs/INSTALL.md')
         self.assertIn(DEV_RELEASE, install)
         self.assertIn('code 16', install)
-        self.assertIn('code 15', install)
-        self.assertIn('本 Stable 源码与 `main` 都不包含它', install)
+        self.assertIn('code 18', install)
+        self.assertIn('都不包含豆瓣个人账号模块', install)
 
     def test_account_experiment_is_not_advertised_in_stable_docs(self):
         for path in ('README.md', 'docs/INSTALL.md'):
@@ -50,9 +50,9 @@ class ReleaseDocsTest(unittest.TestCase):
 
     def test_upgrade_preference_and_downgrade_limits_remain_explicit(self):
         install = self.read('docs/INSTALL.md')
-        for value in ('Stable 未明确保存渠道选择时', '当前 Dev code 17 已高于 Stable code 16',
+        for value in ('Stable 未明确保存渠道选择时', '当前 Dev code 18 已高于 Stable code 16',
                       '反向从 Dev 降回 Stable 需要等待更高的 Stable code', '卸载',
-                      '升级前明确渠道偏好', 'code 17'):
+                      '升级前明确渠道偏好', 'code 18'):
             self.assertIn(value, install)
         channels = self.read('docs/UPDATE_CHANNELS.md')
         self.assertNotIn('Updates retain Room data and preferences.', channels)
