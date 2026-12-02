@@ -8,6 +8,7 @@ on:
 permissions:
   contents: read
   actions: read
+  pull-requests: read
 concurrency:
   group: cinematv-apk-${{ github.ref }}
   cancel-in-progress: true
@@ -22,25 +23,32 @@ jobs:
       - name: Detect docs-only change
         id: changes
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE="${{ github.event.pull_request.base.sha }}"
-            HEAD="${{ github.event.pull_request.head.sha }}"
+            # The PR files API is independent of the merge-ref/checkout base
+            # object, so a moving base branch or a fork PR still classifies.
+            CHANGED=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100" --paginate --jq '.[].filename' 2>/dev/null || true)
           elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
-            BASE="${{ github.event.before }}"
-            HEAD="${{ github.sha }}"
+            CHANGED=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" 2>/dev/null || true)
           else
-            BASE=""
+            CHANGED=""
           fi
-          if [ -z "$BASE" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
-          elif ! CHANGED=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null); then
-            # A missing base object (fork PR, force-push) must not skip the build.
+          if [ -z "$CHANGED" ]; then
+            # An empty or unreadable diff must not skip the build.
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
-            CODE=$(printf '%s\n' "$CHANGED" | python3 scripts/docs-only-change.py)
-            echo "code=$CODE" >> "$GITHUB_OUTPUT"
+            DOCS_ONLY=$(printf '%s\n' "$CHANGED" | python3 scripts/docs-only-change.py)
+            echo "docs-only=$DOCS_ONLY"
+            # docs-only-change.py prints true for docs-only; the job needs the
+            # inverse, so the heavy steps run only when code=true.
+            if [ "$DOCS_ONLY" = "true" ]; then
+              echo "code=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "code=true" >> "$GITHUB_OUTPUT"
+            fi
           fi
       - name: Validate device QA harness without an emulator
         run: |
