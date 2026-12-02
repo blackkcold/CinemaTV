@@ -56,7 +56,9 @@ class NotoTypographyContractTest(unittest.TestCase):
                          # The weight guarantee moved from pixel identity to face identity plus ink
                          # ordering: with real 400/500/600 instances, "synthesis disabled" resolves
                          # to the declared SemiBold face and legitimately differs from regular.
-                         'declaredSemiBold.typeface, noSynthesis', 'boundsInWindow'):
+                         'declaredSemiBold.typeface, noSynthesis',
+                         'regular/no-synthesis dimensions differ',
+                         'synthesisDelta * 100L < strokeSignal', 'boundsInWindow'):
             self.assertIn(required, regression)
         self.assertNotIn('isFakeBoldText', regression)
         self.assertNotIn('captureToImage', regression)

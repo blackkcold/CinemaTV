@@ -296,3 +296,44 @@ and `07-discovery` 0.037919 while three other screens stayed at ~0.0001. Those a
 differences, not defects, and a local capture cannot become a baseline — it has no `workflowRun`.
 Every number above therefore comes from CI captures, and local AVD runs were used only to locate
 which assertion was failing, never as evidence that a golden passes.
+
+## Historical — 2026-12-02 Stable 0.9.0 settings baseline (superseded)
+
+The 0.9.0 Stable settings baseline below was superseded by the 2026-11-27 recapture
+used by 0.10.0, because 0.10.0 carries the theme selector that 0.9.0 did not.
+The section is kept as a record of the Stable-only source-guard difference.
+
+## 2026-12-02 — Stable 0.9.0 settings baseline after the source guard
+
+Source `9bd1a4b6d0bf74b78b48200a62df074165cc803d` (main), run `46438642985`, artifact
+`15390230012`, raw `1920×1080`. The Stable 0.9.0 candidate removes the Dev-only Douban
+developer entry from the settings first screen, so the panel moves up; the previous baseline
+was captured on `8532f98` (dev-compose) with that entry present. Run `46438642985` passed all
+65 tv1080 tests and failed only the golden comparison.
+
+Before accepting the new capture, the old baseline versus the run's capture measured
+`0.032695 / 0.120716` on `11-settings.png` (limits unchanged: mean ≤ 0.020, changed ≤ 0.08).
+The other five screens matched in the compared area and keep their prior baselines. Only
+`11-settings.png` is re-captured:
+
+| screen | raw SHA-256 | normalized baseline SHA-256 |
+|---|---|---|
+| `11-settings.png` | `3ccfcd53fd90fa49af6e229a8509d97b82c11f43565ef117d834c1b25770e651` | `0e5e5013d80c0f4a61e32eb328f71890f7aa9135098eae5356078e7dd28978a1` |
+
+The per-screen `sourceCommit`/`workflowRun`/`artifactId` override in `manifest.json` records
+the new capture; the manifest defaults remain the 2026-11-24 review for the five unchanged
+screens. Masks are unchanged, no mask is baked into the PNG, and normalization stays the
+existing 960×540 RGB/LANCZOS path. Reviewed at tv1080: the sidebar, focus ring, field, glass
+highlights and section list remain intact; the removed row is the intended Stable difference.
+The full hashes are in `manifest.json`.
+
+The tv4k lane showed the same Stable source-guard difference. Run `46800531905` passed all
+21 tests and failed only `11-settings.png` at `0.032224 / 0.119518`; the 3840×2160 capture
+from artifact `15567955078` was normalized with the same path and accepted:
+
+| screen | raw SHA-256 | normalized baseline SHA-256 |
+|---|---|---|
+| `tv4k/11-settings.png` | `4cdf78c9ba231a471b33977e7dced9f0aeb280dc976931f5a6d018bada906f92` | `41d3745ea4497ee7cfca5a112069cb5722e860348bcec94183cfbc493c0e5117` |
+
+The other five tv4k screens matched their prior baselines (the largest mean was 0.000014 on
+`05-movies.png`, under the unchanged limits), so only the settings baseline moved.

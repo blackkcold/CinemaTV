@@ -215,6 +215,12 @@ also present on some phones.
   edits the thing under test instead of the setup. This has already happened once here — a
   macOS-only `TypeError` was "fixed" by replacing the fixture's real `timeout` propagation with
   a local imitation, which changed what the assertions measure. It was reverted.
+- `tv4k` on 2026-11-30 failed before any test: `sdkmanager --install
+  'system-images;android-33;default;x86_64'` printed `Error on ZipFile unknown archive`
+  and the emulator never started. That is a corrupted or partial system-image download,
+  not the `TvRecommendationDashboardTest` timing flake and not a product failure. Re-run the
+  single lane; if the same package fails again, clear the runner's SDK image cache before
+  another attempt.
 - A flaky test is fixed by removing the timing assumption; if it cannot be made
   deterministic, the assertion is narrowed and the gap is written down.
 
