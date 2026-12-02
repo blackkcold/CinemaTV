@@ -2,6 +2,7 @@ package dev.cinematv.ui
 
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.tv.components.TvErrorState
+import dev.cinematv.playback.PlaybackErrorCopy
 
 import dev.cinematv.ui.icons.CinemaSymbol
 import android.view.ViewGroup
@@ -175,7 +176,7 @@ fun TvPlayerPage(model: CinemaViewModel) {
         var ended = false
         val listener = object : Player.Listener {
             override fun onPlayerError(exception: PlaybackException) {
-                error = exception.message ?: "视频解码或网络错误"
+                error = PlaybackErrorCopy.text(exception.errorCode)
                 model.recoverPlayback(error, player.currentPosition, session)
                 controlsVisible = true
             }

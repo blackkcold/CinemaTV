@@ -28,6 +28,7 @@ import dev.cinematv.ui.icons.CinemaSymbol
 import dev.cinematv.CinemaViewModel
 import dev.cinematv.Page
 import dev.cinematv.playback.NativePlaybackSession
+import dev.cinematv.playback.PlaybackErrorCopy
 import dev.cinematv.playback.ObservePlaybackLifecycle
 import dev.cinematv.playback.PlaybackProgressWritePolicy
 import dev.cinematv.playback.togglePlayPause
@@ -61,7 +62,7 @@ fun MobilePlayerPage(model: CinemaViewModel) {
         var ended = false
         val listener = object : Player.Listener {
             override fun onPlayerError(exception: PlaybackException) {
-                error = exception.message ?: "播放失败"
+                error = PlaybackErrorCopy.text(exception.errorCode)
                 model.recoverPlayback(error, player.currentPosition, session)
             }
             override fun onPlaybackStateChanged(state: Int) {
