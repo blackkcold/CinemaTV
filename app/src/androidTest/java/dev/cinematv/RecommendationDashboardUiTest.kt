@@ -37,19 +37,26 @@ private fun recommendationDashboard(rule: ComposeContentTestRule, activity: Comp
     val model = ViewModelProvider(activity)[CinemaViewModel::class.java]
     UiFixtureServer(activity).use { server ->
         server.homeCatalog = true
-        rule.runOnIdle {
+        val settled = rule.runOnIdle {
             model.repo.configureServer(server.base)
             model.repo.configureMetadata(server.base, "offline-fixture-token")
             model.refreshCatalog()
             model.navigate(Page.SETTINGS)
+            model.homeSettledGeneration
         }
-        rule.waitUntil(15_000) { model.recommendationSnapshots.any { it.second.rows.isNotEmpty() } }
-        // Initial home loading must wait for the asynchronous ranker before choosing artwork.
-        rule.waitUntil(15_000) { model.focused != null }
-        val seed = rule.runOnIdle { model.featured.first() }
+        // loadHome() bumps this only after it has joined the asynchronous ranker and decided the
+        // hero. Waiting on `focused` instead races with its other producers and reads a null hero
+        // as "not loaded yet"; the budget stays at 15 s.
+        rule.waitUntil(15_000) { model.homeSettledGeneration != settled }
+        val seed = rule.runOnIdle {
+            checkNotNull(model.focused) { "Home settled without choosing a hero from the ranked shelves" }
+            model.featured.first()
+        }
         val wasFavorite = model.repo.isFavorite(seed)
         runBlocking { if (!wasFavorite) model.repo.toggleFavorite(seed) }
-        rule.waitUntil(15_000) { model.recommendationSnapshots.first().second.ranking.positiveWorkCount > 0 }
+        rule.waitUntil(15_000) {
+            (model.recommendationSnapshots.firstOrNull()?.second?.ranking?.positiveWorkCount ?: 0) > 0
+        }
         // Native settings is sectioned: the dashboard entry lives under 本地推荐.
         if (tv) rule.onNodeWithTag("settings-section:recommendations").performClick()
         val opener = rule.onNodeWithTag("recommendation-dashboard-open")
