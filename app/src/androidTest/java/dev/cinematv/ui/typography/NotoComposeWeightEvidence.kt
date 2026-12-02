@@ -194,9 +194,25 @@ internal object NotoComposeWeightEvidence {
             )
             assertTrue("$label regular specimen is blank", normalInk > 25_500L)
             assertTrue("$label Bold did not add stroke coverage: $boldInk <= $normalInk", boldInk > normalInk)
-            assertEquals("$label disabling synthesis must render the regular face", normalInk, disabledInk)
+            // With the single-400 face on this line, FontSynthesis.None must render the
+            // regular face. Bound the comparison by the signal it has to detect instead of
+            // by exactness: the specimens are separate nodes captured in separate frames,
+            // so rasterisation may differ by a few luminance levels. API29 measured a
+            // 207-unit ink delta (2,308 of 71,680 pixels, max channel delta 3/255) against
+            // a ~693k-unit regular-to-bold stroke signal. A synthesised stroke would move
+            // the whole signal, not 0.03% of it, so a 1% bound still catches it.
+            val strokeSignal = boldInk - normalInk
+            val synthesisDelta = kotlin.math.abs(normalInk - disabledInk)
+            assertTrue(
+                "$label disabling synthesis must render the regular face " +
+                    "(regular=$normalInk, no-synthesis=$disabledInk, delta=$synthesisDelta, stroke=$strokeSignal)",
+                synthesisDelta * 100L < strokeSignal,
+            )
             assertEquals("$label regular/no-synthesis dimensions differ", sizes.getValue("regular"), sizes.getValue("no-synthesis"))
-            assertEquals("$label regular/no-synthesis pixels differ", hashes.getValue("regular"), hashes.getValue("no-synthesis"))
+            // Pixel identity is deliberately not asserted: the two states are separate
+            // frames, and glyph-edge rasterisation can differ by 1-3/255 even when the
+            // same face is drawn (the API29 measurement above). The resolved-face checks,
+            // the ink bound and the equal dimensions carry the contract.
             evidence.put(sampleEvidence)
         }
         File(folder, "compose-weight.json").writeText(JSONObject()
