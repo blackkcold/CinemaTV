@@ -16,6 +16,31 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect docs-only change
+        id: changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+            HEAD="${{ github.event.pull_request.head.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            BASE="${{ github.event.before }}"
+            HEAD="${{ github.sha }}"
+          else
+            BASE=""
+          fi
+          if [ -z "$BASE" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          elif ! CHANGED=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null); then
+            # A missing base object (fork PR, force-push) must not skip the build.
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            CODE=$(printf '%s\n' "$CHANGED" | python3 scripts/docs-only-change.py)
+            echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          fi
       - name: Validate device QA harness without an emulator
         run: |
           bash -n scripts/run-device-qa.sh
@@ -27,13 +52,16 @@ jobs:
           python3 -m unittest discover -s scripts/perf_common -p 'test_*.py' -v
           python3 -m unittest discover -s scripts/native-tv-perf -p 'test_*.py' -v
       - uses: actions/setup-node@v4
+        if: steps.changes.outputs.code == 'true'
         with:
           node-version: '22'
       - uses: actions/setup-java@v4
+        if: steps.changes.outputs.code == 'true'
         with:
           distribution: temurin
           java-version: '17'
       - name: Install required Android SDK packages
+        if: steps.changes.outputs.code == 'true'
         shell: bash
         run: |
           SDKMANAGER=$(find "${ANDROID_HOME}/cmdline-tools" -type f -name sdkmanager | head -1)
@@ -41,9 +69,11 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.changes.outputs.code == 'true'
         with:
           gradle-version: '8.13'
       - name: Restore pinned offline Noto fonts
+        if: steps.changes.outputs.code == 'true'
         uses: actions/cache@v4
         with:
           path: .cache/cinematv-noto-fonts
@@ -51,17 +81,21 @@ jobs:
           # Font bytes are platform-independent; APK and device jobs share this exact key.
           key: noto-fonts-v2-${{ hashFiles('scripts/fonts/noto-fonts.lock.json') }}
       - name: Build, lint and test
+        if: steps.changes.outputs.code == 'true'
         run: |
           bash scripts/generate-test-media.sh
           gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :backdrop:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:compileGlassBenchmarkKotlin :backdrop:lintDebug :app:lintDebug
           npm --prefix backend/tv-bff test
       - name: Verify exact Noto font bytes before further gates
+        if: steps.changes.outputs.code == 'true'
         run: python3 scripts/fonts/verify-noto-fonts.py
       - name: Compile the release TV acceptance test APK
+        if: steps.changes.outputs.code == 'true'
         run: |
           gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process \
             -PcinematvNativeTvAcceptance=true :app:assembleReleaseAndroidTest
       - name: Require executed Android JUnit tests
+        if: steps.changes.outputs.code == 'true'
         run: |
           python3 - <<'PYTEST'
           from pathlib import Path
@@ -73,25 +107,29 @@ jobs:
               assert all(case.find(tag) is None for case in cases for tag in ('failure', 'error', 'skipped'))
           PYTEST
       - name: Validate APK archive and signature
+        if: steps.changes.outputs.code == 'true'
         shell: bash
         run: |
           unzip -t app/build/outputs/apk/debug/app-debug.apk | tail -n 2
           "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
           sha256sum app/build/outputs/apk/debug/app-debug.apk
       - name: Record immutable build provenance
+        if: steps.changes.outputs.code == 'true'
         run: python3 scripts/preview-release.py receipt --device apk --output qa/promotion-receipt.json
       - uses: actions/upload-artifact@v4
+        if: steps.changes.outputs.code == 'true'
         with:
           name: preview-build-receipt
           path: qa/promotion-receipt.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: steps.changes.outputs.code == 'true'
         with:
           name: CinemaTV-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.changes.outputs.code == 'true'
         with:
           name: build-test-reports
           path: |

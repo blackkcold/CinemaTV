@@ -27,12 +27,18 @@ DEVICES = [
 ]
 
 
+# The scheduled guard uses `canary` to keep one cheap compatibility lane when
+# main has not changed since the last successful scheduled run.
+ALIASES = {"canary": "compat26"}
+
+
 def select(target):
+    target = ALIASES.get(target, target)
     if target == "all":
         return {"include": DEVICES}
     devices = [device for device in DEVICES if device["name"] == target]
     if not devices:
-        raise ValueError(f"Unknown QA target: {target!r}; expected all, phone, tv1080, tv4k, compat26, tvNative, tv29, tv31 or tv36")
+        raise ValueError(f"Unknown QA target: {target!r}; expected all, canary, phone, tv1080, tv4k, compat26, tvNative, tv29, tv31 or tv36")
     return {"include": devices}
 
 
