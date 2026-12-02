@@ -89,7 +89,7 @@ Require:
 
 - `:app:testDebugUnitTest`, `:backdrop:testDebugUnitTest`, `:app:assembleDebug`, `:app:assembleDebugAndroidTest`, `:app:lintDebug` (no new errors), and `backend/tv-bff` tests.
 - Native TV device QA: D-pad/OK/Back on every page, focus restoration after DETAIL/PLAYER/LIBRARY/dialog, player return, no accidental exit.
-- Production TV entry must run on an Android TV image (`ro.build.characteristics` contains `tv`, `isTv=true`) through `MainActivity`; IME Back (first Back hides the keyboard, page unchanged) and the player Back ladder (panel -> controls -> route) are part of the gate.
+- Production TV entry must run on an Android TV image (`ro.build.characteristics` contains `tv`, `isTv=true`) through `MainActivity`; IME Back (first Back hides the keyboard, page unchanged) and the player Back ladder (panel close → hide → show → route; a hidden control surface never exits on the first Back) are part of the gate.
 - Feature-complete glass is implemented and visually reviewed first; performance limits/degradation are introduced only after G6 measurement, not pre-degraded in G1/G2.
 - Golden recapture and human review; thresholds unchanged.
 - E-gate (emulator) evidence with valid samples and actual renderer, protocol/relative only; T-gate (owner-run physical TV) evidence before any 60fps/product claim.

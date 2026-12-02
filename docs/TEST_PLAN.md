@@ -167,7 +167,7 @@ Fill the checklist by hand and keep the result in `docs/evidence/<date>-t-gate.m
 | DETAIL | Back returns to the section that opened it |
 | Dialog | Cancel is focused by default; one Back closes it and returns focus to its trigger |
 | SEARCH | First Back hides the keyboard and keeps the page; the next follows the page rule |
-| Playback | Panel → controls → previous route, in that order |
+| Playback | Panel close → Back hides → Back shows controls → Back leaves, in that order |
 | Browsing routes | Back returns HOME; the first HOME Back arms the exit, the second leaves the app |
 | Stability | No crash, ANR or visible stall during the run |
 
