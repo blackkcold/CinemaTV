@@ -187,3 +187,5 @@ relabel a phone or emulator result as TV evidence.
   another attempt.
 - A flaky test is fixed by removing the timing assumption; if it cannot be made
   deterministic, the assertion is narrowed and the gap is written down.
+
+<!-- docs-only CI fast-path proof; this PR is closed unmerged. -->
