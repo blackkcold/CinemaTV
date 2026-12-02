@@ -20,8 +20,6 @@ import dev.cinematv.data.MediaItem
 import dev.cinematv.ui.shared.landscapeArt
 import dev.cinematv.ui.tv.design.*
 
-val LocalBackdropArt = compositionLocalOf<String?> { null }
-
 /**
  * Scrim stops, shared by the production gradient and the contrast test.
  *
