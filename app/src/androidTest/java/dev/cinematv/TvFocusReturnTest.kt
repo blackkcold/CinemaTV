@@ -83,8 +83,13 @@ class TvFocusReturnTest {
         openPlayer()
         rule.onNodeWithText("暂停").performClick()
         rule.waitForIdle()
+        // Anchor a visible control surface before walking the ladder: the auto-hide
+        // timer can already have fired while the first frame buffered.
+        rule.onNodeWithText("音轨").assertExists().performClick()
+        rule.onNodeWithText("自动选择").assertExists()
 
-        // The hidden control surface needs two Back presses to arm and then exit.
+        // panel -> hidden controls -> shown and armed -> exit
+        back()
         back()
         back()
         back()
