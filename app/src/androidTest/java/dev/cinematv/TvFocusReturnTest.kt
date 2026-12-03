@@ -95,10 +95,12 @@ class TvFocusReturnTest {
         back()
         rule.waitUntil(5_000) { model.page == Page.DETAIL }
         rule.waitUntil(5_000) {
-            rule.onAllNodesWithText("▶ 立即播放").fetchSemanticsNodes().isNotEmpty()
+            runCatching {
+                rule.onNodeWithTag("detail-play-action").assertIsFocused()
+                true
+            }.getOrDefault(false)
         }
-        rule.waitForIdle()
-        rule.onNodeWithText("▶ 立即播放").assertIsFocused()
+        rule.onNodeWithTag("detail-play-action").assertIsFocused()
     }
 
     @Test fun missingSessionPlayerSurfaceFocusesItsOnlyAction() {
