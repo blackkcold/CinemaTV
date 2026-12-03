@@ -3,6 +3,8 @@ package dev.cinematv.data
 import android.content.Context
 import dev.cinematv.BuildConfig
 import dev.cinematv.data.library.LocalMediaLibrary
+import dev.cinematv.data.ratings.Rating
+import dev.cinematv.data.ratings.RatingKinds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
@@ -77,10 +79,13 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
     val glassQuality get() = prefs.getString("glass_quality", if (opticalGlassEnabled) "ENHANCED" else "AUTO") ?: "AUTO"
     /** Persisted visual language. Only the preference is stored; the resolved theme is not. */
     val visualTheme get() = prefs.getString("visual_theme", "AUTO") ?: "AUTO"
+    /** Empty means automatic order; otherwise douban or tmdb. Display-only, never written back. */
+    val primaryRatingSource get() = prefs.getString("primary_rating_source", "") ?: ""
 
     fun setReducedMotion(enabled: Boolean) { prefs.edit().putBoolean("reduced_motion", enabled).apply() }
     fun setGlassQuality(quality: String) { prefs.edit().putString("glass_quality", quality).apply() }
     fun setVisualTheme(theme: String) { prefs.edit().putString("visual_theme", theme).apply() }
+    fun setPrimaryRatingSource(source: String) { prefs.edit().putString("primary_rating_source", source).apply() }
 
     fun setOpticalGlass(enabled: Boolean) {
         prefs.edit().putBoolean("optical_glass", enabled).apply()
@@ -172,6 +177,27 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
                 val validRating = item.optDouble("ratingScale", 0.0) == 10.0 &&
                     item.optDouble("rating", -1.0) in 0.0..10.0 &&
                     (RatingPolicy.normalizeProvider(ratingSource) != "douban" || licensed)
+                val structuredRatings = item.optJSONArray("ratings")?.let { array ->
+                    (0 until array.length()).mapNotNull { index ->
+                        val rating = array.optJSONObject(index) ?: return@mapNotNull null
+                        val source = rating.optString("source").trim()
+                        val kind = rating.optString("kind").trim()
+                        val score = rating.optDouble("score", Double.NaN)
+                        val scale = rating.optInt("scale", 0)
+                        if (source.isBlank() || kind.isBlank() || !score.isFinite() || scale !in 1..100) {
+                            null
+                        } else {
+                            Rating(
+                                source = source, kind = kind, score = score, scale = scale,
+                                votes = if (rating.isNull("votes")) null
+                                    else rating.optInt("votes").takeIf { it >= 0 },
+                                attribution = rating.optString("attribution"),
+                                url = rating.optString("url"),
+                                licenseExpiresAt = if (licensed) expiry else 0L,
+                            )
+                        }
+                    }.take(8)
+                }.orEmpty()
                 if (title.isBlank()) null else MediaItem(
                     id = "catalog:$provider:${item.optString("id")}", title = title,
                     poster = item.optString("poster"), backdrop = item.optString("backdrop"),
@@ -190,7 +216,18 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
                     catalogAttribution = root.optString("attribution").takeUnless { it == "null" }.orEmpty(),
                     catalogLicenseExpiresAt = if (licensed) expiry else 0L,
                     metadataIds = if (provider.isNotBlank() && item.optString("providerId").isNotBlank())
-                        mapOf(provider.lowercase() to item.optString("providerId")) else emptyMap()
+                        mapOf(provider.lowercase() to item.optString("providerId")) else emptyMap(),
+                    ratings = structuredRatings.ifEmpty {
+                        if (validRating) listOf(
+                            Rating(
+                                source = RatingPolicy.normalizeProvider(ratingSource),
+                                kind = RatingKinds.COMMUNITY,
+                                score = item.optDouble("rating"),
+                                scale = 10,
+                                licenseExpiresAt = if (licensed) expiry else 0L,
+                            ),
+                        ) else emptyList()
+                    }
                 )
             }
             MetadataCatalog(items, provider, attribution, root.optString("status") == "available",

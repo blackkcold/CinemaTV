@@ -45,9 +45,12 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         private set
     var visualTheme by mutableStateOf(runCatching { VisualTheme.valueOf(repo.visualTheme) }.getOrDefault(VisualTheme.AUTO))
         private set
+    var primaryRatingSource by mutableStateOf(repo.primaryRatingSource)
+        private set
 
     fun updateReducedMotion(enabled: Boolean) { repo.setReducedMotion(enabled); reducedMotion = enabled }
     fun updateVisualTheme(theme: VisualTheme) { repo.setVisualTheme(theme.name); visualTheme = theme }
+    fun updatePrimaryRatingSource(source: String) { repo.setPrimaryRatingSource(source); primaryRatingSource = source }
     fun updateGlassQuality(quality: GlassQuality) {
         repo.setGlassQuality(quality.name)
         glassQuality = quality
@@ -416,6 +419,9 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     }
 
     fun dismissMessage() { message = "" }
+
+    /** Shows a transient root message, such as the HOME exit confirmation. */
+    fun showTransientMessage(text: String) { message = text }
 
     private fun connectionError(error: Throwable, connection: LibreTvConnection = repo.connectionContext()) {
         if (error is CancellationException || !repo.isCurrentConnectionError(error, connection)) return

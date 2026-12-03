@@ -1,6 +1,7 @@
 package dev.cinematv.ui.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 import dev.cinematv.ui.tv.motion.PosterMotionProvider
 import dev.cinematv.ui.tv.pages.*
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -39,10 +41,29 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
         LaunchedEffect(model.page, imeVisible) {
             if (shouldHideTvIme(model.page, imeVisible)) keyboard?.hide()
         }
-        // The one route owner. HOME with no local state falls through to the system
-        // exit; Dialogs and the player own their local Back windows/handlers.
+        // The one route owner. HOME with no local state needs a second Back: the first
+        // arms the exit, the second leaves. Dialogs and the player own their local Back
+        // windows/handlers.
         BackHandler(enabled = model.page != Page.HOME || imeVisible) {
             if (imeVisible) keyboard?.hide() else model.back()
+        }
+        val activity = LocalActivity.current
+        var homeExitArmed by remember { mutableStateOf(false) }
+        LaunchedEffect(model.page) { if (model.page != Page.HOME) homeExitArmed = false }
+        LaunchedEffect(homeExitArmed) {
+            if (homeExitArmed) {
+                delay(2200)
+                homeExitArmed = false
+            }
+        }
+        BackHandler(enabled = model.page == Page.HOME && !imeVisible) {
+            if (homeExitArmed) {
+                homeExitArmed = false
+                activity?.finish()
+            } else {
+                homeExitArmed = true
+                model.showTransientMessage("再按一次返回退出")
+            }
         }
         val savedPages = rememberSaveableStateHolder()
         val registry = remember { TvFocusRegistry() }

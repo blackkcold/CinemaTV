@@ -59,18 +59,25 @@ import kotlinx.coroutines.isActive
 private enum class PlayerPanel { QUALITY, AUDIO, SUBTITLE, SPEED }
 
 /**
- * The player owns a local Back ladder: close its panel, then hide its controls, then
- * leave the route. A playback error skips the ladder because there is nothing left to
- * control. Kept pure so the order is tested without a decoding session.
+ * The player owns a local Back ladder. From a hidden state the first Back brings the
+ * controls back and arms the exit; a second Back within the armed window leaves the route.
+ * A visible, unarmed state still hides the controls, so the ladder never loops and never
+ * exits from a hidden control surface by accident. A playback error skips the ladder.
  */
-internal enum class PlayerBackStep { CLOSE_PANEL, HIDE_CONTROLS, EXIT }
+internal enum class PlayerBackStep { CLOSE_PANEL, SHOW_CONTROLS, HIDE_CONTROLS, EXIT }
 
-internal fun playerBackStep(panelOpen: Boolean, controlsVisible: Boolean, hasError: Boolean): PlayerBackStep =
+internal fun playerBackStep(
+    panelOpen: Boolean,
+    controlsVisible: Boolean,
+    hasError: Boolean,
+    exitArmed: Boolean,
+): PlayerBackStep =
     when {
         panelOpen -> PlayerBackStep.CLOSE_PANEL
         hasError -> PlayerBackStep.EXIT
-        controlsVisible -> PlayerBackStep.HIDE_CONTROLS
-        else -> PlayerBackStep.EXIT
+        !controlsVisible -> PlayerBackStep.SHOW_CONTROLS
+        exitArmed -> PlayerBackStep.EXIT
+        else -> PlayerBackStep.HIDE_CONTROLS
     }
 private data class TrackChoice(val title: String, val group: Tracks.Group, val trackIndex: Int)
 
@@ -144,6 +151,7 @@ fun TvPlayerPage(model: CinemaViewModel) {
     var buffering by remember(session) { mutableStateOf(player.playbackState == Player.STATE_BUFFERING) }
     var playRequested by remember(session) { mutableStateOf(player.playWhenReady) }
     var controlsVisible by remember(session) { mutableStateOf(true) }
+    var exitArmed by remember(session) { mutableStateOf(false) }
     var panel by remember(session) { mutableStateOf<PlayerPanel?>(null) }
     var tracksVersion by remember(session) { mutableIntStateOf(0) }
     var interaction by remember(session) { mutableIntStateOf(0) }
@@ -154,21 +162,34 @@ fun TvPlayerPage(model: CinemaViewModel) {
     val audioFocus = remember(session) { FocusRequester() }
     val subtitleFocus = remember(session) { FocusRequester() }
     val speedFocus = remember(session) { FocusRequester() }
+    val retryFocus = remember(session) { FocusRequester() }
     var returnFocus by remember(session) { mutableStateOf(playFocus) }
     val backPress = remember(session) { RemoteBackPress() }
+    val composedAt = remember(session) { android.os.SystemClock.uptimeMillis() }
     val layout = LocalTvLayout.current
     val handleBack: () -> Unit = {
-        when (playerBackStep(panel != null, controlsVisible, error.isNotBlank())) {
-            PlayerBackStep.CLOSE_PANEL -> { panel = null; controlsVisible = true; interaction++ }
-            PlayerBackStep.HIDE_CONTROLS -> controlsVisible = false
+        when (playerBackStep(panel != null, controlsVisible, error.isNotBlank(), exitArmed)) {
+            PlayerBackStep.CLOSE_PANEL -> {
+                panel = null; controlsVisible = true; exitArmed = false; interaction++
+            }
+            PlayerBackStep.SHOW_CONTROLS -> {
+                controlsVisible = true; returnFocus = playFocus; interaction++; exitArmed = true
+            }
+            PlayerBackStep.HIDE_CONTROLS -> { controlsVisible = false; exitArmed = false }
             PlayerBackStep.EXIT -> model.back()
         }
     }
     BackHandler { backPress.reset(); handleBack() }
+    LaunchedEffect(error.isNotBlank(), model.failoverBusy) {
+        // The error overlay sits above the player controls; without this request the OK key
+        // would still act on the covered play button. Only request once the buttons exist.
+        if (error.isNotBlank() && !model.failoverBusy) runCatching { retryFocus.requestFocus() }
+    }
     val openPanel: (PlayerPanel, FocusRequester) -> Unit = { next, trigger ->
         controlsVisible = true
         returnFocus = trigger
         panel = next
+        exitArmed = false
         interaction++
     }
 
@@ -233,7 +254,13 @@ fun TvPlayerPage(model: CinemaViewModel) {
     LaunchedEffect(controlsVisible, panel, interaction, isPlaying) {
         if (controlsVisible && panel == null && isPlaying) {
             delay(6500)
-            if (panel == null && isPlaying) controlsVisible = false
+            if (panel == null && isPlaying) { controlsVisible = false; exitArmed = false }
+        }
+    }
+    LaunchedEffect(exitArmed) {
+        if (exitArmed) {
+            delay(2500)
+            exitArmed = false
         }
     }
     LaunchedEffect(controlsVisible, panel) {
@@ -261,7 +288,10 @@ fun TvPlayerPage(model: CinemaViewModel) {
                     val native = event.nativeKeyEvent
                     when (native.action) {
                         android.view.KeyEvent.ACTION_DOWN -> backPress.down(native.downTime, native.repeatCount)
-                        android.view.KeyEvent.ACTION_UP -> if (backPress.up(native.downTime, native.isCanceled)) handleBack()
+                        android.view.KeyEvent.ACTION_UP -> if (PlayerBackOwnership.ownsRelease(
+                                backPress.up(native.downTime, native.isCanceled),
+                                android.os.SystemClock.uptimeMillis() - composedAt,
+                            )) handleBack()
                     }
                     // Consume the entire remote press. Changing routes on key-up
                     // keeps its release out of the newly created browsing view.
@@ -269,17 +299,18 @@ fun TvPlayerPage(model: CinemaViewModel) {
                 } else if (playback.handleMediaKey(event.nativeKeyEvent)) {
                     if (event.type == KeyEventType.KeyDown) {
                         controlsVisible = true; returnFocus = playFocus
+                        exitArmed = false
                         interaction++
                     }
                     true
                 } else if (event.type != KeyEventType.KeyDown || panel != null || controlsVisible) false
                 else when (event.key) {
                     Key.DirectionCenter, Key.Enter -> {
-                        controlsVisible = true; true
+                        controlsVisible = true; exitArmed = false; true
                     }
-                    Key.DirectionLeft -> { seek(-10000L); true }
-                    Key.DirectionRight -> { seek(10000L); true }
-                    Key.DirectionDown, Key.DirectionUp -> { controlsVisible = true; true }
+                    Key.DirectionLeft -> { seek(-10000L); exitArmed = false; true }
+                    Key.DirectionRight -> { seek(10000L); exitArmed = false; true }
+                    Key.DirectionDown, Key.DirectionUp -> { controlsVisible = true; exitArmed = false; true }
                     else -> false
                 }
             }.trackTvContentFocus().focusable()
@@ -427,7 +458,8 @@ fun TvPlayerPage(model: CinemaViewModel) {
                 verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
                 Text(model.failoverMessage.ifBlank { error }, color = Ivory, fontSize = 18.sp)
-                if (!model.failoverBusy) GlassAction("重试播放", Modifier.width(145.dp).height(47.dp)) {
+                if (!model.failoverBusy) GlassAction("重试播放",
+                    Modifier.width(145.dp).height(47.dp).focusRequester(retryFocus)) {
                     error = ""; player.prepare(); player.play()
                 }
                 GlassAction("返回换源", Modifier.width(145.dp).height(47.dp)) { model.back() }
