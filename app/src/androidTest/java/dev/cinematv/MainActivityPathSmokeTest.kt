@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -14,7 +15,7 @@ import org.junit.runner.RunWith
 
 /**
  * Production MainActivity path: native TV root, first-run Settings, one Back to the
- * browser, and HOME falling through to the system exit. Route-level assertions live in
+ * browser, and HOME requiring a second Back to exit. Route-level assertions live in
  * TvRouteBackTest on the controlled host; this class never exposes the ViewModel.
  */
 @RunWith(AndroidJUnit4::class)
@@ -67,16 +68,24 @@ class MainActivityPathSmokeTest {
             rule.onNodeWithTag("tv-root").assertExists()
         }
         back()
-        // HOME owns no Back. The system exit has two legitimate implementations and the
-        // platform picks per build: finish the activity, or move its task to the background.
-        // The API33 Google TV image used by the tvNative lane takes the second —
-        // `ActivityTaskManager: moveTaskToBack` in the device log, with the activity PAUSED
-        // and then STOPPED and `isFinishing` never true. Asserting `isFinishing` therefore
-        // asserted an implementation detail, not the contract, and stayed red on that lane
-        // from 2026-11-23 onward. The contract is that this Back needs no second press: the
-        // app is off the screen and no longer focused.
+        rule.waitForIdle()
+        // HOME arms the exit on the first Back. The app must remain on screen, with the
+        // confirmation message, and must not leave the foreground.
+        rule.onNodeWithTag("tv-root").assertExists()
+        rule.onNodeWithText("再按一次返回退出").assertExists()
+        assertFalse(
+            "the first HOME Back must only arm the exit",
+            waitUntilAppLeavesForeground(rule.activity, 600),
+        )
+        back()
+        // The second Back within the arm window leaves the app. The system exit has two
+        // legitimate implementations and the platform picks per build: finish the activity,
+        // or move its task to the background. The API33 Google TV image used by the tvNative
+        // lane takes the second — `ActivityTaskManager: moveTaskToBack` in the device log,
+        // with the activity PAUSED and then STOPPED and `isFinishing` never true. The
+        // contract is that the second Back leaves the app off-screen and unfocused.
         assertTrue(
-            "HOME with no local state must leave the app: neither finished nor backgrounded",
+            "the second HOME Back must leave the app: neither finished nor backgrounded",
             waitUntilAppLeavesForeground(rule.activity, 8_000),
         )
     }

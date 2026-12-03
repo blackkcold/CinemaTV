@@ -54,8 +54,8 @@
     {
       "path": "com/kyant/backdrop/ShapeProvider.kt",
       "upstream_sha256": "fc7306e6c4a9397bf08377fd318ac133270185382bfcc57cfd8f8602107089ad",
-      "vendored_sha256": "fc7306e6c4a9397bf08377fd318ac133270185382bfcc57cfd8f8602107089ad",
-      "modified": false
+      "vendored_sha256": "825ee6b0aed715986367afed298e105c2ab14b79bc3d8bf2ef1b1c7f94d81f06",
+      "modified": true
     },
     {
       "path": "com/kyant/backdrop/backdrops/Backdrop.kt",

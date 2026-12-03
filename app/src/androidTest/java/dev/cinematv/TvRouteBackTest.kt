@@ -9,7 +9,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** One shared root Back owns every browsing route; HOME falls through to the system. */
+/** One shared root Back owns every browsing route; HOME requires a second Back to exit. */
 @RunWith(AndroidJUnit4::class)
 class TvRouteBackTest {
     @get:Rule val rule = createAndroidComposeRule<TvTestActivity>()

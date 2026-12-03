@@ -66,6 +66,15 @@ test('TMDB scores are always labeled TMDB; missing votes/credits/ranks are not i
   assert.equal(item.topRank, null);
   assert.equal(item.topSource, null);
   assert.equal(item.backdrop, 'https://image.tmdb.org/t/p/w1280/a.jpg');
+  assert.equal(Array.isArray(item.ratings), true);
+  assert.equal(item.ratings.length, 1);
+  assert.equal(item.ratings[0].source, 'tmdb');
+  assert.equal(item.ratings[0].kind, 'community');
+  assert.equal(item.ratings[0].score, 8.3);
+  assert.equal(item.ratings[0].scale, 10);
+  assert.equal(item.ratings[0].votes, 10);
+  assert.equal(item.ratings[0].url, 'https://www.themoviedb.org/tv/2');
+  assert.equal(normalizeTmdbCatalogItem({ id: 1, title: 'Unknown', vote_average: 0, vote_count: 0 }, 'movie').ratings.length, 0);
   assert.equal(normalizeTmdbCatalogItem({ id: 1, title: 'Unknown', vote_average: 0, vote_count: 0 }, 'movie').rating, null);
   assert.equal(normalizeTmdbCatalogItem({ id: 1, title: 'Adult', adult: true }, 'movie'), null);
   assert.equal(normalizeTmdbCatalogItem({ id: -1, title: 'Bad' }, 'movie'), null);

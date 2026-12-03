@@ -34,13 +34,14 @@ fun TvErrorState(
     retryLabel: String = "重试",
     onRetry: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    retryModifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(TvSpace.sm)) {
         Box(Modifier.size(56.dp).background(TvColors.Danger.copy(alpha = .16f), CircleShape))
         TvText(title, style = TvType.h3, color = TvColors.Text)
         if (detail.isNotBlank()) TvText(detail, style = TvType.caption, color = TvColors.Secondary)
-        if (onRetry != null) GlassAction(retryLabel, prominent = true, onClick = onRetry)
+        if (onRetry != null) GlassAction(retryLabel, retryModifier, prominent = true, onClick = onRetry)
     }
 }
 
