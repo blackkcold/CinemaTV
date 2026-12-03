@@ -1,5 +1,6 @@
 package dev.cinematv.data
 
+import dev.cinematv.data.ratings.RatingRepository
 import dev.cinematv.data.ratings.RatingSources
 import java.text.Normalizer
 import java.util.Locale
@@ -23,9 +24,20 @@ data class SearchFilters(
         if (isTv != null && (!item.mediaTypeKnown || item.isTv != isTv)) return false
         if (!year.isNullOrBlank() && item.year.trim() != year.trim()) return false
         val provider = ratingSource?.takeIf(String::isNotBlank)?.let(RatingPolicy::normalizeProvider)
-        if (provider != null && RatingPolicy.provider(item) != provider) return false
-        if (provider == "douban" && !RatingPolicy.hasDoubanMetadata(item, nowMs)) return false
-        if (minRating != null) {
+        if (provider != null) {
+            // Structured ratings are the source of truth when present; the legacy single
+            // field remains a fallback for records created by older servers. This is what
+            // lets a TMDB-only threshold match an item whose legacy field is empty.
+            val rating = RatingRepository.display(item, nowMs)
+                .firstOrNull { dev.cinematv.data.ratings.RatingSources.normalize(it.source) == provider }
+                ?: return false
+            if (provider == "douban" && !RatingPolicy.hasDoubanMetadata(item, nowMs)) return false
+            if (minRating != null) {
+                if (!minRating.isFinite() || minRating !in 0.0..10.0) return false
+                val tenPoint = rating.score / rating.scale * 10.0
+                if (tenPoint < minRating) return false
+            }
+        } else if (minRating != null) {
             if (!minRating.isFinite() || minRating !in 0.0..10.0) return false
             val score = RatingPolicy.score(item, nowMs) ?: return false
             if (score < minRating) return false
