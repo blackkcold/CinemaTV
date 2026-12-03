@@ -15,11 +15,11 @@ fi
 # One reserved global versionCode sequence. The no-argument stable path is unchanged.
 CHANNEL=${1:-stable}
 case "$CHANNEL" in
-  stable) VERSION_NAME=0.9.0; VERSION_CODE=16; OUTPUT=candidate ;;
-  # Codes 12 (v0.8.0-dev.2), 13 (archived TV Web build), 14 (v0.9.0-dev.2),
-  # 15 (v0.9.0-dev.3) and 17 (v0.9.0-dev.4) are already public; 16 (v0.9.0) is
-  # the highest stable, 17 the highest Dev. 18 is the next reservation.
-  dev) VERSION_NAME=0.9.0-dev.5; VERSION_CODE=18; OUTPUT=candidate-dev ;;
+  stable) VERSION_NAME=0.10.0; VERSION_CODE=19; OUTPUT=candidate ;;
+  # Codes 10 (v0.8.0), 12 (v0.8.0-dev.2), 13 (TV Web archive), 14 (v0.9.0-dev.2),
+  # 15 (v0.9.0-dev.3), 16 (v0.9.0), 17 (v0.9.0-dev.4) and 18 (v0.9.0-dev.5) are
+  # public. 19 is the published stable 0.10.0; 20 is the next Dev reservation.
+  dev) VERSION_NAME=0.11.0-dev.1; VERSION_CODE=20; OUTPUT=candidate-dev ;;
   *) echo 'Usage: build-unsigned-candidate.sh [stable|dev]'; exit 2 ;;
 esac
 if [ -e "$OUTPUT" ]; then
