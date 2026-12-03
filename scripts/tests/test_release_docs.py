@@ -59,12 +59,35 @@ class ReleaseDocsTest(unittest.TestCase):
         self.assertIn('do not\n  guarantee complete Room or preference migration', channels)
         self.assertIn('pre-upgrade explicit preference migration was\nnot tested', channels)
         self.assertIn('wait for a higher-code stable APK, without uninstalling', channels)
-        self.assertIn('2026-12-09 07:42:17 UTC', channels)
+        self.assertIn('2026-12-10 06:43:54 UTC', channels)
+        self.assertNotIn('2026-12-09 07:42:17 UTC', channels)
         self.assertNotIn('2026-11-12 14:40:12 UTC', channels)
+        self.assertIn('1,933 bytes', channels)
+        self.assertIn('02cd42989fe1af76db03cec2b6abf5bc78c682bf57c7f901fac6806d831b53a4', channels)
         self.assertIn('channel-dev has not been published', channels)
         self.assertIn('reserved, not an active feed', channels)
         self.assertIn('one increasing versionCode ledger across both channels', channels)
         self.assertIn('Dev 暂需手动下载，channel-dev 尚未公开', install)
+
+    def test_stable_0_11_0_record_is_complete_and_scoped(self):
+        checklist = self.read('docs/RELEASE_CHECKLIST.md')
+        for value in ('6f2089dbb48d683c53170c3a57a7aedcd5648cf8',
+                      '4e1f2e958c44b80c8b5af45358e405756d4a8a3b',
+                      '5f50d12c05e1552178568a9db9f47535b4bb8566',
+                      'e3a6f905d86e75a8ef9472b160658ef7a6f3205ad20a07ca71cf0e6d8d5f055e',
+                      '4029595b20a740aba408a79a453c2913ec55c813ae39720f4af2bce8c4632ef2',
+                      '62,949,011 bytes', '2026-12-10 06:43:54 UTC'):
+            self.assertIn(value, checklist)
+        evidence = self.read('docs/evidence/2026-12-03-release-v0.11.0.md')
+        for value in ('annotated', '6f2089dbb48d683c53170c3a57a7aedcd5648cf8',
+                      'e3a6f905d86e75a8ef9472b160658ef7a6f3205ad20a07ca71cf0e6d8d5f055e',
+                      '02cd42989fe1af76db03cec2b6abf5bc78c682bf57c7f901fac6806d831b53a4',
+                      '2026-12-10 06:43:54 UTC', 'provenance OK', 'no physical Android TV T-gate'):
+            self.assertIn(value, evidence)
+        notes = self.read('docs/releases/v0.11.0.md')
+        for value in ('0.11.0', '21', 'e3a6f905d86e75a8ef9472b160658ef7a6f3205ad20a07ca71cf0e6d8d5f055e',
+                      '未验证真实豆瓣账号登录'):
+            self.assertIn(value, notes)
 
     def test_dev_identity_and_acceptance_are_scoped(self):
         text = self.read('docs/RELEASE_CHECKLIST.md')

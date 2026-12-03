@@ -3,9 +3,8 @@
 Published APKs are [stable **0.11.0 / code 21**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0)
 and [dev **0.11.0-dev.1 / code 20**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0-dev.1).
 Both use the public identity in `release/signing-identity.json`; private signing
-material remains outside GitHub. The stable feed is public and still carries the
-0.10.0 manifest, which expires on 2026-12-09 07:42:17 UTC; the 0.11.0 release
-refreshes it.
+material remains outside GitHub. The stable feed is public and was re-signed for
+0.11.0; it expires on 2026-12-10 06:43:54 UTC.
 The Dev channel requires a manual APK download because channel-dev has not been published.
 Neither line contains the personal-account experiment (removed by `95376a5`); the
 anonymous public-list channel and the diagnostic log ship in both.
@@ -90,10 +89,10 @@ not tested. This distinction must not be reported as universal preference retent
    read permission. There is no storage permission, DownloadManager, trust-all TLS,
    unsigned fallback, untrusted URL setting, background polling or silent install.
 
-The public stable manifest expires at **2026-12-09 07:42:17 UTC**. Its exact
+The public stable manifest expires at **2026-12-10 06:43:54 UTC**. Its exact
 payload-byte signature and publicly downloaded bytes were independently verified;
-the live `channel-stable/update.json` is 1,385 bytes with SHA-256
-`688482925ce0ef511c145f7d5f73d195c927ae857831b3e875c5b03ff2a6aee4`.
+the live `channel-stable/update.json` is 1,933 bytes with SHA-256
+`02cd42989fe1af76db03cec2b6abf5bc78c682bf57c7f901fac6806d831b53a4`.
 The prepared Dev manifest is not public and has no active feed validity period
 to report. Expiry blocks obtaining updates from a manifest, not use of an already
 installed APK; remote retrieval checks are not the final-APK installer workflow.
@@ -257,16 +256,17 @@ versionCode sequence:
 
 | Invocation | Channel | Version | Code | Output | Published |
 |---|---|---|---|---|---|
-| no argument (unchanged default), or `stable` | stable | `0.11.0` | `21` | `candidate/` | reserved for `v0.11.0` |
+| no argument (unchanged default), or `stable` | stable | `0.11.0` | `21` | `candidate/` | yes, `v0.11.0` |
 | `dev` | dev | `0.11.0-dev.1` | `20` | `candidate-dev/` | yes, `v0.11.0-dev.1` |
 
 The stable candidate is built from `main`, which carries the accepted `dev-compose`
 payload. The personal-account module was removed from both lines by `95376a5`; the
 Gradle stable guard remains as a regression fence even though those paths are absent. Codes 10 (`v0.8.0`), 12 (`v0.8.0-dev.2`), 13 (the archived TV Web build),
 14 (`v0.9.0-dev.2`), 15 (`v0.9.0-dev.3`), 16 (`v0.9.0`), 17 (`v0.9.0-dev.4`),
-18 (`v0.9.0-dev.5`), 19 (`v0.10.0`) and 20 (`v0.11.0-dev.1`) are public. Code 19 is
-the highest published stable build and code 20 the highest published Dev build. 21 is
-reserved for stable 0.11.0; no other candidate may reuse it.
+18 (`v0.9.0-dev.5`), 19 (`v0.10.0`), 20 (`v0.11.0-dev.1`) and 21 (`v0.11.0`) are
+public. Code 21 is the highest published stable build and code 20 the highest
+published Dev build. 22 is reserved for the next Dev candidate; no other candidate
+may reuse it.
 
 The dedicated stable and dev CI jobs check out the exact workflow SHA (the tested
 merge commit on a PR), not a moving branch. Each builds release bytes with the
