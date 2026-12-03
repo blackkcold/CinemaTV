@@ -19,6 +19,22 @@ internal class ShapeProvider(val shapeBlock: () -> Shape) {
     val innerShape
         get() = shapeBlock()
 
+    /**
+     * Two providers built for the same material must compare equal even when a recomposition
+     * created a new lambda: [DrawBackdropElement] compares providers with `==`, and a
+     * reference-only provider invalidates the whole material chain on every parent
+     * recomposition. Every production call site passes a pure, cheap shape factory, so
+     * evaluating it here is safe.
+     */
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ShapeProvider) return false
+        if (shapeBlock === other.shapeBlock) return true
+        return innerShape == other.innerShape
+    }
+
+    override fun hashCode(): Int = innerShape.hashCode()
+
     val shape = object : Shape {
 
         override fun createOutline(

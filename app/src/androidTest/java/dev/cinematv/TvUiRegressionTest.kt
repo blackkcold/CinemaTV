@@ -362,6 +362,7 @@ class TvUiRegressionTest {
         rule.onNode(hasText("音轨") and hasClickAction()).assertIsFocused()
         key(KeyEvent.KEYCODE_BACK)
         key(KeyEvent.KEYCODE_BACK)
+        key(KeyEvent.KEYCODE_BACK)
         rule.runOnIdle {
             assertEquals(Page.DETAIL, model.page)
             assertTrue((model.selected?.positionMs ?: 0) > 0)

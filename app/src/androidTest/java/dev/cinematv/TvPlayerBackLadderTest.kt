@@ -71,6 +71,10 @@ class TvPlayerBackLadderTest {
         assertEquals("Hiding the controls must not leave the player", Page.PLAYER, model.page)
 
         back()
+        rule.onNodeWithText("音轨").assertExists()
+        assertEquals("Bringing the controls back must not leave the player", Page.PLAYER, model.page)
+
+        back()
         rule.waitUntil(5_000) { model.page == Page.DETAIL }
     }
 

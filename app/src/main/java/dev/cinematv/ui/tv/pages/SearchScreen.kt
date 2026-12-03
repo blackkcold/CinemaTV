@@ -545,7 +545,7 @@ fun SearchScreen(model: CinemaViewModel) {
                         { model.onMediaFocus(hit.presentation, "search-grid", index, focusKey = key) },
                         { model.openSearchGroup(key) }, Modifier.focusRequester(requester), portrait = true,
                         // Group membership is shown as a source count, never as a playability claim.
-                        metadataOverride = hit.presentation.searchMetadataLine())
+                        metadataOverride = hit.presentation.searchMetadataLine(model.primaryRatingSource))
                 }
             }
         }

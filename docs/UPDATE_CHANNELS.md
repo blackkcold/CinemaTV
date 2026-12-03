@@ -1,10 +1,11 @@
 # Stable / dev updates
 
-Published APKs are [stable **0.10.0 / code 19**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.10.0)
-and [dev **0.9.0-dev.5 / code 18**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0-dev.5).
+Published APKs are [stable **0.11.0 / code 21**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0)
+and [dev **0.11.0-dev.1 / code 20**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0-dev.1).
 Both use the public identity in `release/signing-identity.json`; private signing
-material remains outside GitHub. The stable feed is public and expires on
-2026-12-09 07:42:17 UTC; it was re-signed for 0.10.0.
+material remains outside GitHub. The stable feed is public and still carries the
+0.10.0 manifest, which expires on 2026-12-09 07:42:17 UTC; the 0.11.0 release
+refreshes it.
 The Dev channel requires a manual APK download because channel-dev has not been published.
 Neither line contains the personal-account experiment (removed by `95376a5`); the
 anonymous public-list channel and the diagnostic log ship in both.
@@ -246,8 +247,8 @@ export/import migration needs to exist before offering a data-preserving move.
 
 ## Public unsigned candidate transfer
 
-The following is the candidate path used for the published stable 0.9.0 and dev
-0.9.0-dev.5 builds. Earlier Dev12 was built separately with the account-candidate
+The following is the candidate path used for the published stable 0.11.0 and dev
+0.11.0-dev.1 builds. Earlier Dev12 was built separately with the account-candidate
 workflow; that module has since been removed, and no account candidate path is
 current.
 
@@ -256,16 +257,16 @@ versionCode sequence:
 
 | Invocation | Channel | Version | Code | Output | Published |
 |---|---|---|---|---|---|
-| no argument (unchanged default), or `stable` | stable | `0.10.0` | `19` | `candidate/` | yes, `v0.10.0` |
-| `dev` | dev | `0.10.0-dev.1` | `20` | `candidate-dev/` | reserved |
+| no argument (unchanged default), or `stable` | stable | `0.11.0` | `21` | `candidate/` | reserved for `v0.11.0` |
+| `dev` | dev | `0.11.0-dev.1` | `20` | `candidate-dev/` | yes, `v0.11.0-dev.1` |
 
 The stable candidate is built from `main`, which carries the accepted `dev-compose`
 payload. The personal-account module was removed from both lines by `95376a5`; the
 Gradle stable guard remains as a regression fence even though those paths are absent. Codes 10 (`v0.8.0`), 12 (`v0.8.0-dev.2`), 13 (the archived TV Web build),
 14 (`v0.9.0-dev.2`), 15 (`v0.9.0-dev.3`), 16 (`v0.9.0`), 17 (`v0.9.0-dev.4`),
-18 (`v0.9.0-dev.5`) and 19 (`v0.10.0`) are public. Code 19 is the highest published
-stable build and code 18 the highest published Dev build. 20 is reserved for the next
-Dev candidate; no other candidate may reuse it.
+18 (`v0.9.0-dev.5`), 19 (`v0.10.0`) and 20 (`v0.11.0-dev.1`) are public. Code 19 is
+the highest published stable build and code 20 the highest published Dev build. 21 is
+reserved for stable 0.11.0; no other candidate may reuse it.
 
 The dedicated stable and dev CI jobs check out the exact workflow SHA (the tested
 merge commit on a PR), not a moving branch. Each builds release bytes with the
@@ -292,7 +293,7 @@ changes them.
 
 ```sh
 python3 scripts/updates/verify-release-provenance.py \
-  --tag v0.10.0 --receipt candidate/unsigned-receipt.json
+  --tag v0.11.0 --receipt candidate/unsigned-receipt.json
 ```
 
 The check requires `tag:app/src`, `tag:backdrop/src` and `tag:app/build.gradle.kts`

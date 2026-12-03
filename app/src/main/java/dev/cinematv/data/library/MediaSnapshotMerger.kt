@@ -1,6 +1,8 @@
 package dev.cinematv.data.library
 
 import dev.cinematv.data.MediaItem
+import dev.cinematv.data.ratings.Rating
+import dev.cinematv.data.ratings.RatingSources
 
 /** Pure snapshot merge policy; provenance and licensed content travel as one bundle. */
 internal object MediaSnapshotMerger {
@@ -14,6 +16,15 @@ internal object MediaSnapshotMerger {
         fun text(current: String, previous: String) = if (hasCatalogUpdate) current else current.ifBlank { previous }
         fun values(current: List<String>, previous: List<String>) =
             if (hasCatalogUpdate) current else current.ifEmpty { previous }
+        fun mergeRatings(previous: List<Rating>, current: List<Rating>): List<Rating> {
+            // Ratings are per source: a fresh TMDB score must not erase an existing Douban score.
+            // A fresh entry replaces the same (source, kind); absent sources survive until their
+            // own expiry is evaluated at display time.
+            val merged = LinkedHashMap<String, Rating>()
+            previous.forEach { merged[key(it)] = it }
+            current.forEach { merged[key(it)] = it }
+            return merged.values.take(8)
+        }
         val hasPlaylist = fresh.playlistKnown || fresh.episodes.isNotEmpty()
         return fresh.copy(
             title = text(fresh.title, old.title).ifBlank { fresh.id },
@@ -39,7 +50,11 @@ internal object MediaSnapshotMerger {
             seasonNumber = if (hasPlaylist) fresh.seasonNumber else fresh.seasonNumber ?: old.seasonNumber,
             mediaTypeKnown = fresh.mediaTypeKnown || old.mediaTypeKnown,
             isTv = if (fresh.mediaTypeKnown) fresh.isTv else old.isTv,
-            sourceCount = maxOf(old.sourceCount, fresh.sourceCount)
+            sourceCount = maxOf(old.sourceCount, fresh.sourceCount),
+            ratings = mergeRatings(old.ratings, fresh.ratings)
         )
     }
+
+    private fun key(rating: Rating): String =
+        RatingSources.normalize(rating.source) + "/" + rating.kind.trim().lowercase()
 }

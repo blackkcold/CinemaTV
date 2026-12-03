@@ -28,6 +28,47 @@ function strings(value) {
   if (!Array.isArray(value) || value.length > 30) invalid();
   return [...new Set(value.map(item => text(item, 200, true)))];
 }
+
+const RATING_SOURCES = new Set(['douban', 'tmdb', 'imdb', 'rottentomatoes', 'metacritic']);
+const RATING_KINDS = new Set(['critic', 'audience', 'community']);
+
+/** Validate a source-labelled ratings array. Never averages sources; a bad entry fails closed. */
+function ratingList(value, fallback = null) {
+  const entries = Array.isArray(value) ? value : [];
+  const result = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') invalid();
+    const source = text(entry.source, 32, true).toLowerCase();
+    const kind = text(entry.kind, 32, true).toLowerCase();
+    if (!RATING_SOURCES.has(source) || !RATING_KINDS.has(kind)) invalid();
+    const scale = entry.scale;
+    const score = entry.score;
+    if (!Number.isFinite(scale) || scale < 1 || scale > 100 ||
+        !Number.isFinite(score) || score < 0 || score > scale) invalid();
+    const key = source + '/' + kind;
+    if (seen.has(key)) invalid();
+    seen.add(key);
+    result.push({
+      source, kind, score, scale,
+      votes: Number.isSafeInteger(entry.votes) && entry.votes >= 0 ? entry.votes : null,
+      url: url(entry.url),
+      attribution: text(entry.attribution, 300)
+    });
+    if (result.length > 8) invalid();
+  }
+  if (result.length > 0) return result;
+  if (fallback && Number.isFinite(fallback.score) && Number.isFinite(fallback.scale) &&
+      fallback.scale > 0 && fallback.scale <= 100 && fallback.score >= 0 && fallback.score <= fallback.scale) {
+    const source = text(fallback.source, 120, true).toLowerCase();
+    const normalized = source === '豆瓣' ? 'douban' : source === 'themoviedb' ? 'tmdb' : source;
+    if (RATING_SOURCES.has(normalized)) {
+      return [{ source: normalized, kind: 'community', score: fallback.score, scale: fallback.scale,
+        votes: null, url: '', attribution: '' }];
+    }
+  }
+  return [];
+}
 const normalized = value => value.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
 
 /** Validate the entire operator-supplied document before exposing any metadata.
@@ -69,7 +110,8 @@ export function validateLicensedCatalog(document, now = Date.now()) {
       id, provider, providerId, title: text(item.title, 300, true), type: item.type, year,
       aliases: strings(item.aliases), actors: strings(item.actors),
       poster: url(item.poster), backdrop: url(item.backdrop), overview: text(item.overview, 4000),
-      rating, ratingSource, ratingScale, topRank, topSource
+      rating, ratingSource, ratingScale, topRank, topSource,
+      ratings: ratingList(item.ratings, rating === null ? null : { source: ratingSource, score: rating, scale: ratingScale })
     };
   });
   return { provider, attribution, license, items };
@@ -178,7 +220,12 @@ export function normalizeTmdbCatalogItem(item, type) {
     actors: [], poster: tmdbImage(item.poster_path, 'w500'), backdrop: tmdbImage(item.backdrop_path, 'w1280'),
     overview: typeof item.overview === 'string' ? item.overview.slice(0, 4000) : '',
     rating: rated ? item.vote_average : null, ratingSource: rated ? 'TMDB' : null,
-    ratingScale: rated ? 10 : null, topRank: null, topSource: null
+    ratingScale: rated ? 10 : null, topRank: null, topSource: null,
+    ratings: rated ? [{
+      source: 'tmdb', kind: 'community', score: item.vote_average, scale: 10,
+      votes: item.vote_count, url: 'https://www.themoviedb.org/' + type + '/' + item.id,
+      attribution: TMDB_ATTRIBUTION
+    }] : []
   };
 }
 

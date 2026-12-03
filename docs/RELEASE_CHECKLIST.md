@@ -1,9 +1,11 @@
 # CinemaTV release acceptance scope
 
-Status: **v0.10.0 stable released with the evidence and limits below.**
-Dev **0.9.0-dev.5 / code 18** is the latest published prerelease with its scoped
-acceptance below. The stable feed was refreshed for 0.10.0 and expires on
-2026-12-09 07:42:17 UTC. channel-dev has not been published. Dev11 remains unpublished.
+Status: **v0.11.0 stable release candidate (code 21) is on `main`; the published
+signed bytes and their hashes are recorded in the release evidence.**
+Dev **0.11.0-dev.1 / code 20** is the latest published prerelease with its scoped
+acceptance below. The stable feed still carries the 0.10.0 manifest and expires on
+2026-12-09 07:42:17 UTC; the 0.11.0 release refreshes it. channel-dev has not been
+published. Dev11 remains unpublished.
 Stable and main contain no personal-account module.
 This is not physical Android TV, codec/HDR or hardware-performance certification.
 A stable channel label does not mean every possible device or workflow was tested.

@@ -8,8 +8,8 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-STABLE_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.10.0'
-DEV_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0-dev.5'
+STABLE_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0'
+DEV_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0-dev.1'
 
 
 class ReleaseDocsTest(unittest.TestCase):
@@ -22,7 +22,7 @@ class ReleaseDocsTest(unittest.TestCase):
             with self.subTest(document=path):
                 text = self.read(path)
                 self.assertIn('main', text)
-                self.assertIn('0.9.0', text)
+                self.assertIn('0.11.0', text)
                 for stale in ('channel-dev冻结', 'channel-dev未启用本次发布',
                               '开发通道等待后续候选', 'contains only production-signed stable',
                               'channel-dev publication is frozen', 'only stable is published'):
@@ -37,8 +37,8 @@ class ReleaseDocsTest(unittest.TestCase):
         self.assertIn('都不包含豆瓣个人账号模块', readme)
         install = self.read('docs/INSTALL.md')
         self.assertIn(DEV_RELEASE, install)
-        self.assertIn('code 19', install)
-        self.assertIn('code 18', install)
+        self.assertIn('code 21', install)
+        self.assertIn('code 20', install)
         self.assertIn('都不包含豆瓣个人账号模块', install)
 
     def test_account_experiment_is_not_advertised_in_stable_docs(self):
@@ -50,9 +50,9 @@ class ReleaseDocsTest(unittest.TestCase):
 
     def test_upgrade_preference_and_downgrade_limits_remain_explicit(self):
         install = self.read('docs/INSTALL.md')
-        for value in ('Stable 未明确保存渠道选择时', '当前 Stable code 19 高于 Dev code 18',
-                      '反向从 Stable 19 降回 Dev 18 需要等待更高的 Dev code', '卸载',
-                      '升级前明确渠道偏好', 'code 18'):
+        for value in ('Stable 未明确保存渠道选择时', '当前 Stable code 21 高于 Dev code 20',
+                      '反向从 Stable 21 降回 Dev 20 需要等待更高的 Dev code', '卸载',
+                      '升级前明确渠道偏好', 'code 20'):
             self.assertIn(value, install)
         channels = self.read('docs/UPDATE_CHANNELS.md')
         self.assertNotIn('Updates retain Room data and preferences.', channels)
