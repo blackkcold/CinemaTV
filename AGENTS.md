@@ -66,6 +66,13 @@ Device QA:
   (`adb emu kill`, verify no qemu process), any test container (`docker stop` or `rm`), and
   Gradle/Kotlin daemons. They are shared local resources, not background services; only an
   explicit user request keeps one running past its task.
+- Workspace hygiene: `candidate/`, `candidate-dev/`, `app/build/`, `backdrop/build/` and
+  `qa/` are disposable local output, never source and never committed. After a release,
+  delete them (or move them to the recycle bin) once the bytes are on the GitHub Release
+  and the hashes are in `docs/evidence`. A branch is finished when its content is in
+  `origin/main`; delete merged branches instead of accumulating them, and keep a
+  `refs/backup/cleanup/<date>/<name>` rescue ref when a branch was squash-merged.
+  Leave `git status --porcelain -uall` empty before handing the tree over.
 
 ## Folder layout
 
