@@ -23,3 +23,9 @@ __pycache__/
 # Device-QA output: screenshots, golden comparisons, A/B captures and receipts.
 # Every workflow that writes here uploads it as an artifact; none of it is source.
 qa/
+# Local release output: unsigned/signed APKs, receipts, certificates and feed drafts.
+# Produced by scripts/updates/build-*.sh. Published bytes live on the GitHub Release;
+# the hashes live in docs/evidence. Never source, never committed, always disposable.
+candidate/
+candidate-dev/
+candidate-dev-account/
