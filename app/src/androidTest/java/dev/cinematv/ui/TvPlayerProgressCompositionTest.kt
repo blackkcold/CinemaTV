@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
+@OptIn(ExperimentalTestApi::class)
 class TvPlayerProgressCompositionTest {
     @get:Rule val rule = createComposeRule()
 
