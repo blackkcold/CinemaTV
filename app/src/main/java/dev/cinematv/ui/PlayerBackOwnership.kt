@@ -9,6 +9,6 @@ package dev.cinematv.ui
 internal object PlayerBackOwnership {
     const val GRACE_MS = 200L
 
-    fun ownsRelease(owned: Boolean, composedForMs: Long): Boolean =
-        owned || composedForMs > GRACE_MS
+    fun ownsRelease(owned: Boolean, composedForMs: Long, canceled: Boolean = false): Boolean =
+        !canceled && (owned || composedForMs > GRACE_MS)
 }

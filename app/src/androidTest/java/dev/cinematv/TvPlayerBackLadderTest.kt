@@ -4,11 +4,12 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -56,22 +57,24 @@ class TvPlayerBackLadderTest {
 
         // Playing hides the controls after a pause of inactivity; pause so each Back step
         // is observable instead of racing the auto-hide timer.
-        rule.onNodeWithText("暂停").performClick()
+        rule.onNodeWithText("暂停").assertIsFocused()
+        dpad(Key.DirectionCenter)
+        rule.onNodeWithText("播放").assertIsFocused()
         rule.waitForIdle()
-        rule.onNodeWithText("音轨").assertExists().performClick()
+        openAudioPanelRemotely()
         rule.onNodeWithText("自动选择").assertExists()
 
         back()
         rule.onNodeWithText("自动选择").assertDoesNotExist()
-        rule.onNode(hasText("音轨") and hasClickAction()).assertIsFocused()
+        rule.onNodeWithText("更多").assertIsFocused()
         assertEquals("Closing a panel must not leave the player", Page.PLAYER, model.page)
 
         back()
-        rule.onNodeWithText("音轨").assertDoesNotExist()
+        rule.onNodeWithText("更多").assertDoesNotExist()
         assertEquals("Hiding the controls must not leave the player", Page.PLAYER, model.page)
 
         back()
-        rule.onNodeWithText("音轨").assertExists()
+        rule.onNodeWithText("更多").assertExists()
         assertEquals("Bringing the controls back must not leave the player", Page.PLAYER, model.page)
 
         back()
@@ -80,9 +83,11 @@ class TvPlayerBackLadderTest {
 
     @Test fun aHeldBackMovesTheLadderExactlyOneStep() {
         openPlayer()
-        rule.onNodeWithText("暂停").performClick()
+        rule.onNodeWithText("暂停").assertIsFocused()
+        dpad(Key.DirectionCenter)
+        rule.onNodeWithText("播放").assertIsFocused()
         rule.waitForIdle()
-        rule.onNodeWithText("音轨").assertExists()
+        rule.onNodeWithText("更多").assertExists()
 
         // One physical press with repeats: the preview handler owns the whole gesture and
         // must not treat each repeat as a new Back.
@@ -94,15 +99,29 @@ class TvPlayerBackLadderTest {
         rule.waitForIdle()
 
         assertEquals("A held Back hides the controls once", Page.PLAYER, model.page)
-        rule.onNodeWithText("音轨").assertDoesNotExist()
+        rule.onNodeWithText("更多").assertDoesNotExist()
     }
 
     private fun openPlayer() {
         rule.runOnIdle { model.open(model.featured.first()) }
         rule.waitUntil(15_000) { model.page == Page.DETAIL && !model.busy }
-        rule.onNodeWithText("▶ 立即播放").performClick()
+        rule.onNodeWithText("▶ 立即播放").assertIsFocused()
+        dpad(Key.DirectionCenter)
         rule.waitUntil(20_000) { model.page == Page.PLAYER && (model.selected?.durationMs ?: 0) > 0 }
         rule.waitForIdle()
+    }
+
+    private fun openAudioPanelRemotely() {
+        repeat(3) { dpad(Key.DirectionRight) }
+        rule.onNodeWithText("更多").assertIsFocused()
+        dpad(Key.DirectionCenter)
+        repeat(3) { dpad(Key.DirectionDown) }
+        rule.onNodeWithText("音轨").assertIsFocused()
+        dpad(Key.DirectionCenter)
+    }
+
+    private fun dpad(key: Key) {
+        rule.onRoot().performKeyInput { pressKey(key) }
     }
 
     private fun back() {

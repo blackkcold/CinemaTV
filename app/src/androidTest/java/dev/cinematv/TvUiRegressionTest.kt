@@ -201,42 +201,43 @@ class TvUiRegressionTest {
         rule.waitUntil(15000) { model.page == Page.DETAIL && !model.busy && model.selected?.episodes?.size == 36 }
         screenshot("03-detail")
         // This fixture has one source and no work graph. The new full-width
-        // association row must not strand the playlist below the viewport.
+        // action row must expose the first episode directly below Play.
         rule.runOnIdle { assertFalse(model.workNavigation?.visible == true); assertTrue(model.alternatives.isEmpty()) }
         rule.onNodeWithText("▶ 立即播放").assertIsFocused()
+        assertFullyVisible(rule.onNodeWithText("▶ 立即播放"))
+        assertFullyVisible(rule.onNodeWithTag("detail-title"))
+        assertFullyVisible(rule.onNodeWithTag("detail-back"))
+        rule.onNodeWithTag("detail-synopsis-toggle").assertDoesNotExist()
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        rule.onNodeWithTag("association-open").assertIsFocused()
-        assertFullyVisible(rule.onNodeWithTag("association-open"))
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        val firstEpisode = rule.onNodeWithText(model.episodeLabel(0))
+        val firstEpisode = rule.onNodeWithTag("detail-episode-first")
         firstEpisode.assertIsFocused()
+        firstEpisode.assertIsNotSelected()
         assertFullyVisible(firstEpisode)
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        rule.onNodeWithTag("association-open").assertIsFocused()
-        assertFullyVisible(rule.onNodeWithTag("association-open"))
         key(KeyEvent.KEYCODE_DPAD_UP)
         rule.onNodeWithText("▶ 立即播放").assertIsFocused()
         assertFullyVisible(rule.onNodeWithText("▶ 立即播放"))
-        val originalStatus = rule.runOnIdle { model.repo.libraryStatus(model.selected!!) }
         repeat(3) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
-        rule.onNodeWithText("片库状态").assertIsFocused()
-        // Restoration must remember a non-primary action too, not always Play.
+        rule.onNodeWithText("更多").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        rule.onNodeWithText("返回详情").assertIsFocused()
+        key(KeyEvent.KEYCODE_BACK)
+        rule.onNodeWithText("更多").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        rule.onNodeWithTag("association-open").assertIsFocused()
-        key(KeyEvent.KEYCODE_DPAD_UP)
         rule.onNodeWithText("片库状态").assertIsFocused()
+        val originalStatus = rule.runOnIdle { model.repo.libraryStatus(model.selected!!) }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         // Status removal made Cancel the deliberate safe default. Cover Back AND
         // center-on-Cancel before deliberately navigating to a mutating status.
         rule.onNodeWithText("取消").assertIsFocused()
         key(KeyEvent.KEYCODE_BACK)
-        rule.onNodeWithText("片库状态").assertIsFocused()
+        rule.onNodeWithText("更多").assertIsFocused()
         rule.runOnIdle { assertEquals(originalStatus, model.repo.libraryStatus(model.selected!!)) }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.onNodeWithText("取消").assertIsFocused()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.onNodeWithText("加入片库").assertDoesNotExist()
-        rule.onNodeWithText("片库状态").assertIsFocused()
+        rule.onNodeWithText("更多").assertIsFocused()
         rule.runOnIdle { assertEquals(originalStatus, model.repo.libraryStatus(model.selected!!)) }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.onNodeWithText("取消").assertIsFocused()
@@ -251,7 +252,7 @@ class TvUiRegressionTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.waitUntil(5000) { model.repo.libraryStatus(model.selected!!) == LibraryStatus.WANT_TO_WATCH }
         rule.onNodeWithText("加入片库").assertDoesNotExist()
-        rule.onNodeWithText("片库状态").assertIsFocused()
+        rule.onNodeWithText("更多").assertIsFocused()
         rule.runOnIdle { assertEquals(LibraryStatus.WANT_TO_WATCH, model.repo.libraryStatus(model.selected!!)) }
         key(KeyEvent.KEYCODE_BACK)
         rule.onNodeWithContentDescription(selected).assertIsFocused()
@@ -283,12 +284,24 @@ class TvUiRegressionTest {
         awaitPlatformImeVisible("search-submit")
         android.util.Log.i("CinemaTVQa", "search-ime-visible; submitting Search action")
         rule.onNode(hasSetTextAction()).performImeAction()
-        rule.waitUntil(15000) { !model.busy && model.results.isNotEmpty() }
+        rule.waitUntil(15000) { !model.searchLoading && model.searchHits.isNotEmpty() }
         // Results alone do not establish that IME hide/adjust-pan has finished.
         awaitHiddenImeAndFullScreen()
         android.util.Log.i("CinemaTVQa", "search-ime-hidden; full-screen geometry restored")
         rule.onNodeWithContentDescription(server.title(0)).assertIsDisplayed()
+        assertFullyVisible(rule.onNodeWithContentDescription(server.title(0)))
         screenshot("08-search")
+        // The same viewport must keep the entire first result card readable for a single hit
+        // and a multi-hit result set; a fully visible shell alone is not enough.
+        rule.runOnIdle { model.query = server.title(6); model.search() }
+        rule.waitUntil(15000) { !model.searchLoading && model.searchHits.size == 1 }
+        val onlyResultTitle = rule.runOnIdle { model.searchHits.single().presentation.title }
+        rule.onNodeWithContentDescription(onlyResultTitle).assertIsFocused()
+        assertFullyVisible(rule.onNodeWithContentDescription(onlyResultTitle))
+        rule.runOnIdle { model.query = server.title(0); model.search() }
+        rule.waitUntil(15000) { !model.searchLoading && model.searchHits.size == 4 }
+        rule.onNodeWithContentDescription(server.title(0)).assertIsFocused()
+        assertFullyVisible(rule.onNodeWithContentDescription(server.title(0)))
         rule.onNodeWithContentDescription(server.title(0)).performClick()
         rule.waitUntil(15000) { model.page == Page.DETAIL && !model.busy }
         key(KeyEvent.KEYCODE_BACK)
@@ -345,21 +358,31 @@ class TvUiRegressionTest {
 
         rule.runOnIdle { model.open(model.featured.first()) }
         rule.waitUntil(15000) { model.page == Page.DETAIL && !model.busy }
-        rule.onNodeWithText("▶ 立即播放").performClick()
+        rule.onNodeWithText("▶ 立即播放").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.waitUntil(20000) { model.page == Page.PLAYER && (model.selected?.durationMs ?: 0) > 0 }
-        rule.onNodeWithText("暂停").performClick()
+        rule.onNodeWithText("暂停").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        rule.onNodeWithText("播放").assertIsFocused()
         screenshot("13-player")
-        rule.onNodeWithText("音轨").performClick()
+        repeat(3) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        rule.onNodeWithText("更多").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        repeat(3) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        rule.onNodeWithText("音轨").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.onNodeWithText("自动选择").assertExists()
         screenshot("14-player-panel")
         key(KeyEvent.KEYCODE_BACK)
         rule.onNodeWithText("自动选择").assertDoesNotExist()
-        rule.onNode(hasText("音轨") and hasClickAction()).assertIsFocused()
+        rule.onNodeWithText("更多").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        repeat(3) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.onNodeWithText("自动选择").assertExists()
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.onNodeWithText("自动选择").assertDoesNotExist()
-        rule.onNode(hasText("音轨") and hasClickAction()).assertIsFocused()
+        rule.onNodeWithText("更多").assertIsFocused()
         key(KeyEvent.KEYCODE_BACK)
         key(KeyEvent.KEYCODE_BACK)
         key(KeyEvent.KEYCODE_BACK)

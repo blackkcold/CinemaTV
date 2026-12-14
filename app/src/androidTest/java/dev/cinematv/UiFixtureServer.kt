@@ -35,6 +35,8 @@ class UiFixtureServer(private val context: Context) : AutoCloseable {
     @Volatile var catalogFails = false
     @Volatile var channelsFail = false
     @Volatile var epgFails = false
+    /** Artificial response delay for offline playback reliability tests. */
+    @Volatile var streamDelayMs = 0L
     val requests = CopyOnWriteArrayList<String>()
     val catalogRequests = CopyOnWriteArrayList<String>()
 
@@ -218,6 +220,9 @@ class UiFixtureServer(private val context: Context) : AutoCloseable {
             else -> "{}".toByteArray()
         }
         val output = socket.getOutputStream()
+        if (uri.path == "/stream.mp4" && streamDelayMs > 0L) {
+            Thread.sleep(streamDelayMs.coerceAtMost(5_000L))
+        }
         val headerText = buildString {
             append("HTTP/1.1 $status\r\n")
             append("Content-Type: $type\r\n")

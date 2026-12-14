@@ -215,9 +215,10 @@ class DeviceQaContractTest(unittest.TestCase):
         search = source.split('performTextReplacement(server.title(0))', 1)[1].split('screenshot("08-search")', 1)[0]
         markers = ['rule.onNode(hasSetTextAction()).assertIsFocused()',
                    'awaitPlatformImeVisible("search-submit")',
-                   'performImeAction()', '!model.busy && model.results.isNotEmpty()',
+                   'performImeAction()', '!model.searchLoading && model.searchHits.isNotEmpty()',
                    'awaitHiddenImeAndFullScreen()',
-                   'rule.onNodeWithContentDescription(server.title(0)).assertIsDisplayed()']
+                   'rule.onNodeWithContentDescription(server.title(0)).assertIsDisplayed()',
+                   'assertFullyVisible(rule.onNodeWithContentDescription(server.title(0)))']
         positions = [search.index(marker) for marker in markers]
         self.assertEqual(positions, sorted(positions))
         self.assertEqual(search.count('rule.waitUntil(15000)'), 1)

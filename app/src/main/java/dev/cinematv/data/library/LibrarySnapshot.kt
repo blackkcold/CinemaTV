@@ -64,6 +64,23 @@ data class LibrarySnapshot(
         }?.copy(episodeIndex = episodeIndex)
     }
 
+    /**
+     * Resolve the last history checkpoint by its recorded episode identity, never by the numeric
+     * index fallback used for display. If the recorded episode no longer exists or is ambiguous,
+     * keep the history row available for manual review but do not auto-resume it.
+     */
+    fun historyProgress(item: MediaItem): EpisodeProgress? {
+        val record = byEntry[MediaDomainMapper.entryId(item)]?.takeIf { it.historyAt != null } ?: return null
+        val storedEpisode = record.item.lastEpisode
+        val storedIdentity = MediaDomainMapper.episodeIdentity(record.item, storedEpisode) ?: return null
+        val storedEpisodeId = MediaDomainMapper.episodeId(record.item, storedEpisode)
+        val currentIndex = item.episodes.indices.singleOrNull { index ->
+            MediaDomainMapper.episodeIdentity(item, index) == storedIdentity &&
+                MediaDomainMapper.episodeId(item, index) == storedEpisodeId
+        } ?: return null
+        return progress(item, currentIndex)
+    }
+
     fun applyProgress(item: MediaItem): MediaItem {
         val stored = byEntry[MediaDomainMapper.entryId(item)] ?: return item
         if (stored.historyAt == null) return item.copy(positionMs = 0L, durationMs = 0L, lastEpisode = 0)

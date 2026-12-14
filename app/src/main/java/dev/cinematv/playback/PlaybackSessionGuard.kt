@@ -11,6 +11,11 @@ class PlaybackSession internal constructor(
     val episodeIndex: Int,
     val autoPlay: Boolean = true
 ) {
+    @Volatile internal var hasRenderedFirstFrame: Boolean = false
+        private set
+
+    internal fun markRenderedFirstFrame() { hasRenderedFirstFrame = true }
+
     internal var resumeOnReplacement: Boolean = autoPlay
         private set
 
@@ -63,6 +68,10 @@ class PlaybackSessionGuard {
     fun canPersistCheckpoint(session: PlaybackSession): Boolean = session.checkpointKey?.let {
         checkpointOwners[it] == session.generation
     } == true
+
+    /** A restarted session cannot replace the old checkpoint until Media3 renders its first frame. */
+    fun canPersistStartedCheckpoint(session: PlaybackSession): Boolean =
+        session.hasRenderedFirstFrame && canPersistCheckpoint(session)
 
     fun canRecover(session: PlaybackSession): Boolean =
         isCurrent(session) && session.item != null && remainingAlternatives > 0

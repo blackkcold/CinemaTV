@@ -113,6 +113,22 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         private set
     var busy by mutableStateOf(false)
         private set
+    private var connectionLoading = false
+    /** Search and detail have independent loading ownership; `busy` is for connection/global work. */
+    var searchLoading by mutableStateOf(false)
+        private set
+    var detailLoading by mutableStateOf(false)
+        private set
+    var detailError by mutableStateOf("")
+        private set
+    var resumeCheckpointNotice by mutableStateOf("")
+        private set
+    var detailSourcePickerRequested by mutableStateOf(false)
+        private set
+    var alternativesLoading by mutableStateOf(false)
+        private set
+    var alternativesError by mutableStateOf("")
+        private set
     var message by mutableStateOf("")
         private set
     var sourceName by mutableStateOf("")
@@ -170,9 +186,20 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     private var connectionAttempt = 0L
     private var defaultLoginAttempted = false
     private var alternativesJob: Job? = null
+    private var alternativesGeneration = 0L
     private var searchJob: Job? = null
+    private var searchRebuildJob: Job? = null
+    private var searchRebuildGeneration = 0L
+    private var searchIndexLoading = false
+    private var searchNetworkLoading = false
     private var backdropJob: Job? = null
     private var detailJob: Job? = null
+    private var detailRequestGeneration = 0L
+    private var homeDetailReturnFeatured: List<String>? = null
+    private var homeDetailReturnSeries: List<String>? = null
+    private var homeOrderPinFeatured: List<String>? = null
+    private var homeOrderPinSeries: List<String>? = null
+    private var refreshHomeOnNextEntry = false
     private var detailGeneration = 0L
     var resolutionStatus by mutableStateOf("")
         private set
@@ -316,6 +343,28 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     private var chartGeneration = 0L
     var chartLoading by mutableStateOf(false)
         private set
+
+    private fun updateSearchLoading() {
+        searchLoading = searchIndexLoading || searchNetworkLoading
+        updateBusy()
+    }
+
+    /** Legacy readers observe all outstanding requests instead of one job's `finally`. */
+    private fun updateBusy() {
+        busy = connectionLoading || searchLoading || detailLoading || alternativesLoading ||
+            chartLoading || epgLoading || channelsLoading || sourceSubscriptionBusy
+    }
+
+    private fun cancelSearchRequests() {
+        searchGeneration++
+        searchRebuildGeneration++
+        searchJob?.cancel(); searchJob = null
+        searchMoreJob?.cancel(); searchMoreJob = null
+        searchRebuildJob?.cancel(); searchRebuildJob = null
+        searchNetworkLoading = false
+        searchIndexLoading = false
+        updateSearchLoading()
+    }
     var doubanTagLoading by mutableStateOf(false)
         private set
     var doubanTagNotice by mutableStateOf("")
@@ -442,7 +491,8 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val connection = repo.connectionContext()
         if (!connectionState.isUsable) connectionState = ConnectionState.Connecting
         connectionJob = viewModelScope.launch {
-            busy = true
+            connectionLoading = true
+            updateBusy()
             try { readConnection(connection, attempt) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
@@ -450,7 +500,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                     authorized = false
                     connectionError(error, connection)
                 }
-            } finally { if (attempt == connectionAttempt && repo.isCurrentConnection(connection)) busy = false }
+            } finally { if (attempt == connectionAttempt && repo.isCurrentConnection(connection)) {
+                connectionLoading = false
+                updateBusy()
+            } }
         }
     }
 
@@ -490,19 +543,25 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     private fun cancelConnectionWork() {
         connectionAttempt++
         connectionJob?.cancel()
-        searchGeneration++; detailGeneration++; browseGeneration++; chartGeneration++; sourceSubscriptionGeneration++
-        listOf(searchJob, searchMoreJob, detailJob, alternativesJob, channelsJob, epgJob, backdropJob,
+        cancelSearchRequests()
+        detailGeneration++; detailRequestGeneration++; alternativesGeneration++
+        browseGeneration++; chartGeneration++; sourceSubscriptionGeneration++
+        listOf(detailJob, alternativesJob, channelsJob, epgJob, backdropJob,
             homeJob, chartJob, recommendationJob, sourceSubscriptionJob, discoveryJob).forEach { it?.cancel() }
         discovery = DiscoveryState()
         browseJobs.values.forEach { it.cancel() }
         browseJobs.clear()
-        busy = false
+        connectionLoading = false
         chartLoading = false
         authorized = false
         passwordRequired = false
         connectionState = if (repo.isConnected) ConnectionState.Connecting else ConnectionState.Unconfigured
         password = ""
         selected = null
+        detailLoading = false
+        detailError = ""
+        alternativesLoading = false
+        alternativesError = ""
         focused = null
         alternatives = emptyList()
         activeChannel = null
@@ -526,6 +585,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         sources = repo.sources()
         liveSources = repo.liveSources()
         rebuildSearch()
+        updateBusy()
     }
 
     fun connect() {
@@ -542,13 +602,11 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     fun configureMetadata() {
         runCatching { repo.configureMetadata(metadataAddress, metadataAccessToken) }
             .onSuccess {
-                searchJob?.cancel()
-                searchMoreJob?.cancel()
+                cancelSearchRequests()
                 chartJob?.cancel()
-                searchGeneration++
                 chartGeneration++
                 chartLoading = false
-                busy = false
+                updateBusy()
                 queryCatalog = emptyList()
                 movieSearchBrowse = CatalogBrowseState(nextOffset = null)
                 seriesSearchBrowse = CatalogBrowseState(nextOffset = null)
@@ -564,17 +622,25 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
 
     fun login() {
         connectionJob?.cancel()
-        listOf(searchJob, detailJob, alternativesJob, channelsJob, epgJob, sourceSubscriptionJob).forEach { it?.cancel() }
+        cancelSearchRequests()
+        detailGeneration++; detailRequestGeneration++; alternativesGeneration++
+        listOf(detailJob, alternativesJob, channelsJob, epgJob, sourceSubscriptionJob).forEach { it?.cancel() }
+        detailLoading = false
+        detailError = ""
+        alternativesLoading = false
+        alternativesError = ""
         sourceSubscriptionGeneration++
         sourceSubscriptionPreview = null
         sourceSubscriptionBusy = false
+        updateBusy()
         val attempt = ++connectionAttempt
         val connection = repo.beginAuthentication()
         connectionState = ConnectionState.Authenticating
         val submittedPassword = password
         password = ""
         connectionJob = viewModelScope.launch {
-            busy = true
+            connectionLoading = true
+            updateBusy()
             try {
                 val verified = repo.login(submittedPassword, connection)
                 ensureActive()
@@ -588,7 +654,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 if (attempt == connectionAttempt) connectionError(error, connection)
-            } finally { if (attempt == connectionAttempt && repo.isCurrentConnection(connection)) busy = false }
+            } finally { if (attempt == connectionAttempt && repo.isCurrentConnection(connection)) {
+                connectionLoading = false
+                updateBusy()
+            } }
         }
     }
 
@@ -650,6 +719,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         sourceSubscriptionPreview = null
         sourceSubscriptionNotice = ""
         sourceSubscriptionBusy = true
+        updateBusy()
         sourceSubscriptionJob = viewModelScope.launch {
             try {
                 val preview = repo.previewSourceSubscription(choice, connection)
@@ -665,7 +735,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                     if (ConnectionErrors.classify(error) == ConnectionFailure.AUTHENTICATION) connectionError(error, connection)
                 }
             } finally {
-                if (generation == sourceSubscriptionGeneration && repo.isCurrentConnection(connection)) sourceSubscriptionBusy = false
+                if (generation == sourceSubscriptionGeneration && repo.isCurrentConnection(connection)) {
+                    sourceSubscriptionBusy = false
+                    updateBusy()
+                }
             }
         }
     }
@@ -675,6 +748,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         sourceSubscriptionJob?.cancel()
         sourceSubscriptionPreview = null
         sourceSubscriptionBusy = false
+        updateBusy()
         sourceSubscriptionNotice = ""
     }
 
@@ -683,6 +757,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         if (sourceSubscriptionBusy) return
         val generation = ++sourceSubscriptionGeneration
         sourceSubscriptionBusy = true
+        updateBusy()
         sourceSubscriptionJob = viewModelScope.launch {
             try {
                 repo.importSourceSubscription(preview)
@@ -704,7 +779,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                 throw cancelled
             } catch (error: Exception) {
                 if (generation == sourceSubscriptionGeneration) sourceSubscriptionNotice = error.message ?: "订阅保存失败，请重试。"
-            } finally { if (generation == sourceSubscriptionGeneration) sourceSubscriptionBusy = false }
+            } finally { if (generation == sourceSubscriptionGeneration) {
+                sourceSubscriptionBusy = false
+                updateBusy()
+            } }
         }
     }
 
@@ -712,6 +790,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         if (sourceSubscriptionBusy) return
         val generation = ++sourceSubscriptionGeneration
         sourceSubscriptionBusy = true
+        updateBusy()
         sourceSubscriptionJob = viewModelScope.launch {
             try {
                 repo.stopSourceSubscription(url)
@@ -726,7 +805,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 if (generation == sourceSubscriptionGeneration) sourceSubscriptionNotice = error.message ?: "停止订阅失败，请重试。"
-            } finally { if (generation == sourceSubscriptionGeneration) sourceSubscriptionBusy = false }
+            } finally { if (generation == sourceSubscriptionGeneration) {
+                sourceSubscriptionBusy = false
+                updateBusy()
+            } }
         }
     }
 
@@ -760,14 +842,32 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
             ensureActive()
             val movies = snapshots[0].second.rows
             val series = snapshots[1].second.rows
-            featured = movies.map { it.item }
-            tvShows = series.map { it.item }
+            featured = orderHomeRows(movies.map { it.item }, homeOrderPinFeatured)
+            tvShows = orderHomeRows(series.map { it.item }, homeOrderPinSeries)
             recommendationReasons = (movies + series).associate { it.item.presentationKey to it.reason }
             // Publish the same immutable snapshots used for the shelves, not a diagnostics re-run.
             recommendationSnapshots = snapshots
             catalogAttribution = (featured + tvShows + queryCatalog).mapNotNull { it.usableMetadata() }
                 .map { it.catalogAttribution }.filter(String::isNotBlank).distinct().joinToString("\n")
         }
+    }
+
+    /** Reconcile the current recommendation frame with live source/licence state before pinning order. */
+    private fun orderHomeRows(rows: List<MediaItem>, pinnedKeys: List<String>?): List<MediaItem> {
+        val availableKeys = (catalogMovies + catalogSeries + repo.localItems())
+            .mapNotNull { it.usableMetadata()?.takeIf(CatalogLicensePolicy::isAvailable) }
+            .mapTo(hashSetOf()) { it.presentationKey }
+        val valid = rows.mapNotNull { candidate ->
+            candidate.usableMetadata()?.takeIf { item ->
+                CatalogLicensePolicy.isAvailable(item) && item.presentationKey in availableKeys &&
+                    repo.libraryStatus(item) != LibraryStatus.DROPPED
+            }
+        }
+        if (pinnedKeys.isNullOrEmpty()) return valid
+        val byKey = valid.associateBy { it.presentationKey }
+        val pinned = pinnedKeys.mapNotNull(byKey::get)
+        val pinnedSet = pinned.mapTo(hashSetOf()) { it.presentationKey }
+        return pinned + valid.filterNot { it.presentationKey in pinnedSet }
     }
 
     /**
@@ -869,6 +969,11 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
 
     fun navigate(destination: Page) {
         if (destination == Page.PLAYER || destination == Page.DETAIL) return
+        val refreshHome = destination == Page.HOME && page != Page.HOME && refreshHomeOnNextEntry
+        if (destination != Page.HOME && (page == Page.DETAIL || page == Page.PLAYER)) {
+            homeDetailReturnFeatured = null
+            homeDetailReturnSeries = null
+        }
         invalidatePlayback()
         dev.cinematv.diagnostics.DiagnosticLog.verbose("ui.route", fields = mapOf(
             "from" to page.name.lowercase(), "to" to destination.name.lowercase()
@@ -877,7 +982,12 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         section = destination
         when (destination) {
             Page.HOME, Page.EXPLORE, Page.MOVIES, Page.SERIES -> {
-                if (featured.isEmpty() && authorized) loadHome()
+                if (refreshHome) {
+                    homeOrderPinFeatured = null
+                    homeOrderPinSeries = null
+                }
+                if (authorized && (refreshHome || featured.isEmpty())) loadHome()
+                if (refreshHome) refreshHomeOnNextEntry = false
             }
             Page.LIVE -> if (channels.isEmpty() && liveSources.isNotEmpty()) loadChannels(liveSources.first())
             Page.LIBRARY -> libraryVersion++
@@ -980,6 +1090,27 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         openDetail(candidate, preserveWorkRoute = true, seedAlternatives = seed)
     }
 
+    /** Return from playback with the active episode focused in the owning detail route. */
+    fun returnPlayerToEpisodes() {
+        if (playerReturnPage != Page.DETAIL) return
+        focusCoordinator.remember("DETAIL:$detailSessionKey", "episodes", playingEpisode.toString(), playingEpisode)
+        back()
+    }
+
+    /** Return directly to the source choices for the same detail session. */
+    fun returnPlayerToSources() {
+        if (playerReturnPage != Page.DETAIL) return
+        focusCoordinator.remember("DETAIL:$detailSessionKey", "actions", "source")
+        detailSourcePickerRequested = true
+        back()
+    }
+
+    fun consumeDetailSourcePickerRequest(): Boolean {
+        if (!detailSourcePickerRequested) return false
+        detailSourcePickerRequested = false
+        return true
+    }
+
     /**
      * Open a displayed search group at the member the user actually saw.
      *
@@ -1001,19 +1132,52 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         openSearchHit(hit)
     }
 
+    private fun captureHomeOrderForDetail() {
+        if (page == Page.HOME && homeDetailReturnFeatured == null) {
+            homeDetailReturnFeatured = featured.map { it.presentationKey }
+            homeDetailReturnSeries = tvShows.map { it.presentationKey }
+        }
+    }
+
+    /** Retry the current detail request while retaining only already confirmed source choices. */
+    fun retryDetail() {
+        if (page != Page.DETAIL) return
+        val item = selected ?: return
+        openDetail(item, preserveWorkRoute = true,
+            seedAlternatives = detailSourceSeed + alternatives + item)
+    }
+
+    /** Stop an in-flight detail lookup while keeping the selected work available to review. */
+    fun cancelDetailLoad() {
+        if (page != Page.DETAIL || !detailLoading) return
+        detailGeneration++
+        detailRequestGeneration++
+        detailJob?.cancel()
+        detailJob = null
+        detailLoading = false
+        detailError = "已停止读取详情，可重试或查找其他片源"
+        updateBusy()
+    }
+
     private fun openDetail(
         item: MediaItem,
         preserveWorkRoute: Boolean,
         seedAlternatives: List<MediaItem> = emptyList(),
     ) {
+        captureHomeOrderForDetail()
         invalidatePlayback()
         backdropJob?.cancel()
         detailJob?.cancel()
         alternativesJob?.cancel()
+        detailSourcePickerRequested = false
         val generation = ++detailGeneration
+        val request = ++detailRequestGeneration
         val connection = repo.connectionContext()
         selectedRecommendationReason = recommendationReasons[item.presentationKey].orEmpty()
-        if (!preserveWorkRoute) detailSessionKey = item.presentationKey
+        if (!preserveWorkRoute) {
+            focusCoordinator.forget("DETAIL:${item.presentationKey}")
+            detailSessionKey = item.presentationKey
+        }
         // Switching to another member of the same displayed group must not hide its other
         // sources. A fresh entry from any other surface starts empty unless the caller seeded it.
         val pool = when {
@@ -1032,31 +1196,56 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         }
         page = Page.DETAIL
         selected = repo.library.snapshot.applyProgress(item)
+        detailError = ""
+        resumeCheckpointNotice = ""
+        detailLoading = true
+        alternativesLoading = false
+        alternativesError = ""
         resolutionStatus = ""
         alternatives = usableSeedAlternatives(item, detailSourceSeed + item)
-        busy = true
+        updateBusy()
         detailJob = viewModelScope.launch {
             try {
                 val detailed = repo.detail(item) { progress ->
-                    if (page == Page.DETAIL && detailGeneration == generation) resolutionStatus = when (progress.phase) {
+                    if (page == Page.DETAIL && detailGeneration == generation && detailRequestGeneration == request) resolutionStatus = when (progress.phase) {
                         ResolutionPhase.SEARCHING -> "正在匹配片源 · 关键词 ${progress.queryIndex}/${progress.queryCount}"
                         ResolutionPhase.TRYING_SOURCE -> "正在验证片源 · ${progress.attempt}/${progress.maxAttempts} · ${progress.sourceName}"
                         ResolutionPhase.RESOLVED -> "片源已就绪"
                     }
                 }
                 ensureActive()
-                if (page != Page.DETAIL || detailGeneration != generation || !repo.isCurrentConnection(connection)) return@launch
+                if (page != Page.DETAIL || detailGeneration != generation || detailRequestGeneration != request ||
+                    !repo.isCurrentConnection(connection)) return@launch
                 selected = detailed
+                val historyRecord = repo.library.snapshot.records.firstOrNull {
+                    MediaDomainMapper.entryId(it.item) == MediaDomainMapper.entryId(detailed) && it.historyAt != null
+                }
+                resumeCheckpointNotice = if (historyRecord != null &&
+                    repo.library.snapshot.historyProgress(detailed) == null) {
+                    "上次进度对应的剧集无法确认，记录仍保留。请核对片源与剧集后再播放。"
+                } else ""
                 if (repo.persistenceWarning.isNotBlank()) message = repo.persistenceWarning
-                busy = false
+                detailLoading = false
+                updateBusy()
                 runCatching { repo.enrichMetadata(detailed) }.onSuccess { enhanced ->
-                    if (detailGeneration == generation && selected?.presentationKey == detailed.presentationKey && page == Page.DETAIL) selected = enhanced
+                    if (detailGeneration == generation && detailRequestGeneration == request &&
+                        selected?.presentationKey == detailed.presentationKey && page == Page.DETAIL) selected = enhanced
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if (detailGeneration == generation) connectionError(error, connection)
-            } finally { if (detailGeneration == generation && repo.isCurrentConnection(connection)) busy = false }
+                if (detailGeneration == generation && detailRequestGeneration == request &&
+                    page == Page.DETAIL && repo.isCurrentConnectionError(error, connection)) {
+                    if (ConnectionErrors.classify(error) == ConnectionFailure.AUTHENTICATION) connectionError(error, connection)
+                    else detailError = detailFailureMessage(error)
+                }
+            } finally {
+                if (detailGeneration == generation && detailRequestGeneration == request &&
+                    repo.isCurrentConnection(connection)) {
+                    detailLoading = false
+                    updateBusy()
+                }
+            }
         }
     }
 
@@ -1065,12 +1254,16 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val connection = repo.connectionContext()
         val generation = detailGeneration
         alternativesJob?.cancel()
+        val request = ++alternativesGeneration
+        alternativesLoading = true
+        alternativesError = ""
+        updateBusy()
         alternativesJob = viewModelScope.launch {
-            busy = true
             try {
                 val items = repo.searchSnapshot(item.title, connection).items
                 ensureActive()
-                if (generation == detailGeneration && repo.isCurrentConnection(connection) &&
+                if (generation == detailGeneration && request == alternativesGeneration && page == Page.DETAIL &&
+                    repo.isCurrentConnection(connection) &&
                     selected?.presentationKey == item.presentationKey) {
                     // One row per provider listing. A confirmed group candidate stays reachable
                     // even when this query cannot find it again; the current source is never
@@ -1081,13 +1274,45 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                         (detailSourceSeed + alternatives + discovered)
                             .filter { CatalogLicensePolicy.isAvailable(it) })
                         .filter { MediaDomainMapper.versionId(it) != selectedKey }
+                    if (discovered.isEmpty()) alternativesError = "没有找到其他可确认片源，当前选择仍保留。"
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 // A failed query keeps the sources already confirmed on this screen.
-                if (generation == detailGeneration && repo.isCurrentConnection(connection)) connectionError(error, connection)
-            } finally { if (generation == detailGeneration && repo.isCurrentConnection(connection)) busy = false }
+                if (generation == detailGeneration && request == alternativesGeneration && page == Page.DETAIL &&
+                    repo.isCurrentConnectionError(error, connection)) {
+                    if (ConnectionErrors.classify(error) == ConnectionFailure.AUTHENTICATION) connectionError(error, connection)
+                    else alternativesError = detailFailureMessage(error)
+                }
+            } finally {
+                if (generation == detailGeneration && request == alternativesGeneration && repo.isCurrentConnection(connection)) {
+                    alternativesLoading = false
+                    updateBusy()
+                }
+            }
         }
+    }
+
+    /** Cancel only the source lookup; candidates already confirmed remain available. */
+    fun cancelAlternativeSearch() {
+        if (!alternativesLoading) return
+        alternativesGeneration++
+        alternativesJob?.cancel()
+        alternativesJob = null
+        alternativesLoading = false
+        alternativesError = "已停止查找，已确认的来源仍保留。"
+        updateBusy()
+    }
+
+    private fun detailFailureMessage(error: Throwable): String = when (ConnectionErrors.classify(error)) {
+        ConnectionFailure.FORBIDDEN -> "当前片源拒绝访问，可重试或选择其他片源。"
+        ConnectionFailure.NOT_FOUND -> "当前片源暂不可用，可重试或选择其他片源。"
+        ConnectionFailure.RATE_LIMITED -> "请求过于频繁，请稍后重试或选择其他片源。"
+        ConnectionFailure.TIMEOUT, ConnectionFailure.NETWORK, ConnectionFailure.SERVER ->
+            "详情请求暂未完成，可重试或选择其他片源。"
+        ConnectionFailure.PROTOCOL -> "片源返回了无法识别的详情，可选择其他片源。"
+        ConnectionFailure.AUTHENTICATION -> "服务会话已失效，请重新登录。"
+        ConnectionFailure.UNKNOWN -> "无法读取当前片源详情，可重试或选择其他片源。"
     }
 
     /**
@@ -1178,12 +1403,13 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     private fun requestEpg(channel: TvChannel, debounce: Boolean, nowMs: Long = System.currentTimeMillis()) {
         epgJob?.cancel()
         val source = activeLiveSource ?: return
-        if (source.epg.isBlank()) { epgLoading = false; epgError = ""; return }
+        if (source.epg.isBlank()) { epgLoading = false; epgError = ""; updateBusy(); return }
         epgRequestedAt = nowMs
         val generation = ++epgGeneration
         val connection = repo.connectionContext()
         val key = ChannelIdentity.key(source, channel)
         epgLoading = true
+        updateBusy()
         epgError = ""
         epgJob = viewModelScope.launch {
             if (debounce) delay(350)
@@ -1198,7 +1424,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                 if (generation == epgGeneration) epgError = ConnectionErrors.message(error)
                 if (ConnectionErrors.classify(error) == ConnectionFailure.AUTHENTICATION) connectionError(error, connection)
             } finally {
-                if (generation == epgGeneration) epgLoading = false
+                if (generation == epgGeneration) {
+                    epgLoading = false
+                    updateBusy()
+                }
             }
         }
     }
@@ -1235,6 +1464,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
             // mapping the search grid needs to move a focused group across an asynchronous
             // merge. Drop the chart state without a rebuild; the rebuild above already ran.
             chartGeneration++; chartJob?.cancel(); chartLoading = false
+            updateBusy()
         } else if (!wasDouban && filters.doubanTag == null && movieChart.items.isEmpty() && !chartLoading) loadLicensedChart()
     }
 
@@ -1249,6 +1479,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val keyword = completedSearchQuery
         chartJob = viewModelScope.launch {
             chartLoading = true
+            updateBusy()
             val deadline = System.currentTimeMillis() + CatalogRefreshPolicy.WINDOW_MS
             try {
                 var firstPass = true
@@ -1308,52 +1539,100 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
             finally {
                 if (request == chartGeneration) {
                     chartLoading = false
+                    updateBusy()
                     rebuildSearch()
                 }
             }
         }
     }
 
-    private fun rebuildSearch() {
-        val chartOnly = searchFilters.doubanTopOnly
-        val doubanSource = RatingPolicy.normalizeProvider(searchFilters.ratingSource.orEmpty()) == "douban"
+    private fun rebuildSearch(): Job {
+        val request = ++searchRebuildGeneration
+        val requestSearchGeneration = searchGeneration
+        val query = completedSearchQuery
+        val filters = searchFilters
         val previousHits = searchHits
-        val nextHits = SearchIndex.search(completedSearchQuery,
-            // Saved titles can still contribute aliases/source alternatives, but an
-            // old saved rank must not reappear in a newly fetched chart snapshot.
-            library = repo.localItems().let { if (chartOnly) it.map { item -> item.copy(doubanTopRank = null) } else it },
-            catalog = if (chartOnly) (movieChart.items + seriesChart.items).distinctBy { it.presentationKey }
-                else (catalogMovies + catalogSeries + queryCatalog +
-                    (if (doubanSource) movieChart.items else emptyList()) +
-                    (if (searchFilters.doubanTag != null) doubanList else emptyList()))
-                    .distinctBy { it.presentationKey },
-            remote = remoteSearch, filters = searchFilters, limit = 1000)
-        searchHits = nextHits
-        // Only a key that actually changed is worth migrating; an unchanged rebuild is a no-op.
-        searchGroupRemap = SearchAggregator.remap(previousHits, nextHits)
-        // Every displayed group's members carry their own credit; a group representative may be a
-        // non-Douban member in a neutral search, so read the members rather than `results`.
-        searchAttribution = nextHits.flatMap { it.alternatives }.map { it.catalogAttribution }
-            .filter(String::isNotBlank).distinct().joinToString("\n")
-        results = searchHits.map { it.item }
-        catalogAttribution = (if (chartOnly) results else featured + tvShows + results).map { it.catalogAttribution }
-            .filter(String::isNotBlank).distinct().joinToString("\n")
-        catalogStatus = if (!chartOnly) listOf(false, true).filter { searchFilters.isTv == null || searchFilters.isTv == it }
-            .map { tv -> searchBrowseState(tv).description().takeIf(String::isNotBlank)?.let { "${if (tv) "剧集" else "电影"}：$it" } }
-            .filterNotNull().joinToString("\n") else buildList {
+        val chartOnly = filters.doubanTopOnly
+        val doubanSource = RatingPolicy.normalizeProvider(filters.ratingSource.orEmpty()) == "douban"
+        val nowMs = System.currentTimeMillis()
+        // Capture immutable inputs on the owner thread, then do tokenization, grouping, ranking
+        // and sorting off the UI thread. Older builds are cancelled and cooperatively stop.
+        val library = repo.localItems().let { items ->
+            if (chartOnly) items.map { it.copy(doubanTopRank = null) } else items
+        }
+        val catalog = if (chartOnly) (movieChart.items + seriesChart.items).distinctBy { it.presentationKey }
+            else (catalogMovies + catalogSeries + queryCatalog +
+                (if (doubanSource) movieChart.items else emptyList()) +
+                (if (filters.doubanTag != null) doubanList else emptyList()))
+                .distinctBy { it.presentationKey }
+        val remote = remoteSearch
+        val catalogItemsAtCapture = if (chartOnly) emptyList() else featured + tvShows
+        val initialCatalogStatus = if (!chartOnly) listOf(false, true)
+            .filter { filters.isTv == null || filters.isTv == it }
+            .mapNotNull { tv -> searchBrowseState(tv).description().takeIf(String::isNotBlank)
+                ?.let { "${if (tv) "剧集" else "电影"}：$it" } }
+            .joinToString("\n")
+        else buildList {
             if (repo.hasMetadataCatalog || movieChart.catalog.acquisition != null || seriesChart.catalog.acquisition != null) {
                 add("电影：${CatalogStatus.message(movieChart)}")
                 if (seriesChart.items.isNotEmpty()) add("剧集：${CatalogStatus.message(seriesChart)}")
             }
             if (chartNotice.isNotBlank()) add(chartNotice)
         }.joinToString("\n")
-        if (!chartOnly && doubanSource && catalogStatus.isBlank() && movieChart.catalog.acquisition != null) {
-            catalogStatus = CatalogStatus.message(movieChart)
+        val tagNotice = doubanTagNotice
+        val capturedMovieChart = movieChart
+        var nextCatalogStatus = initialCatalogStatus
+        if (!chartOnly && doubanSource && nextCatalogStatus.isBlank() && capturedMovieChart.catalog.acquisition != null)
+            nextCatalogStatus = CatalogStatus.message(capturedMovieChart)
+        if (!chartOnly && filters.doubanTag != null && tagNotice.isNotBlank())
+            nextCatalogStatus = listOf(nextCatalogStatus, tagNotice).filter(String::isNotBlank).joinToString("\n")
+
+        searchRebuildJob?.cancel()
+        searchIndexLoading = true
+        updateSearchLoading()
+        val job = viewModelScope.launch {
+            try {
+                val computed = withContext(Dispatchers.Default) {
+                    val workerContext = kotlinx.coroutines.currentCoroutineContext()
+                    val nextHits = SearchIndex.search(query, library = library, catalog = catalog, remote = remote,
+                        filters = filters, limit = 1000, nowMs = nowMs,
+                        cancellationCheck = { workerContext.ensureActive() })
+                    workerContext.ensureActive()
+                    val nextResults = nextHits.map { it.item }
+                    val nextCatalogAttribution = (if (chartOnly) nextResults else catalogItemsAtCapture + nextResults)
+                        .map { it.catalogAttribution }.filter(String::isNotBlank).distinct().joinToString("\n")
+                    var finalCatalogStatus = nextCatalogStatus
+                    if (nextHits.size >= 1000)
+                        finalCatalogStatus += "\n搜索展示上限为 1000 条，请缩小关键词或筛选范围。"
+                    SearchRebuildResult(
+                        hits = nextHits,
+                        remap = SearchAggregator.remap(previousHits, nextHits),
+                        attribution = nextHits.flatMap { it.alternatives }.map { it.catalogAttribution }
+                            .filter(String::isNotBlank).distinct().joinToString("\n"),
+                        results = nextResults,
+                        catalogAttribution = nextCatalogAttribution,
+                        catalogStatus = finalCatalogStatus,
+                    )
+                }
+                ensureActive()
+                if (request != searchRebuildGeneration || requestSearchGeneration != searchGeneration) return@launch
+                searchHits = computed.hits
+                searchGroupRemap = computed.remap
+                searchAttribution = computed.attribution
+                results = computed.results
+                catalogAttribution = computed.catalogAttribution
+                catalogStatus = computed.catalogStatus
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } finally {
+                if (request == searchRebuildGeneration) {
+                    searchIndexLoading = false
+                    updateSearchLoading()
+                }
+            }
         }
-        if (!chartOnly && searchFilters.doubanTag != null && doubanTagNotice.isNotBlank()) {
-            catalogStatus = listOf(catalogStatus, doubanTagNotice).filter(String::isNotBlank).joinToString("\n")
-        }
-        if (results.size >= 1000) catalogStatus += "\n搜索展示上限为 1000 条，请缩小关键词或筛选范围。"
+        searchRebuildJob = job
+        return job
     }
 
     fun search() {
@@ -1362,6 +1641,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         navigate(Page.SEARCH)
         searchJob?.cancel()
         searchMoreJob?.cancel()
+        searchRebuildJob?.cancel()
         chartJob?.cancel()
         chartGeneration++
         chartLoading = false
@@ -1373,6 +1653,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         searchPresentationGeneration++
         val connection = repo.connectionContext()
         completedSearchQuery = wd
+        searchHits = emptyList()
+        searchGroupRemap = emptyMap()
+        searchAttribution = ""
+        results = emptyList()
         remoteSearch = emptyList()
         queryCatalog = emptyList()
         movieSearchBrowse = CatalogBrowseState(nextOffset = if (repo.hasMetadataCatalog) 0 else null)
@@ -1381,11 +1665,15 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         searchError = ""
         repo.rememberSearch(wd)
         searchHistory = repo.searchHistory()
-        rebuildSearch() // Local matches appear immediately, including while offline.
+        searchNetworkLoading = true
+        updateSearchLoading()
+        val localIndexJob = rebuildSearch()
         searchStage = "本地片库与目录"
         searchJob = viewModelScope.launch {
-            busy = true
             try {
+                localIndexJob.join()
+                ensureActive()
+                if (generation != searchGeneration) return@launch
                 coroutineScope {
                     launch {
                         if (repo.hasMetadataCatalog) {
@@ -1418,11 +1706,25 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                         }
                     }
                 }
-                if (generation == searchGeneration && repo.isCurrentConnection(connection) && results.isEmpty() && message.isBlank())
+                // Each streamed result launches an off-main index rebuild. Wait for the newest
+                // generation before reporting an empty result set, so stale empty state cannot
+                // race the final snapshot or a just-changed filter.
+                while (true) {
+                    val latestIndex = searchRebuildJob ?: break
+                    latestIndex.join()
+                    ensureActive()
+                    if (latestIndex === searchRebuildJob) break
+                }
+                ensureActive()
+                if (generation == searchGeneration && repo.isCurrentConnection(connection) &&
+                    !chartLoading && results.isEmpty() && message.isBlank())
                     message = "没有符合当前关键词和筛选条件的作品"
             } finally {
                 // A cancelled older search must not reset the newer search's loading state.
-                if (searchGeneration == generation && repo.isCurrentConnection(connection)) busy = false
+                if (searchGeneration == generation && repo.isCurrentConnection(connection)) {
+                    searchNetworkLoading = false
+                    updateSearchLoading()
+                }
             }
         }
         if (searchFilters.doubanTopOnly ||
@@ -1558,7 +1860,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         if (episodeIndex != session.episodeIndex) return
         // Disposal may run after navigation. Persist its captured item, never the new selection.
         viewModelScope.launch {
-            if (!playbackSessions.canPersistCheckpoint(session)) return@launch
+            if (!playbackSessions.canPersistStartedCheckpoint(session)) return@launch
             try {
                 repo.saveProgress(item, position, episodeIndex, durationMs)
                 ensureActive()
@@ -1582,7 +1884,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val entry = session?.item ?: return
         if (!isCurrentPlayback(session) || episodeIndex != session.episodeIndex) return
         viewModelScope.launch {
-            if (!isCurrentPlayback(session) || !playbackSessions.canPersistCheckpoint(session)) return@launch
+            if (!isCurrentPlayback(session) || !playbackSessions.canPersistStartedCheckpoint(session)) return@launch
             try {
                 repo.saveProgress(entry, if (duration > 0) duration else position, episodeIndex, duration)
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -1614,10 +1916,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         epgPrograms = emptyList()
         epgError = ""
         epgLoading = false
+        updateBusy()
         epgRequestedAt = 0L
         val connection = repo.connectionContext()
         channelsJob = viewModelScope.launch {
-            busy = true
             try {
                 val loaded = repo.channels(source, connection)
                 ensureActive()
@@ -1632,8 +1934,8 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                 }
             } finally {
                 if (generation == channelsGeneration) {
-                    busy = false
                     channelsLoading = false
+                    updateBusy()
                 }
             }
         }
@@ -1676,6 +1978,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
             try {
                 repo.library.clearHistory()
                 selected = selected?.copy(positionMs = 0L, lastEpisode = 0, durationMs = 0L)
+                resumeCheckpointNotice = ""
                 message = "观看记录和续播进度已清空；收藏和片库状态已保留"
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { message = "观看记录未能清空，请重试" }
@@ -1687,12 +1990,99 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     fun favorites() = WorkNavigationProjection.deduplicate(repo.favorites(), associations = workAssociations)
     private var historyCacheVersion = -1
     private var historyCache: List<MediaItem> = emptyList()
+    private var continueCacheVersion = -1
+    private var continueCache: List<MediaItem> = emptyList()
+    private var continueCheckpointCacheVersion = -1
+    private var continueCheckpointSourceUrls: Set<String> = emptySet()
+    private var continueCheckpointCache: Map<String, ContinueCheckpoint> = emptyMap()
     fun history(): List<MediaItem> {
         if (historyCacheVersion != libraryVersion) {
             historyCache = repo.history().map { it.withoutDoubanHomeBadges() }
             historyCacheVersion = libraryVersion
         }
         return historyCache
+    }
+
+    /** Incomplete and unresolved history remains here; only confirmed-complete items are hidden. */
+    fun continueWatching(): List<MediaItem> {
+        if (continueCacheVersion != libraryVersion) {
+            val snapshot = repo.library.snapshot
+            val records = snapshot.records.associateBy { MediaDomainMapper.entryId(it.item) }
+            continueCache = history().filterNot { item ->
+                val record = records[MediaDomainMapper.entryId(item)] ?: return@filterNot false
+                snapshot.historyProgress(record.item)?.completed == true
+            }
+            continueCacheVersion = libraryVersion
+        }
+        return continueCache
+    }
+
+    /** True only when the stored episode checkpoint still belongs to this exact source and episode. */
+    fun canResumeContinueWatching(item: MediaItem): Boolean = verifiedContinueCheckpoint(item) != null
+
+    /**
+     * Start from the exact current source/episode checkpoint. Returns false without changing page
+     * state when any identity, authorization or direct-play check cannot be confirmed.
+     */
+    fun resumeContinueWatching(item: MediaItem): Boolean {
+        val checkpoint = verifiedContinueCheckpoint(item) ?: return false
+        captureHomeOrderForDetail()
+        if (page != Page.DETAIL && page != Page.PLAYER) section = page
+        detailSessionKey = checkpoint.item.presentationKey
+        detailSourceSeed = emptyList()
+        alternatives = emptyList()
+        detailLoading = false
+        detailError = ""
+        resumeCheckpointNotice = ""
+        alternativesLoading = false
+        alternativesError = ""
+        resolutionStatus = ""
+        selectedRecommendationReason = ""
+        selected = checkpoint.item
+        page = Page.DETAIL
+        updateBusy()
+        playEpisode(checkpoint.episodeIndex, EpisodePlaybackAction.RESUME)
+        return page == Page.PLAYER
+    }
+
+    private data class ContinueCheckpoint(val item: MediaItem, val episodeIndex: Int)
+
+    private fun verifiedContinueCheckpoint(item: MediaItem): ContinueCheckpoint? {
+        if (!authorized) return null
+        val snapshot = repo.library.snapshot
+        val entryId = MediaDomainMapper.entryId(item)
+        val enabledSourceUrls = repo.sources().asSequence().filter { it.enabled }.map { it.url }.toSet()
+        if (continueCheckpointCacheVersion != libraryVersion ||
+            continueCheckpointSourceUrls != enabledSourceUrls) {
+            continueCheckpointCache = buildMap {
+                snapshot.records.asSequence().filter { it.historyAt != null }.forEach { record ->
+                    val stored = record.item.usableMetadata() ?: return@forEach
+                    val storedId = MediaDomainMapper.entryId(stored)
+                    if (!CatalogLicensePolicy.isAvailable(stored)) return@forEach
+                    val sourceUrl = stored.source?.url ?: return@forEach
+                    if (sourceUrl !in enabledSourceUrls) return@forEach
+                    val checkpoint = snapshot.historyProgress(stored) ?: return@forEach
+                    if (checkpoint.sourceMappingId != storedId || checkpoint.completed || checkpoint.positionMs <= 0L)
+                        return@forEach
+                    val episodeUrl = stored.episodes.getOrNull(checkpoint.episodeIndex) ?: return@forEach
+                    if (!SourceResolutionPolicy.usableUrl(episodeUrl)) return@forEach
+                    put(storedId, ContinueCheckpoint(stored, checkpoint.episodeIndex))
+                }
+            }
+            continueCheckpointCacheVersion = libraryVersion
+            continueCheckpointSourceUrls = enabledSourceUrls
+        }
+        val cached = continueCheckpointCache[entryId] ?: return null
+        if (MediaDomainMapper.versionId(cached.item) != MediaDomainMapper.versionId(item) ||
+            !CatalogLicensePolicy.isAvailable(item)) return null
+        val episodeIndex = cached.episodeIndex
+        if (episodeIndex !in item.episodes.indices ||
+            MediaDomainMapper.episodeIdentity(cached.item, episodeIndex) == null ||
+            MediaDomainMapper.episodeIdentity(cached.item, episodeIndex) != MediaDomainMapper.episodeIdentity(item, episodeIndex) ||
+            MediaDomainMapper.episodeId(cached.item, episodeIndex) != MediaDomainMapper.episodeId(item, episodeIndex)) return null
+        val progress = snapshot.progress(item, episodeIndex) ?: return null
+        if (progress.completed || progress.positionMs <= 0L || progress.sourceMappingId != entryId) return null
+        return cached
     }
 
     fun back() {
@@ -1707,12 +2097,36 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         ))
         when (page) {
             Page.PLAYER -> { invalidatePlayback(returningToDetail = playerReturnPage == Page.DETAIL); page = playerReturnPage }
-            Page.DETAIL -> { invalidatePlayback(); page = section }
+            Page.DETAIL -> {
+                invalidatePlayback()
+                page = section
+                if (section == Page.HOME && homeDetailReturnFeatured != null) {
+                    homeOrderPinFeatured = homeDetailReturnFeatured.orEmpty()
+                    homeOrderPinSeries = homeDetailReturnSeries.orEmpty()
+                    featured = orderHomeRows(featured, homeOrderPinFeatured)
+                    tvShows = orderHomeRows(tvShows, homeOrderPinSeries)
+                    val homeKeys = (featured + tvShows).mapTo(hashSetOf()) { it.presentationKey }
+                    if (focused?.presentationKey !in homeKeys)
+                        focused = featured.firstOrNull() ?: tvShows.firstOrNull()
+                    homeDetailReturnFeatured = null
+                    homeDetailReturnSeries = null
+                    refreshHomeOnNextEntry = true
+                }
+            }
             Page.HOME -> Unit
             else -> navigate(Page.HOME)
         }
     }
 }
+
+private data class SearchRebuildResult(
+    val hits: List<SearchHit>,
+    val remap: Map<String, String>,
+    val attribution: String,
+    val results: List<MediaItem>,
+    val catalogAttribution: String,
+    val catalogStatus: String,
+)
 
 /** Home discovery is deliberately small: one query, one list, one message. */
 data class DiscoveryState(
