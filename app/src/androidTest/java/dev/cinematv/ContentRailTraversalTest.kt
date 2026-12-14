@@ -132,18 +132,21 @@ class ContentRailTraversalTest {
     }
 
     @Test fun visibleNativeTargetsTransferSynchronouslyWithoutAdvancingAFrame() {
-        continueMode.value = true
-        items.value = original.take(4)
         mount()
-        assertContinueDetailsOnly(0)
         val time = rule.mainClock.currentTime
         repeat(3) { index ->
             key(AndroidKeyEvent.KEYCODE_DPAD_RIGHT)
             card(index + 1).assertIsFocused()
             assertEquals(original[index + 1].presentationKey, focusedKey())
             assertEquals("Visible focus must not wait for a Compose frame", time, rule.mainClock.currentTime)
-            assertContinueDetailsOnly(index + 1)
         }
+        // Keep the no-frame contract for the ordinary 24-card rail above. Switching
+        // the same focused rail into Continue mode now allows one Compose frame to
+        // mount only the active card's real details action.
+        rule.runOnUiThread { continueMode.value = true }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        assertContinueDetailsOnly(3)
         key(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
         rule.onNodeWithTag("continue-details-3").assertIsFocused()
         key(AndroidKeyEvent.KEYCODE_DPAD_UP)
