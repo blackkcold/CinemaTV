@@ -253,7 +253,7 @@ class TvUiRegressionTest {
         }
         LibraryStatus.entries.reversed().forEach { status ->
             key(KeyEvent.KEYCODE_DPAD_UP)
-            rule.onNodeWithText(status.title).assertIsFocused()
+            rule.onAllNodes(hasText(status.title) and isFocused()).assertCountEquals(1)
         }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.waitUntil(5000) { model.repo.libraryStatus(model.selected!!) == LibraryStatus.WANT_TO_WATCH }

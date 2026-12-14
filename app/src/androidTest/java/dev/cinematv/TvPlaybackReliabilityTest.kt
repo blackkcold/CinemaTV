@@ -99,11 +99,9 @@ class TvPlaybackReliabilityTest {
         val samples = mutableListOf<RoundSample>()
 
         // First visit follows Home → Continue Watching → Details → the selected episode → Play.
-        rule.onNodeWithText("观看详情").assertIsFocused()
+        focusHomeContinuationCardFromHero()
         dpad(Key.DirectionDown)
-        rule.onNodeWithContentDescription(item.title).assertIsFocused()
-        dpad(Key.DirectionDown)
-        rule.onNodeWithTag("continue-details-0").assertIsFocused()
+        rule.onNodeWithTag("continue-details-${continueWatchingIndex()}").assertIsFocused()
         dpad(Key.DirectionCenter)
         rule.waitUntil(15_000) {
             model.page == Page.DETAIL && model.selected?.id == item.id &&
@@ -132,7 +130,7 @@ class TvPlaybackReliabilityTest {
                         current.id == item.id && current.episodes.singleOrNull() == item.episodes.single()
                     } && model.canResumeContinueWatching(item)
                 }
-                focusHomeContinuationCard()
+                assertHomeContinuationCardFocused()
                 assertTrue("Continuation round $round must stay on Home before activation",
                     model.page == Page.HOME)
                 playRequestedAtMs = SystemClock.elapsedRealtime()
@@ -179,7 +177,7 @@ class TvPlaybackReliabilityTest {
             // from one-tap Continue Watching; both must land back on the same Home rail card.
             sendBack()
             rule.waitUntil(10_000) { model.page == Page.HOME }
-            focusHomeContinuationCard()
+            assertHomeContinuationCardFocused()
         }
 
         val requestAttempts = server.requests.mapNotNull { request ->
@@ -206,9 +204,10 @@ class TvPlaybackReliabilityTest {
                 }
             }
 
-            focusHomeContinuationCard()
+            if (round == 0) focusHomeContinuationCardFromHero()
+            else assertHomeContinuationCardFocused()
             dpad(Key.DirectionDown)
-            rule.onNodeWithTag("continue-details-0").assertIsFocused()
+            rule.onNodeWithTag("continue-details-${continueWatchingIndex()}").assertIsFocused()
             dpad(Key.DirectionCenter)
             rule.waitUntil(15_000) {
                 model.page == Page.DETAIL && model.selected?.id == item.id &&
@@ -238,7 +237,7 @@ class TvPlaybackReliabilityTest {
 
             sendBack()
             rule.waitUntil(10_000) { model.page == Page.HOME }
-            focusHomeContinuationCard()
+            assertHomeContinuationCardFocused()
             completedRounds += JSONObject()
                 .put("round", round)
                 .put("detailOpened", true)
@@ -262,17 +261,34 @@ class TvPlaybackReliabilityTest {
         )
     }
 
-    private fun focusHomeContinuationCard() {
-        val card = rule.onNodeWithContentDescription(item.title)
-        if (!runCatching { card.assertIsFocused(); true }.getOrDefault(false)) {
-            val details = rule.onNodeWithTag("continue-details-0")
-            when {
-                runCatching { details.assertIsFocused(); true }.getOrDefault(false) -> dpad(Key.DirectionUp)
-                runCatching { rule.onNodeWithText("观看详情").assertIsFocused(); true }.getOrDefault(false) ->
-                    dpad(Key.DirectionDown)
-            }
+    private fun continueWatchingIndex(): Int = model.continueWatching().indexOfFirst { it.id == item.id }
+
+    /** Enter by D-pad, then traverse to this unique fixture without assuming it is the first history row. */
+    private fun focusHomeContinuationCardFromHero() {
+        val items = model.continueWatching()
+        val targetIndex = items.indexOfFirst { it.id == item.id }
+        assertTrue("Synthetic continuation must remain in the actionable history projection", targetIndex >= 0)
+        rule.onNodeWithText("观看详情").assertIsFocused()
+        dpad(Key.DirectionDown)
+        rule.waitUntil(5_000) {
+            model.focusCoordinator.last(Page.HOME.name)?.region == "rail:continue"
         }
-        card.assertIsFocused()
+        val bookmark = model.focusCoordinator.last(Page.HOME.name)
+        val currentIndex = items.indexOfFirst {
+            MediaDomainMapper.entryId(it) == bookmark?.itemKey
+        }
+        assertTrue("D-pad Down must focus an item in the Continue Watching rail", currentIndex >= 0)
+        val direction = if (targetIndex >= currentIndex) Key.DirectionRight else Key.DirectionLeft
+        repeat(kotlin.math.abs(targetIndex - currentIndex)) {
+            dpad(direction)
+            rule.waitForIdle()
+        }
+        assertHomeContinuationCardFocused()
+    }
+
+    /** Return paths must restore the exact card; this assertion deliberately sends no repair keys. */
+    private fun assertHomeContinuationCardFocused() {
+        rule.onNodeWithContentDescription(item.title).assertIsFocused()
     }
 
     private fun attachMetrics(metrics: FirstFrameAndRebufferMetrics) {
