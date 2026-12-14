@@ -1,7 +1,7 @@
 {
-  "sourceCommit": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
-  "workflowRun": 45942087491,
-  "reviewedDate": "2026-11-27",
+  "sourceCommit": "a7afd12e4efe0fe628d44badc2af3f9833269552",
+  "workflowRun": 49297029293,
+  "reviewedDate": "2026-12-14",
   "viewport": "tv4k",
   "normalizedSize": [
     960,
@@ -13,32 +13,32 @@
     {
       "file": "01-home.png",
       "masks": [],
-      "sourceCommit": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
-      "workflowRun": 45942087491,
-      "artifactId": 15174735855,
+      "sourceCommit": "a7afd12e4efe0fe628d44badc2af3f9833269552",
+      "workflowRun": 49297029293,
+      "artifactId": 16759339066,
       "rawCaptureSize": [
         3840,
         2160
       ],
-      "rawCaptureSha256": "a92438b55759d9f164ecafb666d1109973b4909f66444ba9f93a240f5e09fb0f",
-      "baselineSha256": "a8a41e808614feba17250038a4e39e0465e7ea418ad3e70c7c95f1b702fbea27",
-      "reviewedDate": "2026-11-27",
-      "reviewReason": "Reviewed 2026-11-27 at 3840x2160: HOME keeps its hero, rail order, focus ring and caption geometry. Only the type changed — real Noto CJK SemiBold replaces a synthesised bold, so glyph edges are sharp at 4K while every box, gap and label position is unchanged. 0.0103/0.0206 against the 2026-11-24 baseline, inside the unchanged 0.020/0.08 limits, and a same-platform replay of this capture is pixel-identical."
+      "rawCaptureSha256": "434aa7daeaf770a1bcbd2fef6b37049c67a106e91d0e3790574fec3e8d0a3800",
+      "baselineSha256": "5cd032b80fe42ef079d3f38c16c9dccdbf47b7a9ec1a527baeb12e17d3cd42ad",
+      "reviewedDate": "2026-12-14",
+      "reviewReason": "代理复核本屏：首屏导航和推荐区收紧后，第一排完整卡片与片名可读；图中为 HOME 状态，掩码为空。作为 2026-12-14 原生 TV 布局与焦点改动的正式视觉基线。本图按原始来源校验并保留在对应视口清单中，可按记录复核字节和来源。"
     },
     {
       "file": "03-detail.png",
       "masks": [],
-      "sourceCommit": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
-      "workflowRun": 45942087491,
-      "artifactId": 15174735855,
+      "sourceCommit": "a7afd12e4efe0fe628d44badc2af3f9833269552",
+      "workflowRun": 49297029293,
+      "artifactId": 16759339066,
       "rawCaptureSize": [
         3840,
         2160
       ],
-      "rawCaptureSha256": "bab388cfa7415c8e74abe7ff859bd4036baea4e8e222d0eca42567a28bda1a44",
-      "baselineSha256": "f6648fc432b864ebc666e5621d497105a21fad4a252a19a9ff8bf79bfab17c6c",
-      "reviewedDate": "2026-11-27",
-      "reviewReason": "Reviewed 2026-11-27 at 3840x2160: DETAIL keeps its hero, action row and episode grid. S1 replaced the ad-hoc source list with one version list, which lifts the action row; the row height, labels and focus ring are unchanged, and the removed entries were the same source listed twice. Type is real SemiBold, sharp at 4K. A same-platform replay of this capture is pixel-identical."
+      "rawCaptureSha256": "e8018d8983e96f9feed38c401b50499d3d8859f2a9b736520348f6e495b35f3e",
+      "baselineSha256": "5a63d36f981e5f5c4e949e17a11b2377ed68128ff270f3140842807e6288ab5d",
+      "reviewedDate": "2026-12-14",
+      "reviewReason": "代理复核本屏：片名、返回、立即播放和首屏剧集同屏可辨，主操作与集数层级清楚；掩码为空。基线记录详情首屏和 D-pad 可见性的已接受改动。本图按原始来源校验并保留在对应视口清单中，可按记录复核字节和来源。"
     },
     {
       "file": "05-movies.png",
@@ -50,17 +50,17 @@
           530
         ]
       ],
-      "sourceCommit": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
-      "workflowRun": 45942087491,
-      "artifactId": 15174735855,
+      "sourceCommit": "a7afd12e4efe0fe628d44badc2af3f9833269552",
+      "workflowRun": 49297029293,
+      "artifactId": 16759339066,
       "rawCaptureSize": [
         3840,
         2160
       ],
-      "rawCaptureSha256": "d8adf8b981b60ae1c1fd29027d45f2b0a0e942390b3eb07b2584845380a86f0c",
-      "baselineSha256": "5b1ac4afe3c83313c6457a8efc9ad24c5ea55889983a786b6f2138be38356bb1",
-      "reviewedDate": "2026-11-27",
-      "reviewReason": "Reviewed 2026-11-27 at 3840x2160: the movie catalog keeps its header, chip row, card grid, card size and focus ring at identical geometry; only the type is real Noto CJK SemiBold instead of a synthesised bold. Card captions stay on one line and the metadata row keeps its baseline, so no layout moved. The transient-toast mask still covers the same normalised 145x48 box at 4K."
+      "rawCaptureSha256": "8356132a4e426df89af4f8d13a8b97c7400cd89a9fd9125e75568e2add943a17",
+      "baselineSha256": "6a834ade808abc20930350a1f0181ba636e9ec88a4f01105c33acd508175acfd",
+      "reviewedDate": "2026-12-14",
+      "reviewReason": "代理复核本屏：电影目录标题和首行卡片清晰，“全部”筛选按钮的焦点轮廓明确；沿用原有底部提示掩码，不扩大范围。记录本次已接受的 TV 目录排版与可读性。本图按原始来源校验并保留在对应视口清单中，可按记录复核字节和来源。"
     },
     {
       "file": "06-series.png",
@@ -72,17 +72,17 @@
           530
         ]
       ],
-      "sourceCommit": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
-      "workflowRun": 45942087491,
-      "artifactId": 15174735855,
+      "sourceCommit": "a7afd12e4efe0fe628d44badc2af3f9833269552",
+      "workflowRun": 49297029293,
+      "artifactId": 16759339066,
       "rawCaptureSize": [
         3840,
         2160
       ],
-      "rawCaptureSha256": "8f24535d369ce58f1e06f9f1708c651ab2698ebccaff181665d866853cd3bad4",
-      "baselineSha256": "228f33adbc78a3e8bb96e9a533f6858eef762c2eaf1e2fbbf541c823bdbedc4e",
-      "reviewedDate": "2026-11-27",
-      "reviewReason": "Reviewed 2026-11-27 at 3840x2160: the series catalog matches the movie catalog change exactly — same header, chips, grid geometry, card size and focus ring, with real Noto CJK SemiBold replacing synthesised bold. Subtitle weight drops to SemiBold so CJK strokes read open rather than blurred, the intended outcome of declaring real 400/500/600 instances. The toast mask is unchanged."
+      "rawCaptureSha256": "edbaa8e8bd7c8ea939df0204f4473571542e0dcca0ead7e2c4d4c9271a6e70e5",
+      "baselineSha256": "5d9af91a04176923b2818db10a7792bc7490f31b89f08fb1ec4632eb00386d28",
+      "reviewedDate": "2026-12-14",
+      "reviewReason": "代理复核本屏：剧集目录标题和卡片信息可读，“全部”筛选按钮的焦点状态清晰；沿用原有底部提示掩码，不扩大范围。记录本次已接受的 TV 目录排版与可读性。本图按原始来源校验并保留在对应视口清单中，可按记录复核字节和来源。"
     },
     {
       "file": "07-discovery.png",
@@ -94,17 +94,17 @@
           530
         ]
       ],
-      "sourceCommit": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
-      "workflowRun": 45942087491,
-      "artifactId": 15174735855,
+      "sourceCommit": "a7afd12e4efe0fe628d44badc2af3f9833269552",
+      "workflowRun": 49297029293,
+      "artifactId": 16759339066,
       "rawCaptureSize": [
         3840,
         2160
       ],
-      "rawCaptureSha256": "bf6fa13db3706a0722f5d11eff97653ee55da6c52455c3db253e4e3ebfe0556a",
-      "baselineSha256": "7050a176f33d241f46d8552370af8dc542f050caf7d5ac747744495dfa780700",
-      "reviewedDate": "2026-11-27",
-      "reviewReason": "Reviewed 2026-11-27 at 3840x2160: the coverflow keeps its 3D ring, selected-card scale and centre caption position. Type is real SemiBold, sharp at 4K. This screen also verifies S1's stable region keys did not move focus: the selected card and its neighbours sit exactly where they did, so the semantic-key change is behaviour-preserving. The transient-toast mask is unchanged."
+      "rawCaptureSha256": "d34825b7de2bab1d2a75809ae6a545c659a601133097f3eb5b45a60c657f3a31",
+      "baselineSha256": "f530942d9fc8ab4e62d23da40d5cabb5d02fbdfecdee421686a7a367260ca64b",
+      "reviewedDate": "2026-12-14",
+      "reviewReason": "代理复核本屏：发现页选中作品的焦点框和标题关系清楚，选中态易辨；沿用原有底部提示掩码，不扩大范围。记录本次已接受的 TV 内容焦点表现。本图按原始来源校验并保留在对应视口清单中，可按记录复核字节和来源。"
     },
     {
       "file": "11-settings.png",
@@ -122,18 +122,18 @@
           254
         ]
       ],
-      "sourceCommit": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
-      "workflowRun": 45942087491,
-      "artifactId": 15174735855,
+      "sourceCommit": "a7afd12e4efe0fe628d44badc2af3f9833269552",
+      "workflowRun": 49297029293,
+      "artifactId": 16759339066,
       "rawCaptureSize": [
         3840,
         2160
       ],
-      "rawCaptureSha256": "cc481d7ec2aeaa3a3870ba0a77409e1470fc6165b8b7b4aaa07cf05113d5105d",
-      "baselineSha256": "5e080d425a5e0648f2379492905a4430f46fdff9c99631f967fca5d84eeafaf3",
-      "reviewedDate": "2026-11-27",
-      "reviewReason": "Reviewed 2026-11-27 at 3840x2160: settings shows the theme row from the two-track proposal (界面主题 plus 影院/画报) in place of the Douban developer entry that 95376a5 removed from the stable line, so content sits higher. The port mask was relocated to the measured URL row at the same 60x36 size — no area expansion — because the old box had drifted onto empty background while the ephemeral port stayed visible. Note: this viewport has no second same-platform capture, so its reproducibility is asserted by geometry, not by replay."
+      "rawCaptureSha256": "00491a51dc7db700f306acf37e4cc08413debe9088d876aed167d7691fd6512e",
+      "baselineSha256": "9b249c59d3736b4380cf35100c75638705d25ba76755e91eb7ca3c36a1ec0986",
+      "reviewedDate": "2026-12-14",
+      "reviewReason": "代理复核本屏：设置页导航与当前选择状态清晰。本次画面与既有基线一致；保留原有提示和临时端口掩码，掩码尺寸及位置不变。跟随本次双视口刷新统一来源。本图按原始来源校验并保留在对应视口清单中，可按记录复核字节和来源。"
     }
   ],
-  "provenanceNotes": "Per-screen sourceCommit/workflowRun override the original manifest defaults. See ../REVIEW.md; comparison thresholds are unchanged, and the existing settings port mask follows its input without expanding."
+  "provenanceNotes": "Per-screen sourceCommit/workflowRun override the original manifest defaults. See ../REVIEW.md; refreshed 2026-12-14 from the individually reviewed CI artifact, with masks and comparison thresholds unchanged."
 }
