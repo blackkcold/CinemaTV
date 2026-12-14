@@ -142,7 +142,7 @@ fun FocusMediaCard(
                 fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 3,
                 modifier = Modifier.align(Alignment.BottomStart).padding(14.dp).posterTitleMotion(motion))
             if (continueWatching && item.positionMs > 0) {
-                Text("已观看 ${item.positionMs / 60000} 分钟", fontSize = 14.sp,
+                Text("已观看 ${formatPlaybackPosition(item.positionMs)}", fontSize = 14.sp,
                     fontWeight = FontWeight.Medium, color = TvColors.Text,
                     modifier = Modifier.align(Alignment.BottomStart).padding(9.dp)
                         .background(TvColors.Background.copy(alpha = .88f), RoundedCornerShape(5.dp))

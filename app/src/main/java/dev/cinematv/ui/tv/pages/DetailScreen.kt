@@ -42,6 +42,8 @@ import dev.cinematv.ui.tv.components.TvLoadingState
 import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun DetailScreen(model: CinemaViewModel) {
@@ -130,7 +132,14 @@ fun DetailScreen(model: CinemaViewModel) {
         fun focusStillOnOpeningAction() =
             openingBookmark != null && model.focusCoordinator.last(route) === openingBookmark
         scope.launch {
-            state.animateScrollToItem(workNavigationIndex)
+            state.scrollToItem(workNavigationIndex)
+            val navigationLaidOut = withTimeoutOrNull(2_000L) {
+                snapshotFlow { state.layoutInfo.visibleItemsInfo.any { it.key == "work-navigation" } }
+                    .first { it }
+            } == true
+            if (!navigationLaidOut || request != workNavigationRequest || route != model.focusRoute ||
+                !focusStillOnOpeningAction()) return@launch
+            withFrameNanos { }
             repeat(6) {
                 if (request != workNavigationRequest || route != model.focusRoute ||
                     !focusStillOnOpeningAction()) return@launch
@@ -241,7 +250,9 @@ fun DetailScreen(model: CinemaViewModel) {
                             model.focusCoordinator.remember(model.focusRoute, "actions", "more")
                         }) { moreOpenForSource = false; moreOpen = true }
                 }
-                if (item.positionMs > 0) Text("上次观看至第 ${item.lastEpisode + 1} 集 · ${item.positionMs / 60000} 分钟",
+                if (item.positionMs > 0) Text(
+                    if (item.isTv) "上次观看至第 ${item.lastEpisode + 1} 集 · ${formatPlaybackPosition(item.positionMs)}"
+                    else "上次观看 · ${formatPlaybackPosition(item.positionMs)}",
                     color = TvColors.Secondary, fontSize = 13.sp)
                 if (model.detailError.isNotBlank()) Text(model.detailError, color = TvColors.Accent,
                     fontSize = 14.sp, modifier = Modifier.testTag("detail-error"))

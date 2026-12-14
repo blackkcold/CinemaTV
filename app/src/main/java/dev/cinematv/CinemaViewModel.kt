@@ -26,6 +26,7 @@ import dev.cinematv.ui.tv.design.GlassQuality
 import dev.cinematv.ui.tv.design.VisualTheme
 import dev.cinematv.ui.shared.presentationKey
 import dev.cinematv.ui.shared.WorkNavigationProjection
+import dev.cinematv.ui.shared.formatPlaybackPosition
 import dev.cinematv.playback.PlaybackSession
 import dev.cinematv.playback.PlaybackRecoveryPolicy
 import dev.cinematv.playback.PlaybackSessionGuard
@@ -1159,6 +1160,21 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         updateBusy()
     }
 
+    /** Stop work owned by the detail route and invalidate every callback before it leaves. */
+    private fun invalidateDetailRequests() {
+        detailGeneration++
+        detailRequestGeneration++
+        alternativesGeneration++
+        detailJob?.cancel()
+        detailJob = null
+        alternativesJob?.cancel()
+        alternativesJob = null
+        detailLoading = false
+        alternativesLoading = false
+        detailSourcePickerRequested = false
+        updateBusy()
+    }
+
     private fun openDetail(
         item: MediaItem,
         preserveWorkRoute: Boolean,
@@ -1740,7 +1756,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val progress = episodeProgress(index) ?: return name
         return when {
             progress.completed -> "$name · 重新播放"
-            progress.positionMs > 0 -> "$name · ${progress.positionMs / 60000}分"
+            progress.positionMs > 0 -> "$name · ${formatPlaybackPosition(progress.positionMs)}"
             else -> name
         }
     }
@@ -2026,8 +2042,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
      */
     fun resumeContinueWatching(item: MediaItem): Boolean {
         val checkpoint = verifiedContinueCheckpoint(item) ?: return false
+        invalidateDetailRequests()
         captureHomeOrderForDetail()
         if (page != Page.DETAIL && page != Page.PLAYER) section = page
+        focusCoordinator.forget("DETAIL:${checkpoint.item.presentationKey}")
         detailSessionKey = checkpoint.item.presentationKey
         detailSourceSeed = emptyList()
         alternatives = emptyList()
@@ -2098,6 +2116,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         when (page) {
             Page.PLAYER -> { invalidatePlayback(returningToDetail = playerReturnPage == Page.DETAIL); page = playerReturnPage }
             Page.DETAIL -> {
+                invalidateDetailRequests()
                 invalidatePlayback()
                 page = section
                 if (section == Page.HOME && homeDetailReturnFeatured != null) {
