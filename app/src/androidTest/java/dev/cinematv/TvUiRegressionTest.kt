@@ -17,6 +17,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.cinematv.data.LibraryStatus
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.*
 import org.junit.Assert.*
@@ -70,6 +71,26 @@ class TvUiRegressionTest {
         assertTrue("Control is clipped by the detail viewport: $bounds outside $viewport",
             bounds.left >= viewport.left && bounds.top >= viewport.top &&
                 bounds.right <= viewport.right && bounds.bottom <= viewport.bottom)
+    }
+    private fun awaitFocusedAndFullyVisible(node: SemanticsNodeInteraction, stage: String) {
+        var lastBounds = "not sampled"
+        rule.waitUntil(15_000) {
+            runCatching {
+                node.assertIsFocused()
+                val bounds = node.getUnclippedBoundsInRoot()
+                val viewport = rule.onRoot().getUnclippedBoundsInRoot()
+                lastBounds = "item=$bounds viewport=$viewport"
+                bounds.left >= viewport.left && bounds.top >= viewport.top &&
+                    bounds.right <= viewport.right && bounds.bottom <= viewport.bottom
+            }.getOrDefault(false)
+        }
+        rule.waitForIdle()
+        try {
+            node.assertIsFocused()
+            assertFullyVisible(node)
+        } catch (failure: AssertionError) {
+            throw AssertionError("$stage did not settle with the focused result fully visible: $lastBounds", failure)
+        }
     }
 
     private fun awaitBundledFonts() {
@@ -168,6 +189,12 @@ class TvUiRegressionTest {
     @Before fun connectFixture() {
         awaitBundledFonts()
         rule.waitUntil(10000) { rule.activity.hasWindowFocus() }
+        // Other tests in this shared AVD can leave synthetic continuation entries.
+        // This regression specifically checks the first featured rail after the hero.
+        runBlocking {
+            model.repo.library.initialize()
+            model.repo.library.clearHistory()
+        }
         server = UiFixtureServer(InstrumentationRegistry.getInstrumentation().context).apply { homeCatalog = true }
         rule.runOnIdle {
             model.updateReducedMotion(true)
@@ -178,6 +205,7 @@ class TvUiRegressionTest {
         }
         rule.waitUntil(20000) { model.authorized && model.featured.size == 24 && model.tvShows.size == 24 }
         rule.waitForIdle()
+        rule.runOnIdle { assertTrue("Home hero entry fixture must not contain persisted history", model.history().isEmpty()) }
     }
     @After fun exportFinalState() {
         runCatching { screenshot("99-final-state", waitForArt = false) }.onFailure {
@@ -290,24 +318,23 @@ class TvUiRegressionTest {
         awaitPlatformImeVisible("search-submit")
         android.util.Log.i("CinemaTVQa", "search-ime-visible; submitting Search action")
         rule.onNode(hasSetTextAction()).performImeAction()
-        rule.waitUntil(15000) { !model.searchLoading && model.searchHits.isNotEmpty() }
+        rule.waitUntil(15000) { !model.searchLoading && model.searchHits.size == 4 }
         // Results alone do not establish that IME hide/adjust-pan has finished.
         awaitHiddenImeAndFullScreen()
         android.util.Log.i("CinemaTVQa", "search-ime-hidden; full-screen geometry restored")
-        rule.onNodeWithContentDescription(server.title(0)).assertIsDisplayed()
-        assertFullyVisible(rule.onNodeWithContentDescription(server.title(0)))
+        val firstResult = rule.onNodeWithContentDescription(server.title(0))
+        awaitFocusedAndFullyVisible(firstResult, "Search first result")
         screenshot("08-search")
         // The same viewport must keep the entire first result card readable for a single hit
         // and a multi-hit result set; a fully visible shell alone is not enough.
         rule.runOnIdle { model.query = server.title(6); model.search() }
         rule.waitUntil(15000) { !model.searchLoading && model.searchHits.size == 1 }
         val onlyResultTitle = rule.runOnIdle { model.searchHits.single().presentation.title }
-        rule.onNodeWithContentDescription(onlyResultTitle).assertIsFocused()
-        assertFullyVisible(rule.onNodeWithContentDescription(onlyResultTitle))
+        val onlyResult = rule.onNodeWithContentDescription(onlyResultTitle)
+        awaitFocusedAndFullyVisible(onlyResult, "Single search result")
         rule.runOnIdle { model.query = server.title(0); model.search() }
         rule.waitUntil(15000) { !model.searchLoading && model.searchHits.size == 4 }
-        rule.onNodeWithContentDescription(server.title(0)).assertIsFocused()
-        assertFullyVisible(rule.onNodeWithContentDescription(server.title(0)))
+        awaitFocusedAndFullyVisible(firstResult, "Four search results")
         rule.onNodeWithContentDescription(server.title(0)).performClick()
         rule.waitUntil(15000) { model.page == Page.DETAIL && !model.busy }
         key(KeyEvent.KEYCODE_BACK)

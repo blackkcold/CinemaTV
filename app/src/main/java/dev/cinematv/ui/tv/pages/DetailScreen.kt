@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cinematv.ui.typography.CinemaTvText as Text
+import dev.cinematv.FocusCoordinator
 import dev.cinematv.CinemaViewModel
 import dev.cinematv.data.LibraryStatus
 import dev.cinematv.data.EpisodePlaybackAction
@@ -64,12 +65,14 @@ fun DetailScreen(model: CinemaViewModel) {
     val primary = rememberFocusTarget(model, "actions", "play")
     val sourceFocus = rememberFocusTarget(model, "actions", "source")
     val moreFocus = rememberFocusTarget(model, "actions", "more")
+    val workNavigationFocus = rememberFocusTarget(model, "actions", "work-navigation")
     val state = rememberTvListState(model, "detail-page")
     val scope = rememberCoroutineScope()
     val firstEpisodeFocus = remember { FocusRequester() }
     var episodeFocusEpoch by remember { mutableIntStateOf(0) }
     val moreCloseFocus = remember { FocusRequester() }
     val sourceSearchFocus = remember { FocusRequester() }
+    var workNavigationRequest by remember { mutableIntStateOf(0) }
     var picker by remember { mutableStateOf(false) }
     var pickerWasOpened by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
@@ -79,6 +82,7 @@ fun DetailScreen(model: CinemaViewModel) {
     var synopsisOverflows by remember(item.presentationKey, item.description) { mutableStateOf(false) }
     val registry = LocalTvFocusRegistry.current
     val episodeRowStart = 2
+    val episodeColumns = 4
     DisposableEffect(model.focusRoute, state, item.episodes.size, episodeRowStart) {
         registry.attachLazyRegion(model.focusRoute, "episodes") { key, fallbackIndex ->
             if (item.episodes.isEmpty()) null else {
@@ -113,6 +117,33 @@ fun DetailScreen(model: CinemaViewModel) {
             moreOpenForSource = true
             moreOpen = true
             model.findAlternatives()
+        }
+    }
+    val workNavigationIndex = episodeRowStart +
+        if (item.episodes.isEmpty()) 1 else (item.episodes.size + episodeColumns - 1) / episodeColumns
+    fun openWorkNavigation() {
+        val navigation = model.workNavigation?.takeIf { it.visible } ?: return
+        val seasonId = navigation.selectedSeasonId
+        val route = model.focusRoute
+        val openingBookmark = model.focusCoordinator.last(route)
+        val request = ++workNavigationRequest
+        fun focusStillOnOpeningAction() =
+            openingBookmark != null && model.focusCoordinator.last(route) === openingBookmark
+        scope.launch {
+            state.animateScrollToItem(workNavigationIndex)
+            repeat(6) {
+                if (request != workNavigationRequest || route != model.focusRoute ||
+                    !focusStillOnOpeningAction()) return@launch
+                when (registry.restore(route, FocusCoordinator.Bookmark("work-seasons", seasonId),
+                    isCurrent = {
+                        request == workNavigationRequest && route == model.focusRoute &&
+                            focusStillOnOpeningAction()
+                    })) {
+                    FocusRestoreResult.Restored -> return@launch
+                    FocusRestoreResult.Aborted -> return@launch
+                    else -> withFrameNanos { }
+                }
+            }
         }
     }
     LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("tv-page-detail"), contentPadding = PaddingValues(bottom = 45.dp)) {
@@ -196,6 +227,12 @@ fun DetailScreen(model: CinemaViewModel) {
                         moreOpen = true
                         model.findAlternatives()
                     }
+                    if (model.workNavigation?.visible == true) {
+                        GlassAction("季与片源", Modifier.width(104.dp).height(48.dp)
+                            .focusRequester(workNavigationFocus).testTag("detail-work-navigation"),
+                            onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "work-navigation") },
+                            onClick = { openWorkNavigation() })
+                    }
                     GlassAction(if (model.repo.isFavorite(item)) "已收藏 ✓" else "收藏",
                         Modifier.width(88.dp).height(48.dp), icon = CinemaSymbol.Bookmark,
                         iconSelected = model.repo.isFavorite(item)) { model.toggleFavorite() }
@@ -233,8 +270,7 @@ fun DetailScreen(model: CinemaViewModel) {
         }
         // Four columns keep every episode label readable; the old 3..7 estimate produced
         // seven cramped chips on a 1080p panel.
-        val columns = 4
-        items((item.episodes.size + columns - 1) / columns, key = { "episode-row:$it" }) { row ->
+        items((item.episodes.size + episodeColumns - 1) / episodeColumns, key = { "episode-row:$it" }) { row ->
             val entryPolicy = if (row == 0) Modifier.focusProperties {
                 onEnter = {
                     if (requestedFocusDirection == FocusDirection.Down) firstEpisodeFocus.requestFocus()
@@ -243,8 +279,8 @@ fun DetailScreen(model: CinemaViewModel) {
             // The first episode is a stable direct target for one Down from the primary action.
             Row(Modifier.padding(horizontal = layout.gutter, vertical = 7.dp).then(entryPolicy),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(columns) { col ->
-                    val index = row * columns + col
+                repeat(episodeColumns) { col ->
+                    val index = row * episodeColumns + col
                     if (index < item.episodes.size) {
                         val target = rememberFocusTarget(model, "episodes", index.toString())
                         val progress = model.episodeProgress(index)

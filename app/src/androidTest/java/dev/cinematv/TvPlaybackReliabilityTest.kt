@@ -292,6 +292,14 @@ class TvPlaybackReliabilityTest {
     }
 
     private fun attachMetrics(metrics: FirstFrameAndRebufferMetrics) {
+        rule.waitUntil(5_000) {
+            var attached = false
+            instrumentation.runOnMainSync {
+                attached = model.playbackSession != null &&
+                    findPlayerView(rule.activity.window.decorView)?.player != null
+            }
+            attached
+        }
         instrumentation.runOnMainSync {
             val session = requireNotNull(model.playbackSession)
             val view = findPlayerView(rule.activity.window.decorView)
