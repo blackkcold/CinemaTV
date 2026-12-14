@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -54,8 +55,10 @@ fun SearchBrowseHeader(
     filtersSummary: String,
     filterCount: Int,
     summaryRequester: FocusRequester,
+    queryRequester: FocusRequester,
     onFocusSummary: () -> Unit,
     onExpand: () -> Unit,
+    onEditQuery: () -> Unit,
     onOpenFilters: () -> Unit,
     onReturnToResults: () -> Unit,
     modifier: Modifier = Modifier,
@@ -65,24 +68,29 @@ fun SearchBrowseHeader(
             .filter(String::isNotBlank).joinToString(" · ")
         conditions
     } else "筛选"
+    val browseKeys = Modifier.onPreviewKeyEvent { event ->
+        if (event.type != KeyEventType.KeyDown) false else when (event.key) {
+            // The navigation is hidden here; Up is the way back to it.
+            Key.DirectionUp -> { onExpand(); true }
+            // Leave Down to the page so it can prepare the grid target first.
+            Key.DirectionDown -> { onReturnToResults(); true }
+            else -> false
+        }
+    }
     Row(modifier.fillMaxWidth().testTag("search-browse-header"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TvSpace.md)) {
         TvText(title, style = TvType.caption, color = TvColors.Secondary,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false))
+            modifier = Modifier.weight(1f, fill = true))
+        GlassAction("改词", Modifier.width(84.dp).then(browseKeys)
+                .focusRequester(queryRequester).testTag("search-edit-query"),
+            onClick = onEditQuery)
         GlassAction(label, Modifier.widthIn(min = 160.dp, max = 460.dp)
+                .then(browseKeys)
                 .focusRequester(summaryRequester)
                 .onFocusChanged { if (it.isFocused) onFocusSummary() }
-                .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) false else when (event.key) {
-                        // The navigation is hidden here; Up is the only way back to it.
-                        Key.DirectionUp -> { onExpand(); true }
-                        // Leave Down to the page so it can prepare the grid target first.
-                        Key.DirectionDown -> { onReturnToResults(); true }
-                        else -> false
-                    }
-                },
+                .testTag("search-summary-filters"),
             selected = filterCount > 0,
             onClick = onOpenFilters)
     }

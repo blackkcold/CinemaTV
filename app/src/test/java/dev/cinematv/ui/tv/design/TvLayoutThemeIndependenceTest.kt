@@ -41,7 +41,7 @@ class TvLayoutThemeIndependenceTest {
         // goldens instead of discovering the shift as a diff.
         val hd = TvLayout(width = 960.dp, height = 540.dp)
         assertEquals(52.8f, hd.gutter.value, .01f)             // 960 * 5.5%
-        assertEquals(318.6f, hd.heroHeight.value, .01f)        // 540 * 59%
+        assertEquals(213.3f, hd.heroHeight.value, .01f)        // 540 * 39.5%
         assertEquals(224.84f, hd.landscapeWidth.value, .01f)   // 854.4 / 3.8, inside 180..300
         assertEquals(140.07f, hd.posterWidth.value, .01f)      // 854.4 / 6.1
         assertEquals(18.9f, hd.navigationTop.value, .01f)      // 540 * 3.5%
@@ -49,7 +49,7 @@ class TvLayoutThemeIndependenceTest {
 
         val uhd = TvLayout(width = 1920.dp, height = 1080.dp)
         assertEquals(105.6f, uhd.gutter.value, .01f)
-        assertEquals(637.2f, uhd.heroHeight.value, .01f)
+        assertEquals(426.6f, uhd.heroHeight.value, .01f)
         assertEquals(300f, uhd.landscapeWidth.value, .01f)     // 449.7 clamped to the 300dp ceiling
         assertEquals(190f, uhd.posterWidth.value, .01f)        // 280.1 clamped to the 190dp ceiling
         assertEquals(28f, uhd.navigationTop.value, .01f)       // 37.8 clamped to the 28dp ceiling

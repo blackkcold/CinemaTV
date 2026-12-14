@@ -81,7 +81,7 @@ private fun associationEditor(rule: ComposeContentTestRule, activity: ComponentA
             rule.waitForIdle()
         }
         fun dialogNode(matcher: SemanticsMatcher): SemanticsNodeInteraction {
-            rule.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog())).performScrollToNode(matcher)
+            rule.onNodeWithTag("association-dialog-list").performScrollToNode(matcher)
             return rule.onNode(matcher)
         }
         fun choose(tag: String) = click(dialogNode(hasTestTag("association-$tag")))
@@ -93,17 +93,22 @@ private fun associationEditor(rule: ComposeContentTestRule, activity: ComponentA
                 rule.waitUntil(8_000) { model.message.isBlank() }
             }
             if (tv) {
-                // TV detail is lazy; find its vertical list, not a horizontal season/source rail.
-                rule.onNode(hasScrollToIndexAction() and
-                    SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
-                    .performScrollToNode(hasTestTag("association-open"))
+                // TV management actions are intentionally grouped under More. Keep the
+                // association editor reachable from that menu and return to its opener.
+                if (rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()) {
+                    click(rule.onNodeWithTag("detail-more"))
+                    rule.onNodeWithText("返回详情").assertIsFocused()
+                }
+                rule.onNodeWithTag("association-open").performScrollTo()
             } else {
                 // Phone detail is a regular verticalScroll Column, not a lazy list. The nearby
                 // five-status LazyRow exposes ScrollToIndex but does not contain this button.
                 rule.onNodeWithTag("association-open").performScrollTo()
             }
             click(rule.onNodeWithTag("association-open").assertIsDisplayed())
-            rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().size == 1 }
+            rule.waitUntil(5_000) {
+                rule.onAllNodes(isDialog()).fetchSemanticsNodes().size == if (tv) 2 else 1
+            }
             if (tv) rule.onNodeWithTag("association-close").assertIsFocused()
             dialogNode(hasText(associationEvidence(selected))).assertExists()
         }
@@ -119,8 +124,10 @@ private fun associationEditor(rule: ComposeContentTestRule, activity: ComponentA
             dialogNode(hasText("年份不同", substring = true)).assertExists()
         }
         fun closedWithFocus() {
-            rule.onNode(isDialog()).assertDoesNotExist()
-            if (tv) rule.onNodeWithTag("association-open").assertIsFocused()
+            if (tv) {
+                rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().size == 1 }
+                rule.onNodeWithTag("association-open").assertIsFocused()
+            } else rule.onNode(isDialog()).assertDoesNotExist()
             assertUnchangedPlaybackAndFlags()
         }
         open(); selectTarget(); choose("season-0"); choose("close")

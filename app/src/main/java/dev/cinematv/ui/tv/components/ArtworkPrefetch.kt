@@ -22,7 +22,8 @@ fun ArtworkPrefetch(items: List<MediaItem>, focused: MediaItem?) {
     val urls = remember(items, focused?.presentationKey, effects.glass) {
         if (effects.glass == GlassQuality.BASIC) emptyList() else {
             val index = items.indexOfFirst { it.presentationKey == focused?.presentationKey }
-            listOf(index - 1, index + 1).mapNotNull { items.getOrNull(it)?.let(::landscapeArt) }.distinct().take(capacity)
+            if (index < 0) emptyList() else listOf(index - 1, index + 1)
+                .mapNotNull { items.getOrNull(it)?.let(::landscapeArt) }.distinct().take(capacity)
         }
     }
     DisposableEffect(urls) {

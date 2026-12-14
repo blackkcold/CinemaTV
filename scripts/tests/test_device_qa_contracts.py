@@ -215,12 +215,22 @@ class DeviceQaContractTest(unittest.TestCase):
         search = source.split('performTextReplacement(server.title(0))', 1)[1].split('screenshot("08-search")', 1)[0]
         markers = ['rule.onNode(hasSetTextAction()).assertIsFocused()',
                    'awaitPlatformImeVisible("search-submit")',
-                   'performImeAction()', '!model.busy && model.results.isNotEmpty()',
+                   'performImeAction()', '!model.searchLoading && model.searchHits.size == 4',
                    'awaitHiddenImeAndFullScreen()',
-                   'rule.onNodeWithContentDescription(server.title(0)).assertIsDisplayed()']
+                   'awaitFocusedAndFullyVisible(firstResult, "Search first result")']
         positions = [search.index(marker) for marker in markers]
         self.assertEqual(positions, sorted(positions))
         self.assertEqual(search.count('rule.waitUntil(15000)'), 1)
+        self.assertLess(source.index('awaitFocusedAndFullyVisible(firstResult, "Search first result")'),
+                        source.index('screenshot("08-search")'))
+        self.assertIn('awaitFocusedAndFullyVisible(onlyResult, "Single search result")', source)
+        self.assertIn('awaitFocusedAndFullyVisible(firstResult, "Four search results")', source)
+        geometry = source.split('private fun awaitFocusedAndFullyVisible(', 1)[1].split(
+            'private fun awaitBundledFonts()', 1)[0]
+        for marker in ('rule.waitUntil(15_000)', 'node.assertIsFocused()', 'getUnclippedBoundsInRoot()',
+                       'bounds.bottom <= viewport.bottom', 'assertFullyVisible(node)'):
+            self.assertIn(marker, geometry)
+        self.assertNotIn('requestFocus(', geometry)
         helper = source.split('private fun awaitHiddenImeAndFullScreen()', 1)[1].split('private fun captureWindow()', 1)[0]
         for marker in ('rule.waitUntil(15000)', '!insets.isVisible(WindowInsetsCompat.Type.ime())',
                        'location.contentEquals(intArrayOf(0, 0))',

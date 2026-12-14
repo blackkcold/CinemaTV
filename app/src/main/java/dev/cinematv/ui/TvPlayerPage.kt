@@ -8,7 +8,12 @@ import dev.cinematv.ui.icons.CinemaSymbol
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -56,7 +62,7 @@ import dev.cinematv.CinemaViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-private enum class PlayerPanel { QUALITY, AUDIO, SUBTITLE, SPEED }
+private enum class PlayerPanel { MORE, EPISODES, QUALITY, AUDIO, SUBTITLE, SPEED }
 
 /**
  * The player owns a local Back ladder. From a hidden state the first Back brings the
@@ -95,7 +101,15 @@ private fun trackChoices(player: Player, type: Int): List<TrackChoice> =
                 C.TRACK_TYPE_AUDIO -> listOfNotNull(
                     format.label?.takeIf(String::isNotBlank),
                     format.language?.takeIf { it.isNotBlank() && it != "und" },
-                    format.channelCount.takeIf { it > 0 }?.let { "${it}ch" }
+                    format.channelCount.takeIf { it > 0 }?.let { count ->
+                        when (count) {
+                            1 -> "单声道"
+                            2 -> "双声道"
+                            6 -> "5.1 声道"
+                            8 -> "7.1 声道"
+                            else -> "$count 声道"
+                        }
+                    }
                 ).joinToString(" · ").ifBlank { "音轨 ${index + 1}" }
                 else -> listOfNotNull(
                     format.label?.takeIf(String::isNotBlank),
@@ -146,9 +160,11 @@ fun TvPlayerPage(model: CinemaViewModel) {
     var position by remember(session) { mutableLongStateOf(0L) }
     var duration by remember(session) { mutableLongStateOf(0L) }
     var error by remember(session) { mutableStateOf("") }
+    var renderedFirstFrame by remember(session) { mutableStateOf(session.hasRenderedFirstFrame) }
+    var playerState by remember(session) { mutableIntStateOf(player.playbackState) }
     var isPlaying by remember(session) { mutableStateOf(true) }
     val lastSavedPosition = remember(session) { AtomicLong(model.playbackPosition.coerceAtLeast(0L)) }
-    var buffering by remember(session) { mutableStateOf(player.playbackState == Player.STATE_BUFFERING) }
+    var loading by remember(session) { mutableStateOf(player.isLoading) }
     var playRequested by remember(session) { mutableStateOf(player.playWhenReady) }
     var controlsVisible by remember(session) { mutableStateOf(true) }
     var exitArmed by remember(session) { mutableStateOf(false) }
@@ -158,17 +174,18 @@ fun TvPlayerPage(model: CinemaViewModel) {
     val rootFocus = remember(session) { FocusRequester() }
     val playFocus = remember(session) { FocusRequester() }
     val panelFocus = remember(session) { FocusRequester() }
-    val qualityFocus = remember(session) { FocusRequester() }
-    val audioFocus = remember(session) { FocusRequester() }
-    val subtitleFocus = remember(session) { FocusRequester() }
-    val speedFocus = remember(session) { FocusRequester() }
+    val activeEpisodeFocus = remember(session) { FocusRequester() }
+    val episodesControlFocus = remember(session) { FocusRequester() }
+    val moreControlFocus = remember(session) { FocusRequester() }
     val retryFocus = remember(session) { FocusRequester() }
+    val errorSourceFocus = remember(session) { FocusRequester() }
     var returnFocus by remember(session) { mutableStateOf(playFocus) }
     val backPress = remember(session) { RemoteBackPress() }
     val composedAt = remember(session) { android.os.SystemClock.uptimeMillis() }
     val layout = LocalTvLayout.current
+    var progressFocused by remember(session) { mutableStateOf(false) }
     val handleBack: () -> Unit = {
-        when (playerBackStep(panel != null, controlsVisible, error.isNotBlank(), exitArmed)) {
+        when (playerBackStep(panel != null, controlsVisible, error.isNotBlank() || model.failoverBusy, exitArmed)) {
             PlayerBackStep.CLOSE_PANEL -> {
                 panel = null; controlsVisible = true; exitArmed = false; interaction++
             }
@@ -182,8 +199,16 @@ fun TvPlayerPage(model: CinemaViewModel) {
     BackHandler { backPress.reset(); handleBack() }
     LaunchedEffect(error.isNotBlank(), model.failoverBusy) {
         // The error overlay sits above the player controls; without this request the OK key
-        // would still act on the covered play button. Only request once the buttons exist.
-        if (error.isNotBlank() && !model.failoverBusy) runCatching { retryFocus.requestFocus() }
+        // would still act on the covered play button. It is composed in the same frame as the
+        // error state, so retry briefly until its actionable target is attached. Stop as soon
+        // as focus is accepted; a later key press then owns focus normally.
+        if (error.isNotBlank()) {
+            val target = if (model.failoverBusy) errorSourceFocus else retryFocus
+            repeat(6) {
+                if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+                withFrameNanos { }
+            }
+        } else if (!model.failoverBusy) runCatching { playFocus.requestFocus() }
     }
     val openPanel: (PlayerPanel, FocusRequester) -> Unit = { next, trigger ->
         controlsVisible = true
@@ -202,13 +227,17 @@ fun TvPlayerPage(model: CinemaViewModel) {
                 controlsVisible = true
             }
             override fun onPlaybackStateChanged(state: Int) {
-                buffering = state == Player.STATE_BUFFERING
+                playerState = state
                 if (state == Player.STATE_ENDED) {
                     ended = true
                     model.playerEnded(player.currentPosition, player.duration.coerceAtLeast(0L), episodeAtCreation, session)
                 }
             }
-            override fun onIsLoadingChanged(loading: Boolean) { buffering = loading }
+            override fun onRenderedFirstFrame() {
+                session.markRenderedFirstFrame()
+                renderedFirstFrame = true
+            }
+            override fun onIsLoadingChanged(isLoading: Boolean) { loading = isLoading }
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 playRequested = playWhenReady
@@ -223,7 +252,7 @@ fun TvPlayerPage(model: CinemaViewModel) {
         onDispose {
             val finalPosition = player.currentPosition
             val persistedPosition = finalPosition.coerceAtLeast(0L)
-            if (!ended && finalPosition != C.TIME_UNSET &&
+            if (!ended && session.hasRenderedFirstFrame && finalPosition != C.TIME_UNSET &&
                 PlaybackProgressWritePolicy.shouldPersistFinal(persistedPosition, lastSavedPosition.get())) {
                 model.savePlaybackPosition(persistedPosition, episodeAtCreation, player.duration.coerceAtLeast(0L), session)
                 lastSavedPosition.set(persistedPosition)
@@ -239,7 +268,7 @@ fun TvPlayerPage(model: CinemaViewModel) {
             val currentPosition = player.currentPosition
             position = currentPosition.coerceAtLeast(0L)
             duration = player.duration.coerceAtLeast(0L)
-            if (++ticks % 5 == 0 && currentPosition != C.TIME_UNSET &&
+            if (++ticks % 5 == 0 && session.hasRenderedFirstFrame && currentPosition != C.TIME_UNSET &&
                 PlaybackProgressWritePolicy.shouldPersistWhilePlaying(
                     currentPosition, lastSavedPosition.get(), player.isPlaying,
                 )) {
@@ -265,9 +294,16 @@ fun TvPlayerPage(model: CinemaViewModel) {
     }
     LaunchedEffect(controlsVisible, panel) {
         when {
-            panel != null -> panelFocus.requestFocus()
+            panel == PlayerPanel.EPISODES -> runCatching { activeEpisodeFocus.requestFocus() }
+            panel != null -> runCatching { panelFocus.requestFocus() }
             !controlsVisible -> rootFocus.requestFocus()
             else -> runCatching { returnFocus.requestFocus() }
+        }
+    }
+    LaunchedEffect(panel, episodeAtCreation) {
+        if (panel == PlayerPanel.EPISODES) {
+            withFrameNanos { }
+            runCatching { activeEpisodeFocus.requestFocus() }
         }
     }
 
@@ -291,6 +327,7 @@ fun TvPlayerPage(model: CinemaViewModel) {
                         android.view.KeyEvent.ACTION_UP -> if (PlayerBackOwnership.ownsRelease(
                                 backPress.up(native.downTime, native.isCanceled),
                                 android.os.SystemClock.uptimeMillis() - composedAt,
+                                canceled = native.isCanceled,
                             )) handleBack()
                     }
                     // Consume the entire remote press. Changing routes on key-up
@@ -332,7 +369,7 @@ fun TvPlayerPage(model: CinemaViewModel) {
             update = { it.player = player },
             onRelease = { it.player = null }
         )
-        if (controlsVisible) {
+        if (controlsVisible && error.isBlank() && !model.failoverBusy) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                 listOf(Color(0xA8000000), Color.Transparent, Color.Transparent, Color(0xE6000000))
             )))
@@ -358,7 +395,10 @@ fun TvPlayerPage(model: CinemaViewModel) {
                     .padding(horizontal = layout.gutter, vertical = 25.dp), radius = 22.dp
             ) {
                 Column(Modifier.padding(horizontal = 21.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-                    Box(Modifier.fillMaxWidth().height(10.dp)
+                    Box(Modifier.fillMaxWidth().height(22.dp)
+                        .border(if (progressFocused) 2.dp else 0.dp,
+                            if (progressFocused) Ivory else Color.Transparent, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 5.dp, vertical = 7.dp)
                         .semantics { contentDescription = "播放进度"; stateDescription = "${formatTime(position)} / ${formatTime(duration)}" }
                         .onPreviewKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) false else when (event.key) {
@@ -366,12 +406,15 @@ fun TvPlayerPage(model: CinemaViewModel) {
                                 Key.DirectionRight -> { seek(10000); true }
                                 else -> false
                             }
-                        }.trackTvContentFocus().focusable(), contentAlignment = Alignment.CenterStart) {
+                        }.onFocusChanged { progressFocused = it.isFocused }
+                        .trackTvContentFocus().focusable(), contentAlignment = Alignment.CenterStart) {
                         TvProgressBar(
                             progress = if (duration > 0) (position.toDouble() / duration).toFloat() else 0f,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+                    if (!player.isCurrentMediaItemSeekable)
+                        Text("当前视频不支持快进或快退", color = Muted, fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                         GlassAction("−10s", Modifier.width(62.dp).height(41.dp), onFocus = { interaction++ }) { seek(-10000) }
                         GlassAction(if (playRequested) "暂停" else "播放", Modifier.focusRequester(playFocus).width(80.dp).height(41.dp),
@@ -381,43 +424,96 @@ fun TvPlayerPage(model: CinemaViewModel) {
                         }
                         GlassAction("+10s", Modifier.width(62.dp).height(41.dp), onFocus = { interaction++ }) { seek(10000) }
                         Spacer(Modifier.weight(1f))
-                        GlassAction("画质", Modifier.focusRequester(qualityFocus).width(60.dp).height(41.dp), onFocus = { interaction++ }) { openPanel(PlayerPanel.QUALITY, qualityFocus) }
-                        GlassAction("音轨", Modifier.focusRequester(audioFocus).width(60.dp).height(41.dp), onFocus = { interaction++ }) { openPanel(PlayerPanel.AUDIO, audioFocus) }
-                        GlassAction("字幕", Modifier.focusRequester(subtitleFocus).width(60.dp).height(41.dp), onFocus = { interaction++ }) { openPanel(PlayerPanel.SUBTITLE, subtitleFocus) }
-                        GlassAction("倍速", Modifier.focusRequester(speedFocus).width(60.dp).height(41.dp), onFocus = { interaction++ }) { openPanel(PlayerPanel.SPEED, speedFocus) }
-                        if (model.playerReturnPage == Page.DETAIL) GlassAction("选集 / 换源", Modifier.width(110.dp).height(41.dp), onFocus = { interaction++ }) { model.back() }
+                        if (model.playerReturnPage == Page.DETAIL)
+                            GlassAction("选集", Modifier.focusRequester(episodesControlFocus).width(74.dp).height(41.dp), onFocus = { interaction++ }) {
+                                openPanel(PlayerPanel.EPISODES, episodesControlFocus)
+                            }
+                        GlassAction("更多", Modifier.focusRequester(moreControlFocus).width(74.dp).height(41.dp), onFocus = { interaction++ }) {
+                            openPanel(PlayerPanel.MORE, moreControlFocus)
+                        }
                     }
                 }
             }
         }
 
-        if (buffering) {
+        if (exitArmed && controlsVisible && panel == null) {
+            Text("再按一次返回退出", color = Ivory, fontSize = 15.sp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 88.dp)
+                    .background(Color(0xCC090A0D), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 9.dp))
+        }
+
+        val showPreparing = !renderedFirstFrame &&
+            (loading || playerState == Player.STATE_BUFFERING)
+        val showRebuffering = renderedFirstFrame && playerState == Player.STATE_BUFFERING
+        if ((showPreparing || showRebuffering) && error.isBlank()) {
+            val preparing = showPreparing
             Box(Modifier.align(Alignment.Center).background(Color(0xCC090A0D), RoundedCornerShape(14.dp))
                 .padding(horizontal = 22.dp, vertical = 14.dp)) {
-                Text("正在缓冲…", color = Ivory, fontSize = 16.sp)
+                Text(if (preparing) "正在载入首帧…" else "正在缓冲…", color = Ivory, fontSize = 16.sp)
             }
         }
 
         if (panel != null) {
             val active = panel!!
             val type = when (active) {
+                PlayerPanel.MORE, PlayerPanel.EPISODES -> C.TRACK_TYPE_UNKNOWN
                 PlayerPanel.QUALITY -> C.TRACK_TYPE_VIDEO
                 PlayerPanel.AUDIO -> C.TRACK_TYPE_AUDIO
                 PlayerPanel.SUBTITLE -> C.TRACK_TYPE_TEXT
                 PlayerPanel.SPEED -> C.TRACK_TYPE_UNKNOWN
             }
             val choices = remember(panel, tracksVersion) {
-                if (active == PlayerPanel.SPEED) emptyList() else trackChoices(player, type)
+                if (active == PlayerPanel.SPEED || active == PlayerPanel.MORE || active == PlayerPanel.EPISODES)
+                    emptyList() else trackChoices(player, type)
             }
-            Column(
+            if (active == PlayerPanel.EPISODES) {
+                val detailItem = if (model.playerReturnPage == Page.DETAIL) model.selected else null
+                val episodes = detailItem?.episodes.orEmpty()
+                val episodeListState = rememberLazyListState(
+                    initialFirstVisibleItemIndex = if (episodes.isNotEmpty())
+                        (episodeAtCreation + 2).coerceAtMost(episodes.size + 1) else 0,
+                )
+                LazyColumn(
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 48.dp)
+                        .width(355.dp).heightIn(max = 470.dp)
+                        .background(Color(0xF02A2931), androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+                        .padding(horizontal = 20.dp),
+                    state = episodeListState,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(vertical = 20.dp),
+                ) {
+                    item(key = "episodes-title") { Text("选集", color = Ivory, fontSize = 23.sp) }
+                    item(key = "episodes-back") {
+                        GlassAction("← 返回播放",
+                            Modifier.focusRequester(panelFocus).focusProperties { up = FocusRequester.Cancel }
+                                .fillMaxWidth().height(45.dp), icon = CinemaSymbol.Back) {
+                            panel = null; interaction++
+                        }
+                    }
+                    if (episodes.isEmpty()) item(key = "episodes-empty") {
+                        Text("当前没有可选剧集", color = Muted, fontSize = 15.sp)
+                    }
+                    if (detailItem != null) itemsIndexed(detailItem.episodes, key = { index, _ -> "episode:$index" }) { index, _ ->
+                        GlassAction(model.episodeLabel(index), Modifier.fillMaxWidth().height(43.dp)
+                            .then(if (index == episodeAtCreation) Modifier.focusRequester(activeEpisodeFocus) else Modifier),
+                            selected = index == episodeAtCreation) {
+                            panel = null
+                            model.playEpisode(index)
+                        }
+                    }
+                }
+            } else Column(
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 48.dp)
                     .width(355.dp).heightIn(max = 470.dp)
                     .background(Color(0xF02A2931), androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
-                    .onPreviewKeyEvent { event -> event.type == KeyEventType.KeyDown && event.key in listOf(Key.DirectionLeft, Key.DirectionRight) }
+                    .focusGroup()
                     .verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(when (active) {
+                    PlayerPanel.MORE -> "更多控制"
+                    PlayerPanel.EPISODES -> "选集"
                     PlayerPanel.QUALITY -> "画质"
                     PlayerPanel.AUDIO -> "音轨"
                     PlayerPanel.SUBTITLE -> "字幕"
@@ -427,7 +523,18 @@ fun TvPlayerPage(model: CinemaViewModel) {
                     Modifier.focusRequester(panelFocus).focusProperties { up = FocusRequester.Cancel }.fillMaxWidth().height(45.dp), icon = CinemaSymbol.Back) {
                     panel = null; interaction++
                 }
-                if (active == PlayerPanel.SPEED) {
+                if (active == PlayerPanel.MORE) {
+                    if (model.playerReturnPage == Page.DETAIL)
+                        GlassAction("选集", Modifier.fillMaxWidth().height(43.dp)) { panel = PlayerPanel.EPISODES }
+                    GlassAction("画质", Modifier.fillMaxWidth().height(43.dp)) { panel = PlayerPanel.QUALITY }
+                    GlassAction("音轨", Modifier.fillMaxWidth().height(43.dp)) { panel = PlayerPanel.AUDIO }
+                    GlassAction("字幕", Modifier.fillMaxWidth().height(43.dp)) { panel = PlayerPanel.SUBTITLE }
+                    GlassAction("倍速", Modifier.fillMaxWidth().height(43.dp)) { panel = PlayerPanel.SPEED }
+                    if (model.playerReturnPage == Page.DETAIL)
+                        GlassAction("返回详情", Modifier.fillMaxWidth().height(43.dp)) { model.back() }
+                    if (model.playerReturnPage == Page.DETAIL)
+                        GlassAction("返回换源", Modifier.fillMaxWidth().height(43.dp)) { model.returnPlayerToSources() }
+                } else if (active == PlayerPanel.SPEED) {
                     listOf(.5f,.75f,1f,1.25f,1.5f,2f).forEachIndexed { index, speed ->
                         GlassAction("${speed}×", Modifier.focusProperties { if (index == 5) down = FocusRequester.Cancel }.fillMaxWidth().height(43.dp),
                             selected = player.playbackParameters.speed == speed) {
@@ -441,8 +548,10 @@ fun TvPlayerPage(model: CinemaViewModel) {
                     }
                     if (choices.isEmpty()) Text("当前流没有可选轨道", color = Muted, fontSize = 15.sp)
                     choices.forEachIndexed { index, choice ->
-                        GlassAction(choice.title, Modifier.focusProperties { if (index == choices.lastIndex) down = FocusRequester.Cancel }.fillMaxWidth().height(43.dp),
-                            selected = choice.group.isTrackSelected(choice.trackIndex)) {
+                        val selected = choice.group.isTrackSelected(choice.trackIndex)
+                        GlassAction(choice.title + if (selected) " ✓" else "",
+                            Modifier.focusProperties { if (index == choices.lastIndex) down = FocusRequester.Cancel }.fillMaxWidth().height(43.dp),
+                            selected = selected) {
                             applyChoice(player, type, choice); panel = null
                         }
                     }
@@ -450,7 +559,8 @@ fun TvPlayerPage(model: CinemaViewModel) {
             }
         }
         if (error.isNotBlank() || model.failoverBusy) {
-            Column(
+            Box(Modifier.fillMaxSize().align(Alignment.Center).background(Color(0x99000000)).focusGroup()) {
+              Column(
                 modifier = Modifier.align(Alignment.Center)
                     .background(Color(0xF0292027), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
                     .padding(25.dp),
@@ -459,10 +569,21 @@ fun TvPlayerPage(model: CinemaViewModel) {
             ) {
                 Text(model.failoverMessage.ifBlank { error }, color = Ivory, fontSize = 18.sp)
                 if (!model.failoverBusy) GlassAction("重试播放",
-                    Modifier.width(145.dp).height(47.dp).focusRequester(retryFocus)) {
+                    Modifier.width(145.dp).height(47.dp).focusRequester(retryFocus)
+                        .focusProperties {
+                            up = FocusRequester.Cancel; down = errorSourceFocus
+                            left = FocusRequester.Cancel; right = FocusRequester.Cancel
+                        }) {
                     error = ""; player.prepare(); player.play()
                 }
-                GlassAction("返回换源", Modifier.width(145.dp).height(47.dp)) { model.back() }
+                GlassAction("返回换源", Modifier.width(145.dp).height(47.dp).focusRequester(errorSourceFocus)
+                    .focusProperties {
+                        up = if (model.failoverBusy) FocusRequester.Cancel else retryFocus
+                        down = FocusRequester.Cancel; left = FocusRequester.Cancel; right = FocusRequester.Cancel
+                    }) {
+                    if (model.playerReturnPage == Page.DETAIL) model.returnPlayerToSources() else model.back()
+                }
+            }
             }
         }
     }

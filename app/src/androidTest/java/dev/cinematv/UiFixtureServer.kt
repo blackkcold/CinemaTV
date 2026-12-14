@@ -11,6 +11,8 @@ import java.io.BufferedInputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Executors
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** In-process, offline LibreTV contract fixture. No public streams or credentials. */
 class UiFixtureServer(private val context: Context) : AutoCloseable {
@@ -25,6 +27,9 @@ class UiFixtureServer(private val context: Context) : AutoCloseable {
         (if (tv) "夜航计划" else names[index % names.size]) + if (index >= (if (tv) 1 else 6)) " · ${index + 1}" else ""
     // Opt-in overrides only. Existing smoke/golden fixtures retain their exact responses.
     private val details = ConcurrentHashMap<String, String>()
+    private val detailResponseGates = ConcurrentHashMap<String, CountDownLatch>()
+    val detailRequests = CopyOnWriteArrayList<String>()
+    val detailResponses = CopyOnWriteArrayList<String>()
     @Volatile var catalogPartial = false
     @Volatile var catalogExpired = false
     @Volatile var pagedCatalog = false
@@ -35,6 +40,8 @@ class UiFixtureServer(private val context: Context) : AutoCloseable {
     @Volatile var catalogFails = false
     @Volatile var channelsFail = false
     @Volatile var epgFails = false
+    /** Artificial response delay for offline playback reliability tests. */
+    @Volatile var streamDelayMs = 0L
     val requests = CopyOnWriteArrayList<String>()
     val catalogRequests = CopyOnWriteArrayList<String>()
 
@@ -48,6 +55,11 @@ class UiFixtureServer(private val context: Context) : AutoCloseable {
         item.seasonNumber?.let { info.put("season", it) }
         details["${source.key}|${source.url}|${item.id}"] = JSONObject()
             .put("videoInfo", info).put("episodes", JSONArray(item.episodes)).toString()
+    }
+
+    /** Hold one synthetic detail response until the test releases its exact item id. */
+    fun holdDetailResponseFor(itemId: String): CountDownLatch = CountDownLatch(1).also {
+        detailResponseGates[itemId] = it
     }
 
     private fun catalog(uri: Uri): String {
@@ -128,6 +140,8 @@ class UiFixtureServer(private val context: Context) : AutoCloseable {
         if (request.size < 2) return
         val uri = Uri.parse(request[1])
         requests += uri.toString()
+        val detailId = if (uri.path == "/api/detail") uri.getQueryParameter("id").orEmpty() else null
+        if (detailId != null) detailRequests += detailId
         var length = 0
         var range: String? = null
         while (true) {
@@ -217,7 +231,15 @@ class UiFixtureServer(private val context: Context) : AutoCloseable {
             }
             else -> "{}".toByteArray()
         }
+        detailId?.let { id ->
+            val gate = detailResponseGates[id]
+            if (gate != null && !gate.await(30, TimeUnit.SECONDS))
+                throw IllegalStateException("Test did not release the detail response for $id")
+        }
         val output = socket.getOutputStream()
+        if (uri.path == "/stream.mp4" && streamDelayMs > 0L) {
+            Thread.sleep(streamDelayMs.coerceAtMost(5_000L))
+        }
         val headerText = buildString {
             append("HTTP/1.1 $status\r\n")
             append("Content-Type: $type\r\n")
@@ -225,8 +247,13 @@ class UiFixtureServer(private val context: Context) : AutoCloseable {
             extraHeaders.forEach { (name, value) -> append("$name: $value\r\n") }
             append("Connection: close\r\n\r\n")
         }
-        output.write(headerText.toByteArray())
-        output.write(response); output.flush()
+        try {
+            output.write(headerText.toByteArray())
+            output.write(response)
+            output.flush()
+        } finally {
+            detailId?.let(detailResponses::add)
+        }
     }
     override fun close() { running = false; server.close(); workers.shutdownNow() }
 }

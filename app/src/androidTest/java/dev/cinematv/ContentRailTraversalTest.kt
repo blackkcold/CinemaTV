@@ -54,6 +54,7 @@ class ContentRailTraversalTest {
     private val top = FocusRequester()
     private val bottom = FocusRequester()
     private val destination = FocusRequester()
+    private val continueMode = mutableStateOf(false)
     private val original = (0..23).map { index ->
         MediaItem("rail-$index", "Rail movie $index", poster = "android.resource://dev.cinematv/${R.drawable.qa_poster}",
             backdrop = "android.resource://dev.cinematv/${R.drawable.qa_scene_warm}", year = "2026")
@@ -97,7 +98,8 @@ class ContentRailTraversalTest {
                             .onFocusChanged { owner.update(it.isFocused); navFocused = it.isFocused }, onClick = {})
                     }
                     if (model.page == Page.HOME) {
-                        ContentRail("Traversal", items.value, model, portrait = true, entryRequester = entry)
+                        ContentRail("Traversal", items.value, model, portrait = true,
+                            continueWatching = continueMode.value, entryRequester = entry)
                         GlassAction("Other control", Modifier.fillMaxWidth().height(44.dp).testTag("bottom")
                             .focusRequester(bottom).focusProperties { up = entry }, onClick = {})
                     } else {
@@ -137,6 +139,30 @@ class ContentRailTraversalTest {
             card(index + 1).assertIsFocused()
             assertEquals(original[index + 1].presentationKey, focusedKey())
             assertEquals("Visible focus must not wait for a Compose frame", time, rule.mainClock.currentTime)
+        }
+        // Keep the no-frame contract for the ordinary 24-card rail above. Switching
+        // the same focused rail into Continue mode now allows one Compose frame to
+        // mount only the active card's real details action.
+        rule.runOnUiThread { continueMode.value = true }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        assertContinueDetailsOnly(3)
+        key(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithTag("continue-details-3").assertIsFocused()
+        key(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        card(3).assertIsFocused()
+        key(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithTag("continue-details-3").assertIsFocused()
+        key(AndroidKeyEvent.KEYCODE_DPAD_CENTER)
+        rule.waitUntil(5_000) {
+            model.page == Page.DETAIL && model.selected?.presentationKey == original[3].presentationKey
+        }
+    }
+
+    private fun assertContinueDetailsOnly(focusedIndex: Int) {
+        repeat(4) { index ->
+            val action = rule.onNodeWithTag("continue-details-$index")
+            if (index == focusedIndex) action.assertExists() else action.assertDoesNotExist()
         }
     }
 

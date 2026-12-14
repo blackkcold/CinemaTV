@@ -67,7 +67,8 @@ fun ManualWorkAssociationPanel(model: CinemaViewModel, tv: Boolean) {
     val close = remember(sourceId) { FocusRequester() }
     Dialog(onDismissRequest = { editing = false }) {
         LaunchedEffect(Unit) { if (tv) { withFrameNanos { }; runCatching { close.requestFocus() } } }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 620.dp).background(TvColors.Background).padding(20.dp),
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 620.dp).background(TvColors.Background).padding(20.dp)
+            .testTag("association-dialog-list"),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Text("本地作品关联", color = TvColors.Text, fontSize = 22.sp)

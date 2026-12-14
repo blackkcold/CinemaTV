@@ -320,4 +320,17 @@ class SearchIndexTest {
         assertEquals(listOf("prefix", "actor", "ranked"), SearchIndex.search("Needle",
             catalog = listOf(ranked, actor, prefix), filters = SearchFilters(doubanTopOnly = true), nowMs = now).map { it.item.id })
     }
+
+    @Test fun searchRebuildExposesCooperativeCancellationCheckpoints() {
+        var checks = 0
+        val items = (0 until 256).map { index -> film.copy(id = "cancel-$index", title = "Film $index") }
+        val error = runCatching {
+            SearchIndex.search("", catalog = items, cancellationCheck = {
+                checks++
+                if (checks == 5) throw kotlinx.coroutines.CancellationException("superseded search")
+            })
+        }.exceptionOrNull()
+        assertTrue(error is kotlinx.coroutines.CancellationException)
+        assertEquals(5, checks)
+    }
 }

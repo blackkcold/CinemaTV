@@ -22,11 +22,11 @@ import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 
 @Composable
-fun CinemaHero(item: MediaItem?, model: CinemaViewModel, eyebrow: String = "", compact: Boolean = false, belowFocus: FocusRequester? = null, reserveNavigation: Boolean = false) {
+fun CinemaHero(item: MediaItem?, model: CinemaViewModel, eyebrow: String = "", compact: Boolean = false, belowFocus: FocusRequester? = null, reserveNavigation: Boolean = false, primaryTarget: FocusRequester? = null) {
     val layout = LocalTvLayout.current
     val entry = LocalContentFocus.current
     val navigation = LocalNavigationFocus.current
-    val target = rememberFocusTarget(model, "hero", "primary")
+    val target = primaryTarget ?: rememberFocusTarget(model, "hero", "primary")
     // The hero used to offer "连接服务器" whenever there was no featured item, even when the
     // server was connected. The next action now follows the single connection state.
     val state = model.connectionState
@@ -48,7 +48,7 @@ fun CinemaHero(item: MediaItem?, model: CinemaViewModel, eyebrow: String = "", c
                 fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(item?.metadataLine().orEmpty().ifBlank { ConnectionCopy.summary(state) },
                 color = TvColors.Text.copy(alpha = .75f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1)
-            if (!compact) Text(item?.description?.takeIf(String::isNotBlank) ?: "让故事占据大屏，让观影回归简单。",
+            if (!compact && item == null) Text("让故事占据大屏，让观影回归简单。",
                 color = TvColors.Text.copy(alpha = .78f), fontSize = 15.sp, lineHeight = 22.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(.85f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {

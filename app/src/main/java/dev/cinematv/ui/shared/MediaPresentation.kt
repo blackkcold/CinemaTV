@@ -15,6 +15,26 @@ val MediaItem.presentationKey: String get() = MediaDomainMapper.entryId(this)
 
 val MediaItem.watchProgress: Float? get() = if (durationMs > 0L) (positionMs.toDouble() / durationMs).toFloat().coerceIn(0f, 1f) else null
 
+/** Compact, nonzero progress text for short resumes and longer viewing sessions. */
+fun formatPlaybackPosition(positionMs: Long): String {
+    val totalSeconds = positionMs.coerceAtLeast(0L) / 1_000L
+    if (totalSeconds == 0L) return "不到 1 秒"
+    if (totalSeconds < 60L) return "$totalSeconds 秒"
+    val totalMinutes = totalSeconds / 60L
+    if (totalMinutes < 60L) {
+        val seconds = totalSeconds % 60L
+        return if (seconds == 0L) "$totalMinutes 分钟" else "$totalMinutes 分钟 $seconds 秒"
+    }
+    val totalHours = totalMinutes / 60L
+    if (totalHours < 24L) {
+        val minutes = totalMinutes % 60L
+        return if (minutes == 0L) "$totalHours 小时" else "$totalHours 小时 $minutes 分钟"
+    }
+    val days = totalHours / 24L
+    val hours = totalHours % 24L
+    return if (hours == 0L) "$days 天" else "$days 天 $hours 小时"
+}
+
 fun MediaItem.metadataLine(includeRating: Boolean = true): String = listOf(
     year, category,
     if (includeRating) {

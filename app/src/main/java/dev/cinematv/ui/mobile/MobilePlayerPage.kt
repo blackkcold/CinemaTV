@@ -71,6 +71,7 @@ fun MobilePlayerPage(model: CinemaViewModel) {
                     model.playerEnded(player.currentPosition, player.duration.coerceAtLeast(0L), episodeAtCreation, session)
                 }
             }
+            override fun onRenderedFirstFrame() { session.markRenderedFirstFrame() }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 playRequested = playWhenReady
                 session.recordPlayIntent(playWhenReady, player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE)
@@ -83,7 +84,7 @@ fun MobilePlayerPage(model: CinemaViewModel) {
         onDispose {
             val finalPosition = player.currentPosition
             val persistedPosition = finalPosition.coerceAtLeast(0L)
-            if (!ended && finalPosition != C.TIME_UNSET &&
+            if (!ended && session.hasRenderedFirstFrame && finalPosition != C.TIME_UNSET &&
                 PlaybackProgressWritePolicy.shouldPersistFinal(persistedPosition, lastSavedPosition.get())) {
                 model.savePlaybackPosition(persistedPosition, episodeAtCreation, player.duration.coerceAtLeast(0L), session)
                 lastSavedPosition.set(persistedPosition)
@@ -98,7 +99,7 @@ fun MobilePlayerPage(model: CinemaViewModel) {
         while (isActive) {
             val currentPosition = player.currentPosition
             position = currentPosition.coerceAtLeast(0L)
-            if (++seconds % 5 == 0 && currentPosition != C.TIME_UNSET &&
+            if (++seconds % 5 == 0 && session.hasRenderedFirstFrame && currentPosition != C.TIME_UNSET &&
                 PlaybackProgressWritePolicy.shouldPersistWhilePlaying(
                     currentPosition, lastSavedPosition.get(), player.isPlaying,
                 )) {

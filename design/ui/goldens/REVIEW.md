@@ -296,3 +296,60 @@ and `07-discovery` 0.037919 while three other screens stayed at ~0.0001. Those a
 differences, not defects, and a local capture cannot become a baseline — it has no `workflowRun`.
 Every number above therefore comes from CI captures, and local AVD runs were used only to locate
 which assertion was failing, never as evidence that a golden passes.
+
+
+## Native TV experience refresh · 2026-12-14
+
+The six tracked screens in both viewports are refreshed from one CI run, 49297029293,
+source a7afd12e4efe0fe628d44badc2af3f9833269552. Artifacts are 16757502115 for
+tv1080 and 16759339066 for tv4k. Raw artifact ZIP SHA-256 values are
+31bc36ce4385a27355fd9770f41974436b84129fa2d61f2fcc3234710b6f7cf2 and
+f94b16ac4298086aff7bde4ce4411760ccdb26fec309cee094bb5d76cb52f363, respectively.
+Each screen row in the manifests records its raw capture hash and the hash of its normalized
+960×540 RGB baseline. The previews were normalized with Pillow RGB conversion and LANCZOS.
+No masks are baked into the PNGs. Existing per-screen masks, their dimensions, and comparison
+limits remain unchanged at mean ≤ 0.020 and changed ≤ 0.08.
+
+**The source run remains failed.** tv1080 reported one instrumentation failure in
+TvLibraryCatalogControlsTest#cleanupCancelBackConfirmAndStatusRemoval: Compose key input
+found two semantics roots while the test injected a D-pad key. tv4k reported two
+instrumentation failures: the same two-root key injection failure and
+TvWorkNavigationTest#seasonsSourcesKeepIndependentStateAndBack, which timed out waiting for
+focus on the season panel after opening the work-navigation action. The screenshots were
+exported for review despite those failures. The baseline update records reviewed screen output,
+not a passing device-acceptance run.
+
+### Reviewed screen differences
+
+主代理与执行代理逐张视觉核对了两个视口的六张截图，作为开发分支的 agent-reviewed 回归基线。
+用户尚未逐张目视确认。截图呈现这些改动：
+
+- 01-home.png: compact hero area leaves the first content row and its title readable while
+  preserving a clear focus ring.
+- 03-detail.png: title, Back, primary playback action and the first episode rows are visible
+  together, with focus hierarchy preserved.
+- 05-movies.png 和 06-series.png：目录标题和首排片名可读，焦点框落在“全部”筛选项。
+- 07-discovery.png: the selected card and its title are easy to associate, with a clear focus
+  boundary.
+- 11-settings.png: visually identical to the previous baseline; it is refreshed from the
+  same run so both viewports have one consistent capture source.
+
+Old-baseline comparison scores below use the unchanged masks and limits. These scores describe
+expected differences before this refresh, not results against the newly accepted baselines.
+
+| screen | tv1080 mean / changed | tv4k mean / changed |
+|---|---|---|
+| 01-home.png | 0.119484 / 0.281373 | 0.119109 / 0.280532 |
+| 03-detail.png | 0.066030 / 0.172610 | 0.064603 / 0.163819 |
+| 05-movies.png | 0.004616 / 0.010019 | 0.004628 / 0.009732 |
+| 06-series.png | 0.007402 / 0.016798 | 0.007412 / 0.016786 |
+| 07-discovery.png | 0.019729 / 0.043625 | 0.019993 / 0.044593 |
+| 11-settings.png | 0.000000 / 0.000000 | 0.000000 / 0.000000 |
+
+The 4K frames.json reports 100 samples, p95 4344.62 ms, p99 5267.17 ms, with all 100 above
+16.7 ms. The emulator log identifies the renderer as Android Emulator OpenGL ES Translator
+(ANGLE with Google Vulkan 1.2.0 and SwiftShader). These values describe the software-rendered
+emulator capture and are not product performance acceptance. The screenshots show Compose
+controls and focus states; they do not establish physical television behavior, continuous
+hardware video decoding, frame rate, or the cause of any playback stall. This refresh changes
+visual baselines only and does not claim a green CI run.

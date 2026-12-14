@@ -26,7 +26,11 @@ import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 import dev.cinematv.ui.tv.motion.PosterMotionProvider
 import dev.cinematv.ui.tv.pages.*
+import dev.cinematv.data.MediaItem
 import kotlinx.coroutines.delay
+
+private const val HOME_EXIT_CONFIRMATION_MS = 2_200L
+private const val HOME_EXIT_CONFIRMATION_COPY = "再按一次返回退出"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -52,7 +56,7 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
         LaunchedEffect(model.page) { if (model.page != Page.HOME) homeExitArmed = false }
         LaunchedEffect(homeExitArmed) {
             if (homeExitArmed) {
-                delay(2200)
+                delay(HOME_EXIT_CONFIRMATION_MS)
                 homeExitArmed = false
             }
         }
@@ -62,7 +66,6 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
                 activity?.finish()
             } else {
                 homeExitArmed = true
-                model.showTransientMessage("再按一次返回退出")
             }
         }
         val savedPages = rememberSaveableStateHolder()
@@ -70,6 +73,8 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
         val navigation = remember { FocusRequester() }
         val navigationDown = remember { TvNavigationDownRelay() }
         val searchChrome = remember { TvSearchChromeState() }
+        var homeHeroItem by remember(model) { mutableStateOf<MediaItem?>(null) }
+        var homeHeroHasFocus by remember(model) { mutableStateOf(false) }
         val content = remember(model.focusRoute) { FocusRequester() }
         val navigationFocusOwner = remember(model, searchChrome) {
             TvNavigationFocusOwner {
@@ -92,6 +97,7 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
         val artworkItems = remember(model.featured, model.tvShows) { model.featured + model.tvShows }
         val showNav = navigationFocusOwner.available
         LaunchedEffect(showNav) { if (!showNav) { navigationFocusOwner.update(false); navigationHasFocus = false } }
+        LaunchedEffect(model.page) { if (model.page != Page.HOME) homeHeroHasFocus = false }
         // The SEARCH page only publishes an intent; the root decides when it stops being valid.
         // DETAIL/PLAYER are SEARCH's own children: keeping Browsing across them stops the
         // return from flashing the expanded header. Any other route clears it immediately,
@@ -119,17 +125,40 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
             LocalProductionGlassScene provides glassScene,
             LocalPerfProbePage provides model.page.name) {
             val layout = LocalTvLayout.current
+            val currentHomeArtwork = remember(model.page, model.featured, model.tvShows,
+                model.discovery.items, model.libraryVersion) {
+                if (model.page != Page.HOME) emptyList() else
+                    (model.featured + model.tvShows + model.discovery.items + model.continueWatching())
+                        .distinctBy { it.presentationKey }
+            }
+            val currentFocusedHomeItem = model.focused?.takeIf { focused ->
+                currentHomeArtwork.any { it.presentationKey == focused.presentationKey }
+            }
+            val currentHeroItem = homeHeroItem?.takeIf { hero ->
+                currentHomeArtwork.any { it.presentationKey == hero.presentationKey }
+            }
+            val homeBackdropItem = when {
+                homeHeroHasFocus -> currentHeroItem ?: currentHomeArtwork.firstOrNull()
+                currentFocusedHomeItem != null -> currentFocusedHomeItem
+                else -> currentHeroItem ?: currentHomeArtwork.firstOrNull()
+            }
             if (model.page != Page.PLAYER) ArtworkPrefetch(artworkItems, model.focused)
             Box(Modifier.fillMaxSize().testTag("tv-root").then(posterInput).background(TvColors.Background)) {
                 if (model.page != Page.PLAYER) BackdropLayer(
-                    if (model.page == Page.DETAIL) model.selected else model.focused ?: model.featured.firstOrNull(),
+                    when (model.page) {
+                        Page.DETAIL -> model.selected
+                        Page.HOME -> homeBackdropItem
+                        else -> model.focused ?: model.featured.firstOrNull()
+                    },
                     modifier = Modifier.recordProductionGlass(glassScene),
                     denseText = model.page != Page.HOME,
                 ) { onSceneDecoded(it) }
                 savedPages.SaveableStateProvider(model.focusRoute) {
                   key(model.focusRoute) {
                     when (model.page) {
-                        Page.HOME -> HomeScreen(model)
+                        Page.HOME -> HomeScreen(model,
+                            onHeroItemChanged = { homeHeroItem = it },
+                            onHeroFocusChanged = { homeHeroHasFocus = it })
                         Page.EXPLORE -> ExploreScreen(model)
                         Page.MOVIES -> CatalogScreen(model, false)
                         Page.SERIES -> CatalogScreen(model, true)
@@ -145,11 +174,17 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
                 if (showNav) CompositionLocalProvider(LocalTvContentFocusOwner provides null) {
                     FloatingNavigation(model, { navigationFocusOwner.update(it); navigationHasFocus = it }, Modifier.align(Alignment.TopCenter).padding(top = layout.navigationTop))
                 }
-                if (model.message.isNotBlank() && model.page != Page.PLAYER) {
+                if (model.message.isNotBlank() && model.page != Page.PLAYER && !homeExitArmed) {
                     Text(model.message, color = TvColors.Text, fontSize = 14.sp, maxLines = 3,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = layout.gutter, vertical = 12.dp)
                             .background(TvColors.Surface.copy(alpha = .96f), RoundedCornerShape(15.dp)).padding(horizontal = 22.dp, vertical = 12.dp))
                     LaunchedEffect(model.message) { kotlinx.coroutines.delay(5500); model.dismissMessage() }
+                }
+                if (homeExitArmed && model.page == Page.HOME) {
+                    Text(HOME_EXIT_CONFIRMATION_COPY, color = TvColors.Text, fontSize = 14.sp, maxLines = 1,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = layout.gutter, vertical = 12.dp)
+                            .background(TvColors.Surface.copy(alpha = .96f), RoundedCornerShape(15.dp))
+                            .padding(horizontal = 22.dp, vertical = 12.dp).testTag("home-exit-confirmation"))
                 }
             }
         }

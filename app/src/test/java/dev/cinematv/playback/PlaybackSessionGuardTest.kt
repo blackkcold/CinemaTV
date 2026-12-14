@@ -37,6 +37,20 @@ class PlaybackSessionGuardTest {
         assertNull(guard.switchSource(old, media(origin = "alternate"), "https://alternate-stream"))
     }
 
+    @Test fun restartedCheckpointCannotWriteUntilMedia3RendersAFrame() {
+        val guard = PlaybackSessionGuard()
+        val item = media()
+        val previous = guard.start(item, item.episodes[0])
+        previous.markRenderedFirstFrame()
+        val restarted = guard.start(item, item.episodes[0])
+
+        assertFalse(guard.canPersistStartedCheckpoint(previous))
+        assertTrue(guard.canPersistCheckpoint(restarted))
+        assertFalse(guard.canPersistStartedCheckpoint(restarted))
+        restarted.markRenderedFirstFrame()
+        assertTrue(guard.canPersistStartedCheckpoint(restarted))
+    }
+
     @Test fun newerEpisodeCannotUseOldRecoveryOrEndCallback() {
         val guard = PlaybackSessionGuard()
         val item = media(urls = listOf("https://shared-stream", "https://shared-stream"))

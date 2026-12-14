@@ -9,11 +9,14 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -30,11 +33,16 @@ import dev.cinematv.CinemaViewModel
 import dev.cinematv.BuildConfig
 import dev.cinematv.data.MediaItem
 import dev.cinematv.ui.shared.presentationKey
+import dev.cinematv.ui.shared.watchProgress
 import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 
 @Composable
-fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, portrait: Boolean = false, continueWatching: Boolean = false, entryRequester: FocusRequester? = null, action: (@Composable () -> Unit)? = null,
+fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, portrait: Boolean = false, continueWatching: Boolean = false, historyEntries: Boolean = false, entryRequester: FocusRequester? = null, action: (@Composable () -> Unit)? = null,
+    cardWidth: Dp? = null,
+    onRailFocusChanged: ((Boolean) -> Unit)? = null,
+    /** The currently focused card; emitted at focus transfer without waiting for artwork debounce. */
+    onFocusedItemChanged: ((MediaItem) -> Unit)? = null,
     /** Stable semantic key for bookmarks; the title is display copy and may change. */
     regionKey: String? = null,
     /**
@@ -118,22 +126,34 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
         LazyRow(state = state, modifier = Modifier.fillMaxWidth()
                 .bringIntoViewRequester(rowVisibility)
                 .onSizeChanged { rowSize = it }
+                .onFocusChanged { onRailFocusChanged?.invoke(it.hasFocus) }
                 .focusRestorer(),
             contentPadding = PaddingValues(horizontal = layout.gutter, vertical = 15.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             items(items.size, key = { items[it].presentationKey }) { index ->
                 val item = items[index]
                 val target = rememberFocusTarget(model, region, item.presentationKey)
+                val detailsTarget = remember(region, item.presentationKey) { FocusRequester() }
+                var detailsFocused by remember(route, region, item.presentationKey) { mutableStateOf(false) }
+                var cardFocused by remember(route, region, item.presentationKey) { mutableStateOf(false) }
+                val showDetailsAction = continueWatching && (cardFocused || detailsFocused)
                 FocusMediaCard(item, onFocus = {
+                    cardFocused = true
+                    onFocusedItemChanged?.invoke(item)
                     activeKey = item.presentationKey
+                    detailsFocused = false
                     if (!traversal.requestingFocus) cancelMovement()
                     model.onMediaFocus(item, region, index)
-                }, onClick = { model.open(item) },
+                }, onClick = {
+                    if (!continueWatching || !model.resumeContinueWatching(item)) model.open(item)
+                },
                     portrait = portrait, continueWatching = continueWatching,
                     modifier = Modifier.focusRequester(target)
+                        .then(if (continueWatching) Modifier.focusProperties { down = detailsTarget } else Modifier)
                         .then(if (entryRequester != null && index == active) Modifier.focusRequester(entryRequester) else Modifier)
                         .cancelRelocationOnFocusLoss()
                         .onFocusChanged { focus ->
+                            cardFocused = focus.isFocused
                             if (focus.isFocused) {
                                 focusedKey = item.presentationKey
                                 visibilityTrace("focus-enter")
@@ -162,7 +182,13 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                                 cancelMovement()
                                 visibilityTrace("vertical-key:${event.key}")
                                 visibilityJob?.cancel()
-                                onVerticalMove?.invoke(if (event.key == Key.DirectionUp) -1 else 1) == true
+                                when {
+                                    continueWatching && event.key == Key.DirectionDown && !detailsFocused ->
+                                        runCatching { detailsTarget.requestFocus() }.getOrDefault(false) ||
+                                            onVerticalMove?.invoke(1) == true
+                                    continueWatching && event.key == Key.DirectionUp && detailsFocused -> false
+                                    else -> onVerticalMove?.invoke(if (event.key == Key.DirectionUp) -1 else 1) == true
+                                }
                             }
                             else if (event.key !in listOf(Key.DirectionLeft, Key.DirectionRight)) {
                                 // Vertical navigation, activation and Back retain their
@@ -223,7 +249,22 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                                 }
                                 true
                             }
-                        }.width(if (portrait) layout.posterWidth else layout.landscapeWidth))
+                        }.width(cardWidth ?: if (portrait) layout.posterWidth else layout.landscapeWidth),
+                    selected = item.presentationKey == model.selected?.presentationKey,
+                    statusLabel = if (historyEntries && item.watchProgress?.let { it >= .95f } == true) "已看完" else null,
+                    secondaryAction = if (showDetailsAction) {
+                        {
+                            GlassAction("详情", Modifier.testTag("continue-details-$index")
+                                .focusRequester(detailsTarget).focusProperties { up = target }
+                                .onFocusChanged {
+                                    detailsFocused = it.isFocused
+                                    if (it.isFocused) model.focusCoordinator.remember(route, region,
+                                        item.presentationKey, index)
+                                }.width(78.dp).height(36.dp)) {
+                                model.open(item)
+                            }
+                        }
+                    } else null)
             }
         }
     }
