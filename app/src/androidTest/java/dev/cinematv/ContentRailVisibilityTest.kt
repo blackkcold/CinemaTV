@@ -342,7 +342,7 @@ class ContentRailVisibilityTest {
         assertFeaturedFocus(0)
         assertWholeFocusedCardVisible(0)
         rule.onNodeWithTag("home-focused-summary").assertIsDisplayed()
-        rule.onNodeWithTag("home-focused-summary-title").assertTextEquals(featuredAtEntry[0].title)
+        rule.onNodeWithTag("home-focused-summary-title", useUnmergedTree = true).assertTextEquals(featuredAtEntry[0].title)
         rule.onNodeWithText("观看详情").assertDoesNotExist()
 
         // Two synchronous remote moves must update the compact label immediately even
@@ -354,7 +354,7 @@ class ContentRailVisibilityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.waitForIdle()
         assertFeaturedFocus(2)
-        rule.onNodeWithTag("home-focused-summary-title").assertTextEquals(featuredAtEntry[2].title)
+        rule.onNodeWithTag("home-focused-summary-title", useUnmergedTree = true).assertTextEquals(featuredAtEntry[2].title)
         rule.mainClock.autoAdvance = true
         nativeKey(KeyEvent.KEYCODE_DPAD_LEFT)
         nativeKey(KeyEvent.KEYCODE_DPAD_LEFT)
