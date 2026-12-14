@@ -56,6 +56,8 @@ ACTION_LAYOUT = [("dev.cinematv.GlassActionLayoutTest", method) for method in (
 
 RAIL_TRAVERSAL = [("dev.cinematv.ContentRailTraversalTest", method) for method in (
     "visibleNativeTargetsTransferSynchronouslyWithoutAdvancingAFrame",
+    "horizontalFocusKeepsRailTitleStableAndEntryRequestTracksActiveKey",
+    "railMembershipObserverRecomposesOnlyAtTheFocusBoundary",
     "crossingViewportKeepsSmoothScrollAndFocusesTheExactStableKey",
     "rapidNativeReversalCancelsOldPendingDestination",
     "nativeUpInterruptsPendingLazyMoveWithoutStealingNavigation",
