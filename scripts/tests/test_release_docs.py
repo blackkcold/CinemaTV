@@ -8,8 +8,8 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-STABLE_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0'
-DEV_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0-dev.5'
+STABLE_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0'
+DEV_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0-dev.1'
 
 
 class ReleaseDocsTest(unittest.TestCase):
@@ -17,16 +17,22 @@ class ReleaseDocsTest(unittest.TestCase):
         return (ROOT / path).read_text()
 
     def test_public_versions_and_source_separation(self):
-        for path in ('README.md', 'docs/INSTALL.md', 'docs/UPDATE_CHANNELS.md',
-                     'docs/RELEASE_CHECKLIST.md'):
+        for path in ('README.md', 'docs/INSTALL.md', 'docs/UPDATE_CHANNELS.md'):
             with self.subTest(document=path):
                 text = self.read(path)
                 self.assertIn('main', text)
-                self.assertIn('0.9.0', text)
+                self.assertIn('0.11.0', text)
                 for stale in ('channel-dev冻结', 'channel-dev未启用本次发布',
                               '开发通道等待后续候选', 'contains only production-signed stable',
                               'channel-dev publication is frozen', 'only stable is published'):
                     self.assertNotIn(stale, text)
+        checklist = self.read('docs/RELEASE_CHECKLIST.md')
+        self.assertIn('main', checklist)
+        self.assertIn('0.9.0', checklist)
+        for stale in ('channel-dev冻结', 'channel-dev未启用本次发布',
+                      '开发通道等待后续候选', 'contains only production-signed stable',
+                      'channel-dev publication is frozen', 'only stable is published'):
+            self.assertNotIn(stale, checklist)
 
     def test_public_entry_documents_both_channels(self):
         readme = self.read('README.md')
@@ -37,8 +43,8 @@ class ReleaseDocsTest(unittest.TestCase):
         self.assertIn('都不包含豆瓣个人账号模块', readme)
         install = self.read('docs/INSTALL.md')
         self.assertIn(DEV_RELEASE, install)
-        self.assertIn('code 16', install)
-        self.assertIn('code 18', install)
+        self.assertIn('code 21', install)
+        self.assertIn('code 20', install)
         self.assertIn('都不包含豆瓣个人账号模块', install)
 
     def test_account_experiment_is_not_advertised_in_stable_docs(self):
@@ -50,21 +56,33 @@ class ReleaseDocsTest(unittest.TestCase):
 
     def test_upgrade_preference_and_downgrade_limits_remain_explicit(self):
         install = self.read('docs/INSTALL.md')
-        for value in ('Stable 未明确保存渠道选择时', '当前 Dev code 18 已高于 Stable code 16',
-                      '反向从 Dev 降回 Stable 需要等待更高的 Stable code', '卸载',
-                      '升级前明确渠道偏好', 'code 18'):
+        for value in ('Stable 未明确保存渠道选择时',
+                      '可从已发布 Dev code 20 覆盖升级到 Stable code 21',
+                      '不能从 Stable code 21 反向覆盖安装 Dev code 20',
+                      '安装 code 22 后不能直接退回 Stable code 21', '卸载',
+                      '升级前明确渠道偏好', 'code 20'):
             self.assertIn(value, install)
         channels = self.read('docs/UPDATE_CHANNELS.md')
         self.assertNotIn('Updates retain Room data and preferences.', channels)
         self.assertIn('do not\n  guarantee complete Room or preference migration', channels)
         self.assertIn('pre-upgrade explicit preference migration was\nnot tested', channels)
         self.assertIn('wait for a higher-code stable APK, without uninstalling', channels)
-        self.assertIn('2026-12-02 09:33:33 UTC', channels)
+        self.assertIn('2026-12-10 06:43:54 UTC', channels)
         self.assertNotIn('2026-11-12 14:40:12 UTC', channels)
         self.assertIn('channel-dev has not been published', channels)
         self.assertIn('reserved, not an active feed', channels)
         self.assertIn('one increasing versionCode ledger across both channels', channels)
         self.assertIn('Dev 暂需手动下载，channel-dev 尚未公开', install)
+
+    def test_next_dev_release_note_records_plan_and_download_source(self):
+        text = self.read('docs/releases/v0.12.0-dev.1.md')
+        for value in ('0.12.0-dev.1', 'code `22`', '构建前版本说明',
+                      '当前最新 Stable | `0.11.0` / code `21`', '手动下载完整 APK',
+                      '不能直接安装 Stable code 21', '不宣称 60 FPS',
+                      '首帧后观察约 220ms', '不要求等待首帧',
+                      'phone 93/93', 'tv4k 22/22', 'GitHub Pre-release',
+                      '测试前置数据依赖', '清理合成数据后同包重测通过'):
+            self.assertIn(value, text)
 
     def test_dev_identity_and_acceptance_are_scoped(self):
         text = self.read('docs/RELEASE_CHECKLIST.md')

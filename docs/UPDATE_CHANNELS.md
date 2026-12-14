@@ -1,10 +1,10 @@
 # Stable / dev updates
 
-Published APKs are [stable **0.9.0 / code 16**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0)
-and [dev **0.9.0-dev.5 / code 18**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.9.0-dev.5).
+Published APKs are [stable **0.11.0 / code 21**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0)
+and [dev **0.11.0-dev.1 / code 20**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0-dev.1).
 Both use the public identity in `release/signing-identity.json`; private signing
 material remains outside GitHub. The stable feed is public, but its published manifest
-expired on 2026-12-02 09:33:33 UTC; refreshing it is part of the next stable release.
+expired on 2026-12-10 06:43:54 UTC; refreshing it is part of the next stable release.
 The Dev channel requires a manual APK download because channel-dev has not been published.
 Neither line contains the personal-account experiment (removed by `95376a5`); the
 anonymous public-list channel and the diagnostic log ship in both.
@@ -89,7 +89,7 @@ not tested. This distinction must not be reported as universal preference retent
    read permission. There is no storage permission, DownloadManager, trust-all TLS,
    unsigned fallback, untrusted URL setting, background polling or silent install.
 
-The public stable manifest expires at **2026-12-02 09:33:33 UTC**. Its exact
+The public stable manifest expired at **2026-12-10 06:43:54 UTC**. Its exact
 payload-byte signature and publicly downloaded bytes were independently verified.
 The prepared Dev manifest is not public and has no active feed validity period
 to report. Expiry blocks obtaining updates from a manifest, not use of an already
@@ -244,26 +244,26 @@ export/import migration needs to exist before offering a data-preserving move.
 
 ## Public unsigned candidate transfer
 
-The following is the candidate path used for the published stable 0.9.0 and dev
-0.9.0-dev.5 builds. Earlier Dev12 was built separately with the account-candidate
-workflow; that module has since been removed, and no account candidate path is
-current.
+`build-unsigned-candidate.sh` is the unsigned, no-credential candidate pipeline for both
+channels. The latest published Stable is 0.11.0 / code 21 and the latest published Dev is
+0.11.0-dev.1 / code 20. This branch reserves 0.12.0-dev.1 / code 22 as the next Dev
+candidate. It is not published and is not an installable artifact. Earlier Dev12 was built
+separately with the account-candidate workflow; that module has since been removed.
 
 `build-unsigned-candidate.sh` supports these two entries in one global
 versionCode sequence:
 
 | Invocation | Channel | Version | Code | Output | Published |
 |---|---|---|---|---|---|
-| no argument (unchanged default), or `stable` | stable | `0.9.0` | `16` | `candidate/` | yes, `v0.9.0` |
-| `dev` | dev | `0.9.0-dev.5` | `18` | `candidate-dev/` | yes, `v0.9.0-dev.5` |
+| no argument (unchanged default), or `stable` | stable | `0.11.0` | `21` | `candidate/` | yes, `v0.11.0` |
+| `dev` | dev | `0.12.0-dev.1` | `22` | `candidate-dev/` | planned, not yet published |
 
 The stable candidate is built from `main`, which carries the accepted `dev-compose`
 payload. The personal-account module was removed from both lines by `95376a5`; the
 Gradle stable guard remains as a regression fence even though those paths are absent. Codes 10 (`v0.8.0`), 12 (`v0.8.0-dev.2`), 13 (the archived TV Web build),
-14 (`v0.9.0-dev.2`), 15 (`v0.9.0-dev.3`), 16 (`v0.9.0`), 17 (`v0.9.0-dev.4`) and
-18 (`v0.9.0-dev.5`) are public. Code 16 is the highest published stable build and
-code 18 the highest published Dev build, so 19 is the next reservation and no other
-candidate may reuse it.
+14 (`v0.9.0-dev.2`), 15 (`v0.9.0-dev.3`), 16 (`v0.9.0`), 17 (`v0.9.0-dev.4`),
+18 (`v0.9.0-dev.5`), 19 (`v0.10.0`), 20 (`v0.11.0-dev.1`) and 21 (`v0.11.0`)
+are recorded releases. Code 22 is reserved for the planned Dev 0.12.0-dev.1 candidate.
 
 The dedicated stable and dev CI jobs check out the exact workflow SHA (the tested
 merge commit on a PR), not a moving branch. Each builds release bytes with the

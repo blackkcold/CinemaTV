@@ -12,14 +12,15 @@ done
 if [ "$#" -gt 1 ]; then
   echo 'Usage: build-unsigned-candidate.sh [stable|dev]'; exit 2
 fi
-# One reserved global versionCode sequence. The no-argument stable path is unchanged.
+# One reserved global versionCode sequence. No-argument invocation remains the stable candidate.
 CHANNEL=${1:-stable}
 case "$CHANNEL" in
-  stable) VERSION_NAME=0.10.0; VERSION_CODE=19; OUTPUT=candidate ;;
+  stable) VERSION_NAME=0.11.0; VERSION_CODE=21; OUTPUT=candidate ;;
   # Codes 10 (v0.8.0), 12 (v0.8.0-dev.2), 13 (TV Web archive), 14 (v0.9.0-dev.2),
-  # 15 (v0.9.0-dev.3), 16 (v0.9.0), 17 (v0.9.0-dev.4) and 18 (v0.9.0-dev.5) are
-  # public. 19 is the published stable 0.10.0; 20 is the next Dev reservation.
-  dev) VERSION_NAME=0.11.0-dev.1; VERSION_CODE=20; OUTPUT=candidate-dev ;;
+  # 15 (v0.9.0-dev.3), 16 (v0.9.0), 17 (v0.9.0-dev.4), 18 (v0.9.0-dev.5),
+  # 19 (v0.10.0), 20 (v0.11.0-dev.1) and 21 (v0.11.0) are released.
+  # 22 is reserved for the planned Dev 0.12.0-dev.1 candidate.
+  dev) VERSION_NAME=0.12.0-dev.1; VERSION_CODE=22; OUTPUT=candidate-dev ;;
   *) echo 'Usage: build-unsigned-candidate.sh [stable|dev]'; exit 2 ;;
 esac
 if [ -e "$OUTPUT" ]; then
