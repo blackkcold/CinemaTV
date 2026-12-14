@@ -11,7 +11,7 @@ class MotionInstrumentationContract(unittest.TestCase):
         methods = re.findall(r"@Test\s+fun\s+(\w+)\(", source)
         self.assertEqual(10, len(methods))
         self.assertEqual(set(methods), {method for _, method in MOTION})
-        self.assertEqual(50, len(expected_for("tv")))
+        self.assertEqual(52, len(expected_for("tv")))
         for pair in [PRODUCTION, PRODUCTION_PANELS, BUTTON, BUTTON_EDGE, MATERIAL, *MOTION, *FOCUS_RESTORE, *ACTION_LAYOUT, *RAIL_TRAVERSAL, *RAIL_VISIBILITY, *FOCUS_RELOCATION]:
             self.assertEqual(1, expected_for("tv").count(pair))
 
@@ -33,7 +33,7 @@ class MotionInstrumentationContract(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         source = (root / "app/src/androidTest/java/dev/cinematv/ContentRailTraversalTest.kt").read_text()
         methods = re.findall(r"@Test\s+fun\s+(\w+)\(", source)
-        self.assertEqual(7, len(methods))
+        self.assertEqual(9, len(methods))
         self.assertEqual(set(methods), {method for _, method in RAIL_TRAVERSAL})
 
     def test_real_rail_visibility_methods_run_on_each_tv_api(self):
