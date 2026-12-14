@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.espresso.Espresso
@@ -27,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
+import kotlin.math.abs
 
 /** Real Home/rail/card layout, loopback catalog, and Android remote input. No screenshot or player. */
 @RunWith(AndroidJUnit4::class)
@@ -203,6 +205,17 @@ class ContentRailVisibilityTest {
         return rule.runOnUiThread { ScrollSnapshot(ancestor.id, ancestor.config[axis].value()) }
     }
 
+    /** HOME replaces the full hero actions with a compact focused-row header. */
+    private fun homeFocusObservation(): Pair<String, SemanticsNode> {
+        val summary = rule.onAllNodesWithTag("home-focused-summary", useUnmergedTree = true)
+            .fetchSemanticsNodes().firstOrNull()
+        return if (summary != null) {
+            "focused-summary" to summary
+        } else {
+            "hero-action" to rule.onNodeWithText("观看详情").fetchSemanticsNode()
+        }
+    }
+
     private fun pageScroll(): ScrollSnapshot {
         val node = rule.onNode(SemanticsMatcher.keyIsDefined(vertical)).fetchSemanticsNode()
         return rule.runOnUiThread { ScrollSnapshot(node.id, node.config[vertical].value()) }
@@ -225,7 +238,8 @@ class ContentRailVisibilityTest {
 
     private fun observeExistingDraws(row: SemanticsNode, card: SemanticsNode): java.io.Closeable {
         val root = rule.onRoot().fetchSemanticsNode().layoutInfo.coordinates
-        val hero = rule.onNodeWithText("观看详情").fetchSemanticsNode().layoutInfo.coordinates
+        val (homeFocusLabel, homeFocusNode) = homeFocusObservation()
+        val homeFocus = homeFocusNode.layoutInfo.coordinates
         val rowCoordinates = row.layoutInfo.coordinates
         val cardCoordinates = card.layoutInfo.coordinates
         val page = scrollAncestor(row, vertical)
@@ -236,13 +250,13 @@ class ContentRailVisibilityTest {
         // Observe existing native draws only. Do not invalidate, schedule frames,
         // or use this callback count as a rendered-frame/performance measurement.
         val listener = ViewTreeObserver.OnDrawListener {
-            if (observations++ < 256 && root.isAttached && hero.isAttached && rowCoordinates.isAttached &&
+            if (observations++ < 256 && root.isAttached && homeFocus.isAttached && rowCoordinates.isAttached &&
                 cardCoordinates.isAttached && pageCoordinates.isAttached) {
                 android.util.Log.d("CinemaTVRailVisibilityFrame",
                     "uptime=${android.os.SystemClock.uptimeMillis()} route=${model.focusRoute} scroll=${axis.value()} " +
                         "row=${root.localBoundingBoxOf(rowCoordinates, false)} " +
                         "card=${root.localBoundingBoxOf(cardCoordinates, false)} " +
-                        "hero=${root.localBoundingBoxOf(hero, false)} " +
+                        "$homeFocusLabel=${root.localBoundingBoxOf(homeFocus, false)} " +
                         "viewport=${root.localBoundingBoxOf(pageCoordinates, false)} " +
                         "bookmark=${model.focusCoordinator.last(model.focusRoute)}")
             }
@@ -355,8 +369,16 @@ class ContentRailVisibilityTest {
     }
 
     @Test fun nativeNavigationCancelsPendingVerticalVisibilityRequest() {
-        rule.runOnIdle { model.updateReducedMotion(false) }
+        // The compressed Home hero can leave the first row fully inside the viewport
+        // at 1080p. A moderate font scale makes its lower edge need relocation while
+        // keeping the row shorter than the viewport (the oversized case is a no-op).
+        rule.runOnIdle {
+            model.updateReducedMotion(false)
+            rule.activity.testFontScaleOverride = 4f
+        }
         rule.waitForIdle()
+        rule.onNodeWithText("观看详情").assertIsFocused()
+        val homeEntryScroll = pageScroll()
         rule.mainClock.autoAdvance = false
         nativeKey(KeyEvent.KEYCODE_DPAD_DOWN, settle = false)
         focusedCard(0).assertIsFocused()
@@ -366,22 +388,45 @@ class ContentRailVisibilityTest {
         try {
             val observations = mutableListOf<String>()
             fun observe(stage: String) {
-                val hero = rule.onNodeWithText("观看详情").fetchSemanticsNode()
+                val (homeFocusLabel, homeFocus) = homeFocusObservation()
                 val focused = rule.onAllNodes(isFocused()).fetchSemanticsNodes().map { it.id }
                 val observation = "$stage uptime=${android.os.SystemClock.uptimeMillis()} clock=${rule.mainClock.currentTime} " +
                     "page=${model.page} scroll=${pageScroll()} row=${renderedBounds(row)} " +
-                    "viewport=${viewportFor(row)} hero=${renderedBounds(hero)} focused=$focused"
+                    "viewport=${viewportFor(row)} $homeFocusLabel=${renderedBounds(homeFocus)} focused=$focused"
                 observations += observation
                 android.util.Log.i("CinemaTVRailVisibilityTest", observation)
             }
             observe("after-down")
-            assertTrue("The initial Home row must still need vertical relocation on the paused clock",
-                renderedBounds(row).bottom > viewportFor(row).bottom)
             // Start the production request, then interrupt it before its animation
-            // can finish. These are deterministic ownership checks, not timing claims.
-            rule.mainClock.advanceTimeByFrame()
-            rule.waitForIdle()
-            observe("before-up")
+            // can finish. Wait only until a visible, non-oversized row has actually
+            // moved; the bounded frame loop preserves the interruption point rather
+            // than assuming a particular effect scheduling frame.
+            var displacedByVisibilityRequest = pageScroll()
+            var rowAtInterruption = renderedBounds(row)
+            var viewportAtInterruption = viewportFor(row)
+            var movedWhilePending = false
+            for (frame in 0 until 8) {
+                rule.mainClock.advanceTimeByFrame()
+                rule.waitForIdle()
+                observe("visibility-frame-$frame")
+                displacedByVisibilityRequest = pageScroll()
+                rowAtInterruption = renderedBounds(row)
+                viewportAtInterruption = viewportFor(row)
+                val rowFitsViewport = rowAtInterruption.height <= viewportAtInterruption.height + .5f
+                val rowStillNeedsRelocation = rowAtInterruption.bottom > viewportAtInterruption.bottom + .5f
+                if (abs(displacedByVisibilityRequest.value - homeEntryScroll.value) > 1f &&
+                    rowFitsViewport && rowStillNeedsRelocation) {
+                    movedWhilePending = true
+                    break
+                }
+            }
+            assertEquals("The visibility fixture must use the Home column", homeEntryScroll.nodeId,
+                displacedByVisibilityRequest.nodeId)
+            assertTrue("A non-oversized first row must begin moving before native Up interrupts it: " +
+                "before=$homeEntryScroll after=$displacedByVisibilityRequest row=$rowAtInterruption " +
+                "viewport=$viewportAtInterruption movedWhilePending=$movedWhilePending " +
+                "observations=${observations.joinToString("; ")}",
+                movedWhilePending)
             nativeKey(KeyEvent.KEYCODE_DPAD_UP, settle = false)
             // Up is a page-owned move now: it scrolls the column and focuses the hero
             // after the destination composes, so the paused clock has to advance for it.
@@ -393,6 +438,10 @@ class ContentRailVisibilityTest {
             rule.onNodeWithText("精选").assertIsFocused()
             observe("navigation-focused")
             val atNavigation = pageScroll()
+            assertTrue("The real Up route must reverse the visibility relocation toward the Home entry: " +
+                "entry=$homeEntryScroll afterDown=$displacedByVisibilityRequest navigation=$atNavigation",
+                abs(atNavigation.value - homeEntryScroll.value) <
+                    abs(displacedByVisibilityRequest.value - homeEntryScroll.value))
             // Foundation 1.10.6 removes cancelled requests immediately, but its
             // shared animator checks the queue in afterFrame, after consuming
             // the already-cached beforeFrame delta. Observe exactly that one
@@ -505,7 +554,15 @@ class ContentRailVisibilityTest {
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(2_400)
         rule.waitForIdle()
-        assertEquals("A tall rail must not reclaim focus after native Up", destination,
-            rule.onNode(exit).assertIsFocused().fetchSemanticsNode().id)
+        val settledDestination = runCatching { rule.onNode(exit).assertIsFocused().fetchSemanticsNode().id }
+            .getOrElse { failure ->
+                val focused = runCatching {
+                    rule.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes()
+                        .joinToString { "id=${it.id},bounds=${it.boundsInRoot},text=${it.config.getOrNull(SemanticsProperties.Text)}" }
+                }.getOrElse { "unavailable:${it.javaClass.simpleName}" }
+                throw AssertionError("A tall rail must retain focus on the restored hero or navigation target; " +
+                    "page=${model.page} scroll=${pageScroll()} focused=[$focused] bookmark=${model.focusCoordinator.last(model.focusRoute)}", failure)
+            }
+        assertEquals("A tall rail must not reclaim focus after native Up", destination, settledDestination)
     }
 }

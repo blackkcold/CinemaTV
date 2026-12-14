@@ -275,18 +275,32 @@ fun SearchScreen(model: CinemaViewModel) {
             chrome.browsing = true
             withFrameNanos { }
             withFrameNanos { }
-            if (!isCurrent()) return@LaunchedEffect
+            if (!isCurrent()) {
+                // A newer focus acquisition owns this route. Drop the pending request now
+                // so a later loading/IME change cannot steal focus back for this generation.
+                if (pendingGeneration == generation) {
+                    pendingGeneration = null
+                    pendingContentEpoch = null
+                }
+                return@LaunchedEffect
+            }
             val outcome = registry.restore(route,
                 FocusCoordinator.Bookmark("search-grid", resultKeys.first(), 0),
                 isCurrent = isCurrent)
             if (outcome != FocusRestoreResult.Aborted) {
                 shownGeneration = generation
                 pendingGeneration = null
+                pendingContentEpoch = null
+            } else if (pendingGeneration == generation) {
+                // The restore was interrupted by a newer user choice.
+                pendingGeneration = null
+                pendingContentEpoch = null
             }
         } else if (!model.searchLoading && !model.chartLoading) {
             chrome.browsing = false
             shownGeneration = generation
             pendingGeneration = null
+            pendingContentEpoch = null
             // Empty or failed: a filter entry is the reachable next step.
             requestAfterFrames(filterEntryTarget) { generation == model.searchPresentationGeneration }
         }
@@ -310,6 +324,7 @@ fun SearchScreen(model: CinemaViewModel) {
         if (filterOpen || !filterOpened) return@LaunchedEffect
         shownGeneration = model.searchPresentationGeneration
         pendingGeneration = null
+        pendingContentEpoch = null
         val owner = navigationOwner
         val contentEpoch = owner?.contentAcquisition
         focusJob?.cancel()

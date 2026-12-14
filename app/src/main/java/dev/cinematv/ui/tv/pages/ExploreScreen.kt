@@ -183,7 +183,7 @@ fun ExploreScreen(model: CinemaViewModel) {
         }
         // Reuse the caption band rather than reduce the coverflow's vertical budget.
         // A short LazyRow would clip the offscreen-rendered, translucent side cards.
-        Box(Modifier.fillMaxWidth().padding(horizontal = layout.gutter)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = layout.gutter).padding(bottom = 20.dp)) {
             Text("按确认键查看详情", color = TvColors.Secondary, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(bottom = 18.dp))
             GlassAction("目录与加载", Modifier.testTag("catalog-panel-open").align(Alignment.TopEnd)

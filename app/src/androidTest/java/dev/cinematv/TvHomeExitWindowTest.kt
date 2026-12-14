@@ -23,8 +23,12 @@ class TvHomeExitWindowTest {
                 model.updateReducedMotion(true)
                 model.navigate(Page.HOME)
             }
+            rule.mainClock.advanceTimeByFrame()
             rule.waitForIdle()
             Espresso.pressBack()
+            // The armed state is visible and its LaunchedEffect timer starts on this
+            // committed frame. Measure the 2.2 s window from here, not from key dispatch.
+            rule.mainClock.advanceTimeByFrame()
             rule.waitForIdle()
             val prompt = rule.onNodeWithTag("home-exit-confirmation")
             prompt.assertIsDisplayed()
@@ -33,6 +37,7 @@ class TvHomeExitWindowTest {
             rule.waitForIdle()
             prompt.assertIsDisplayed()
             rule.mainClock.advanceTimeBy(2, ignoreFrameDuration = true)
+            rule.mainClock.advanceTimeByFrame()
             rule.waitForIdle()
             prompt.assertDoesNotExist()
             assertFalse(rule.activity.isFinishing)

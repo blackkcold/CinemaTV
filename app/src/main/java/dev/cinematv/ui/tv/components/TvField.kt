@@ -73,8 +73,11 @@ fun TvField(
         if (!enabled) return
         // An empty query is not a search. Keep editing so the user can correct it.
         if (value.isBlank()) return
-        onSubmit()
+        // Leave edit mode before the submit callback changes the page model. This keeps
+        // a search result update from racing the TextField's focus/IME teardown and
+        // reopening the keyboard as the new result set is composed.
         leaveEdit()
+        onSubmit()
     }
 
     LaunchedEffect(editing) {

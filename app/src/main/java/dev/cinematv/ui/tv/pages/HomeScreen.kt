@@ -176,6 +176,16 @@ fun HomeScreen(
                     if (fromNavigation) recoverHomeEntry { requestIsCurrent() }
                     return@launch
                 }
+                if (target.region == HomeRegions.HERO && heroCollapsed) {
+                    // Expand before resolving the stable primary key. Requesting the compact
+                    // summary first would focus a node that is immediately removed by expand.
+                    heroCollapsed = false
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    if (!requestIsCurrent() || state.layoutInfo.visibleItemsInfo.none { it.key == row.key }) {
+                        return@launch
+                    }
+                }
                 val result = registry.restore(route,
                     FocusCoordinator.Bookmark(target.region, target.itemKey, target.fallbackIndex),
                     isCurrent = { requestIsCurrent() })
