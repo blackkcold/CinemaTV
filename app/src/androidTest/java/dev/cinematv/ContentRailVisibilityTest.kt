@@ -1,5 +1,6 @@
 package dev.cinematv
 
+import android.graphics.Bitmap
 import android.view.KeyEvent
 import android.view.ViewTreeObserver
 import androidx.compose.ui.geometry.Rect
@@ -16,6 +17,7 @@ import dev.cinematv.ui.shared.metadataLine
 import dev.cinematv.ui.shared.presentationKey
 import dev.cinematv.ui.tv.focus.HomeRegions
 import dev.cinematv.ui.tv.motion.PosterMotionTokens
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -283,6 +285,21 @@ class ContentRailVisibilityTest {
         return bounds
     }
 
+    private fun captureHomeFocusScreenshot(name: String) {
+        val root = rule.onRoot().fetchSemanticsNode()
+        val bitmap = TvWindowCapture.capture(rule.activity, root.size.width, root.size.height)
+        val base = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+            ?.let(::File) ?: rule.activity.filesDir
+        val output = File(base, "home-focus-review/$name.png")
+        output.parentFile?.mkdirs()
+        try {
+            val compressed = output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            assertTrue("Could not write synthetic focus screenshot: ${output.name}", compressed)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     @Test fun reducedMotionToggleKeepsFocusedCaptionVisibleAndHorizontalAnchor() {
         // Preserve the exact screenshot02 path: Down, nine Rights, then change
         // Reduce Motion while the tenth card still owns focus. No new focus event.
@@ -304,6 +321,37 @@ class ContentRailVisibilityTest {
         assertWholeFocusedCardVisible(9)
         assertSameScroll("Returning to Reduce Motion must preserve the horizontal anchor", before,
             scrollSnapshot(focusedCard(9).fetchSemanticsNode(), horizontal))
+    }
+
+    @Test fun homeHeroCollapsesAndRestoresAcrossNativeUpDownAndActivation() {
+        nativeKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFeaturedFocus(0)
+        assertWholeFocusedCardVisible(0)
+        rule.onNodeWithTag("home-focused-summary").assertIsDisplayed()
+        rule.onNodeWithText("观看详情").assertDoesNotExist()
+
+        nativeKey(KeyEvent.KEYCODE_DPAD_UP)
+        rule.onNodeWithText("观看详情").assertIsFocused()
+        rule.onNodeWithTag("home-focused-summary").assertDoesNotExist()
+
+        nativeKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFeaturedFocus(0)
+        val focusedCardBounds = assertWholeFocusedCardVisible(0)
+        rule.onNodeWithTag("home-focused-summary").assertIsDisplayed()
+        rule.onNodeWithText("观看详情").assertDoesNotExist()
+        assertTrue("The focused card must remain fully rendered after returning from the hero",
+            focusedCardBounds.width > 0f && focusedCardBounds.height > 0f)
+        captureHomeFocusScreenshot("up-down-focused-card")
+
+        nativeKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        rule.waitUntil(15_000) {
+            model.page == Page.DETAIL && !model.busy && model.selected?.episodes?.isNotEmpty() == true
+        }
+        rule.onNodeWithText("▶ 立即播放").assertIsFocused()
+        rule.runOnUiThread {
+            assertEquals(featuredAtEntry[0].title, model.selected?.title)
+            assertEquals(featuredAtEntry[0].sourceId, model.selected?.id)
+        }
     }
 
     @Test fun nativeNavigationCancelsPendingVerticalVisibilityRequest() {
