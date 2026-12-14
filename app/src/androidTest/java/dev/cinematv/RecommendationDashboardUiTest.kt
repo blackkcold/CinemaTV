@@ -37,16 +37,26 @@ private fun recommendationDashboard(rule: ComposeContentTestRule, activity: Comp
     val model = ViewModelProvider(activity)[CinemaViewModel::class.java]
     UiFixtureServer(activity).use { server ->
         server.homeCatalog = true
+        // Let the TV settings route finish its initial composition before starting the
+        // background home catalog/ranker budget. A slow first 4K settings frame should not
+        // consume the 15 s budget intended to observe the settled recommendation generation.
+        if (tv) {
+            rule.runOnIdle { model.navigate(Page.SETTINGS) }
+            rule.waitUntil(15_000) {
+                model.page == Page.SETTINGS &&
+                    rule.onAllNodesWithTag("tv-page-settings").fetchSemanticsNodes().isNotEmpty()
+            }
+        }
         val settled = rule.runOnIdle {
             model.repo.configureServer(server.base)
             model.repo.configureMetadata(server.base, "offline-fixture-token")
             model.refreshCatalog()
-            model.navigate(Page.SETTINGS)
+            if (!tv) model.navigate(Page.SETTINGS)
             model.homeSettledGeneration
         }
         // loadHome() bumps this only after it has joined the asynchronous ranker and decided the
         // hero. Waiting on `focused` instead races with its other producers and reads a null hero
-        // as "not loaded yet"; the budget stays at 15 s.
+        // as "not loaded yet"; keep the settled-generation budget at 15 s.
         rule.waitUntil(15_000) { model.homeSettledGeneration != settled }
         val seed = rule.runOnIdle {
             checkNotNull(model.focused) { "Home settled without choosing a hero from the ranked shelves" }
