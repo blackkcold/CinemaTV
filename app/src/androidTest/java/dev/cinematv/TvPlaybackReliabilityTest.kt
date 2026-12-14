@@ -261,6 +261,55 @@ class TvPlaybackReliabilityTest {
         )
     }
 
+    @Test fun lateDetailResponseCannotReplaceDirectContinuationAfterReturningToDetail() {
+        val suffix = java.util.UUID.randomUUID().toString()
+        val delayedA = item.copy(
+            id = "late-detail-$suffix",
+            title = "Delayed detail A",
+            episodes = listOf("${server.base}/stream.mp4?late-detail=$suffix"),
+            episodeIds = listOf("late-detail-episode-$suffix"),
+            positionMs = 0L,
+        )
+        server.registerDetail(delayedA)
+        val releaseAResponse = server.holdDetailResponseFor(delayedA.id)
+
+        // Open A and leave while its loopback detail response is held at the server.
+        rule.runOnIdle { model.open(delayedA) }
+        rule.waitUntil(5_000) {
+            model.page == Page.DETAIL && model.detailLoading && delayedA.id in server.detailRequests
+        }
+        rule.runOnIdle { model.back() }
+        rule.waitUntil(5_000) { model.page == Page.HOME }
+
+        // Use the Home rail's real OK path for B, then return from the new player session.
+        focusHomeContinuationCardFromHero()
+        dpad(Key.DirectionCenter)
+        rule.waitUntil(10_000) {
+            model.page == Page.PLAYER && model.selected?.id == item.id && model.playingEpisode == 0
+        }
+        rule.runOnIdle { model.back() }
+        rule.waitUntil(5_000) { model.page == Page.DETAIL && model.selected?.id == item.id }
+        val route = "DETAIL:${MediaDomainMapper.entryId(item)}"
+        rule.waitUntil(5_000) {
+            model.focusCoordinator.last(route)?.let { it.region == "actions" && it.itemKey == "play" } == true
+        }
+        rule.onNodeWithTag("detail-play").assertIsFocused()
+
+        // Release A only after B's detail and default focus are restored. A stale completion must
+        // not replace B, its episode identity, or its saved checkpoint.
+        releaseAResponse.countDown()
+        rule.waitUntil(5_000) { delayedA.id in server.detailResponses }
+        SystemClock.sleep(200L)
+        rule.waitForIdle()
+        assertEquals(item.id, model.selected?.id)
+        assertEquals(MediaDomainMapper.entryId(item), model.selected?.let(MediaDomainMapper::entryId))
+        assertEquals(MediaDomainMapper.episodeId(item, 0), model.selected?.let { MediaDomainMapper.episodeId(it, 0) })
+        val checkpoint = model.repo.library.snapshot.historyProgress(item)
+        assertNotNull("Returning after an immediate resume must keep the old checkpoint", checkpoint)
+        assertEquals(5_000L, checkpoint!!.positionMs)
+        rule.onNodeWithTag("detail-play").assertIsFocused()
+    }
+
     private fun continueWatchingIndex(): Int = model.continueWatching().indexOfFirst { it.id == item.id }
 
     /** Enter by D-pad, then traverse to this unique fixture without assuming it is the first history row. */
