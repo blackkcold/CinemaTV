@@ -26,6 +26,7 @@ import dev.cinematv.data.ratingMode
 import dev.cinematv.data.summary
 import dev.cinematv.data.withRatingMode
 import dev.cinematv.data.withType
+import dev.cinematv.ui.shared.presentationKey
 import dev.cinematv.ui.shared.searchMetadataLine
 import dev.cinematv.ui.tv.LocalTvSearchChrome
 import dev.cinematv.ui.tv.SearchChromeRegions
@@ -181,6 +182,11 @@ fun SearchScreen(model: CinemaViewModel) {
         filterOpen = true
     }
 
+    fun editQuery() {
+        chrome.browsing = false
+        requestAfterFrames(input) { !chrome.browsing && route == model.focusRoute }
+    }
+
     /**
      * The adaptive grid's real column count, read from the current layout.
      *
@@ -211,6 +217,10 @@ fun SearchScreen(model: CinemaViewModel) {
         return hits.size > (index / columns + 1) * columns
     }
 
+    var shownGeneration by rememberSaveable { mutableStateOf(model.searchPresentationGeneration) }
+    var pendingGeneration by remember { mutableStateOf<Int?>(null) }
+    var pendingContentEpoch by remember { mutableStateOf<Long?>(null) }
+
     RestorePageFocus(model)
     val searchBookmark = remember(route) { model.focusCoordinator.last(route) }
     var initialSearchFocusDone by remember(route) { mutableStateOf(false) }
@@ -228,6 +238,7 @@ fun SearchScreen(model: CinemaViewModel) {
     // RestorePageFocus. A missing/foreign bookmark must still leave a reachable target.
     LaunchedEffect(route, chrome.browsing) {
         if (!chrome.browsing || filterOpen) return@LaunchedEffect
+        if (model.searchPresentationGeneration != shownGeneration) return@LaunchedEffect
         val bookmark = model.focusCoordinator.last(route)
         if (bookmark == null || bookmark.region != "search-grid") {
             requestAfterFrames(summaryTarget) {
@@ -238,16 +249,15 @@ fun SearchScreen(model: CinemaViewModel) {
 
     // A new query or a filter that actually changed is a new result set: show its top and
     // give it a reachable focus. Streaming increments keep the generation and never reset.
-    var shownGeneration by rememberSaveable { mutableStateOf(model.searchPresentationGeneration) }
-    var pendingGeneration by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(model.searchPresentationGeneration) {
         val generation = model.searchPresentationGeneration
         if (generation == shownGeneration) return@LaunchedEffect
         pendingGeneration = generation
+        pendingContentEpoch = navigationOwner?.contentAcquisition
         focusJob?.cancel()
         grid.scrollToItem(0)
     }
-    LaunchedEffect(pendingGeneration, hits.size, model.busy, model.chartLoading,
+    LaunchedEffect(pendingGeneration, hits.size, model.searchLoading, model.chartLoading,
         model.searchError, filterOpen, imeVisible) {
         val generation = pendingGeneration ?: return@LaunchedEffect
         if (generation != model.searchPresentationGeneration) return@LaunchedEffect
@@ -256,12 +266,16 @@ fun SearchScreen(model: CinemaViewModel) {
         // A later user choice must win: any content acquisition after this point
         // invalidates the pending "focus the new result set" request.
         val owner = navigationOwner
-        val contentEpoch = owner?.contentAcquisition
+        val contentEpoch = pendingContentEpoch
         val isCurrent = {
             generation == model.searchPresentationGeneration && route == model.focusRoute && !filterOpen &&
                 (owner == null || contentEpoch == null || owner.contentAcquisition == contentEpoch)
         }
         if (resultKeys.isNotEmpty()) {
+            chrome.browsing = true
+            withFrameNanos { }
+            withFrameNanos { }
+            if (!isCurrent()) return@LaunchedEffect
             val outcome = registry.restore(route,
                 FocusCoordinator.Bookmark("search-grid", resultKeys.first(), 0),
                 isCurrent = isCurrent)
@@ -269,7 +283,8 @@ fun SearchScreen(model: CinemaViewModel) {
                 shownGeneration = generation
                 pendingGeneration = null
             }
-        } else if (!model.busy && !model.chartLoading) {
+        } else if (!model.searchLoading && !model.chartLoading) {
+            chrome.browsing = false
             shownGeneration = generation
             pendingGeneration = null
             // Empty or failed: a filter entry is the reachable next step.
@@ -279,10 +294,11 @@ fun SearchScreen(model: CinemaViewModel) {
 
     // Results stopped being browsable (emptied, failed, or the IME came back). Expand first,
     // then place focus on a node that still exists.
-    val resultsSettledEmpty = hits.isEmpty() && !model.busy && !model.chartLoading
-    LaunchedEffect(chrome.browsing, filterOpen, imeVisible, resultsSettledEmpty, model.searchError) {
+    val resultsSettledEmpty = hits.isEmpty() && !model.searchLoading && !model.chartLoading
+    LaunchedEffect(chrome.browsing, filterOpen, imeVisible, resultsSettledEmpty) {
         if (!chrome.browsing || filterOpen) return@LaunchedEffect
-        if (!imeVisible && !resultsSettledEmpty && model.searchError.isBlank()) return@LaunchedEffect
+        // Partial source failures do not invalidate successful results or expand over them.
+        if (!imeVisible && !resultsSettledEmpty) return@LaunchedEffect
         chrome.browsing = false
         if (imeVisible) return@LaunchedEffect
         requestAfterFrames(filterEntryTarget) { !chrome.browsing && route == model.focusRoute }
@@ -357,8 +373,6 @@ fun SearchScreen(model: CinemaViewModel) {
         }
     }
 
-    val doubanActive = ratingMode == SearchRatingMode.DoubanAtLeast8 ||
-        ratingMode == SearchRatingMode.DoubanTop250 || ratingMode == SearchRatingMode.DoubanTag
     val browseTitle = buildString {
         append(if (model.query.isBlank()) "搜索结果" else "搜索「${model.query}」")
         if (hits.isNotEmpty()) append(" · ${hits.size} 部作品")
@@ -375,10 +389,12 @@ fun SearchScreen(model: CinemaViewModel) {
                     filtersSummary = filtersSummary,
                     filterCount = filterCount,
                     summaryRequester = summaryTarget,
+                    queryRequester = input,
                     onFocusSummary = {
                         model.focusCoordinator.remember(route, SearchChromeRegions.CHROME, SearchChromeRegions.SUMMARY)
                     },
                     onExpand = { restoreNavigation() },
+                    onEditQuery = { editQuery() },
                     onOpenFilters = { openFilters() },
                     onReturnToResults = { restoreResults() })
             }
@@ -472,22 +488,18 @@ fun SearchScreen(model: CinemaViewModel) {
                     }
                 }
             }
-            if (doubanActive) Text(
-                "豆瓣榜单与评分来自公开页面，个人使用；登录豆瓣账号可读取个人片单。",
-                color = TvColors.Secondary, fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = layout.gutter, vertical = 5.dp))
             Text(model.searchStage, color = TvColors.Secondary, fontSize = 11.sp,
                 modifier = Modifier.padding(horizontal = layout.gutter, vertical = 5.dp))
             if (model.catalogStatus.isNotBlank()) Text(model.catalogStatus, color = TvColors.Secondary,
                 fontSize = 11.sp, modifier = Modifier.padding(horizontal = layout.gutter, vertical = 4.dp))
             if (model.searchAttribution.isNotBlank()) Text(model.searchAttribution, color = TvColors.Secondary,
                 fontSize = 10.sp, modifier = Modifier.padding(horizontal = layout.gutter))
-            Text(if (model.busy || model.chartLoading) "正在搜索 · 已找到 ${hits.size} 部作品"
+            Text(if (model.searchLoading || model.chartLoading) "正在搜索 · 已找到 ${hits.size} 部作品"
                 else if (hits.isNotEmpty()) "找到 ${hits.size} 部作品"
                 else "从一个片名，开始一段旅程。",
                 color = TvColors.Secondary, fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = layout.gutter, vertical = 6.dp))
-            if (hits.isEmpty() && !model.busy && !model.chartLoading) {
+            if (hits.isEmpty() && !model.searchLoading && !model.chartLoading) {
                 if (model.searchError.isNotBlank()) {
                     TvErrorState("搜索失败", model.searchError,
                         onRetry = { if (model.query.isNotBlank()) model.search() },
@@ -544,6 +556,7 @@ fun SearchScreen(model: CinemaViewModel) {
                     FocusMediaCard(hit.presentation,
                         { model.onMediaFocus(hit.presentation, "search-grid", index, focusKey = key) },
                         { model.openSearchGroup(key) }, Modifier.focusRequester(requester), portrait = true,
+                        selected = hit.presentation.presentationKey == model.selected?.presentationKey,
                         // Group membership is shown as a source count, never as a playability claim.
                         metadataOverride = hit.presentation.searchMetadataLine(model.primaryRatingSource))
                 }

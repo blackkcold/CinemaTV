@@ -61,6 +61,8 @@ fun FocusMediaCard(
      * changing the wording of every other surface.
      */
     metadataOverride: String? = null,
+    secondaryAction: (@Composable () -> Unit)? = null,
+    statusLabel: String? = null,
 ) {
     var focused by remember(item.presentationKey) { mutableStateOf(false) }
     var loading by remember(item.poster, item.backdrop) { mutableStateOf(false) }
@@ -108,7 +110,7 @@ fun FocusMediaCard(
                 // on the left — it must keep being drawn exactly as before.
                 val coveredByFullBleedArt =
                     (portrait && item.poster.isNotBlank()) || (!portrait && landscape != null)
-                if (!coveredByFullBleedArt) AmbientArtwork(Modifier.matchParentSize(), item.title.hashCode())
+                if (!coveredByFullBleedArt || failed) AmbientArtwork(Modifier.matchParentSize(), item.title.hashCode())
                 if (portrait || landscape != null) {
                     val image = if (portrait) item.poster else landscape
                     if (!image.isNullOrBlank()) AsyncImage(
@@ -131,13 +133,26 @@ fun FocusMediaCard(
                     modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth(.59f).padding(15.dp)
                         .posterTitleMotion(motion))
             }
+            if (!portrait && landscape != null && failed) Text(item.title, color = TvColors.Text,
+                fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth(.7f).padding(15.dp)
+                    .posterTitleMotion(motion))
             if (portrait && (item.poster.isBlank() || failed)) Text(item.title, color = TvColors.Text,
                 fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 3,
                 modifier = Modifier.align(Alignment.BottomStart).padding(14.dp).posterTitleMotion(motion))
             if (continueWatching && item.positionMs > 0) {
-                Text("已观看 ${item.positionMs / 60000} 分钟", fontSize = 11.sp, color = TvColors.Text,
+                Text("已观看 ${item.positionMs / 60000} 分钟", fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium, color = TvColors.Text,
                     modifier = Modifier.align(Alignment.BottomStart).padding(9.dp)
-                        .background(TvColors.Background.copy(alpha = .8f), RoundedCornerShape(5.dp)).padding(horizontal = 7.dp, vertical = 4.dp))
+                        .background(TvColors.Background.copy(alpha = .88f), RoundedCornerShape(5.dp))
+                        .padding(horizontal = 8.dp, vertical = 5.dp))
+            }
+            statusLabel?.let { label ->
+                Text(label, color = TvColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, modifier = Modifier.align(Alignment.TopStart).padding(9.dp)
+                        .background(TvColors.Background.copy(alpha = .88f), RoundedCornerShape(7.dp))
+                        .padding(horizontal = 9.dp, vertical = 5.dp))
             }
             item.doubanRankLabel()?.let { rank ->
                 Text(rank, fontSize = 11.sp, color = TvColors.Text, fontWeight = FontWeight.Medium,
@@ -145,22 +160,26 @@ fun FocusMediaCard(
                         .background(TvColors.Background.copy(alpha = .8f), RoundedCornerShape(5.dp))
                         .padding(horizontal = 7.dp, vertical = 4.dp))
             }
+            secondaryAction?.let { action ->
+                Box(Modifier.align(Alignment.TopEnd).padding(9.dp)) { action() }
+            }
             if (continueWatching && item.watchProgress != null) {
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = .2f))) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = .22f))) {
                     Box(Modifier.fillMaxWidth(item.watchProgress!!).fillMaxHeight().background(TvColors.Text))
                 }
             }
             Box(Modifier.matchParentSize().drawBehind {
                 val radius = 12.dp.toPx()
-                if (focused) {
+                if (focused || selected) {
                     // Same pair as the action buttons: the dark rim survives a white poster,
-                    // the bright core survives dark artwork. Native focus, not animation.
+                    // the bright core survives dark artwork. Selection uses the accent core
+                    // so a current title remains distinct from the live focus target.
                     val inset = 1.dp.toPx()
                     val outlineSize = Size((size.width - 2 * inset).coerceAtLeast(0f),
                         (size.height - 2 * inset).coerceAtLeast(0f))
                     drawRoundRect(Ink, Offset(inset, inset), outlineSize,
-                        CornerRadius(radius), style = Stroke(4.dp.toPx()))
-                    drawRoundRect(Ivory, Offset(inset, inset), outlineSize,
+                        CornerRadius(radius), style = Stroke(if (focused) 4.dp.toPx() else 3.dp.toPx()))
+                    drawRoundRect(if (focused) Ivory else TvColors.Accent, Offset(inset, inset), outlineSize,
                         CornerRadius(radius), style = Stroke(2.dp.toPx()))
                 } else {
                     drawRoundRect(Color.White.copy(alpha = if (selected) .6f else .08f),
@@ -169,7 +188,7 @@ fun FocusMediaCard(
             })
         }
         if (showCaption) {
-          Text(item.title, color = TvColors.Text, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
+          Text(item.title, color = TvColors.Text, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         // A blank override is not a caption: fall back exactly as before, so a search card with
         // no rating/year/category never renders an empty metadata line.
@@ -177,7 +196,7 @@ fun FocusMediaCard(
         val fullMetadata = override ?: item.metadataLine().ifBlank { if (item.isTv) "剧集" else "电影" }
         Text(override ?: item.cardMetadataLine().ifBlank { fullMetadata }, color = TvColors.Secondary,
             modifier = Modifier.semantics { text = AnnotatedString(fullMetadata) },
-            fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            fontSize = 12.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

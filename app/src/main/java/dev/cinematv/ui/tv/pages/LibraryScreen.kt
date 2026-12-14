@@ -41,6 +41,7 @@ fun LibraryScreen(model: CinemaViewModel) {
     val nav = LocalNavigationFocus.current
     val tick = model.libraryVersion
     val history = remember(tick) { model.history() }
+    val continueItems = remember(tick) { model.continueWatching() }
     val shelves = remember(tick) { LibraryStatus.entries.associateWith { if (it == LibraryStatus.FAVORITE) model.favorites() else model.libraryByStatus(it) } }
     var filter by rememberSaveable { mutableStateOf("all") }
     var showClearHistoryConfirmation by remember { mutableStateOf(false) }
@@ -87,7 +88,7 @@ fun LibraryScreen(model: CinemaViewModel) {
                         }
                         if (history.isNotEmpty()) {
                             Spacer(Modifier.height(16.dp))
-                            GlassAction("清空全部观看历史", Modifier.focusRequester(clearHistory).focusProperties { up = nav }.width(184.dp).height(40.dp),
+                        GlassAction("清空全部观看历史", Modifier.focusRequester(clearHistory).focusProperties { up = reviewEntry }.width(184.dp).height(40.dp),
                                 onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "clear-history") }) {
                                 showClearHistoryConfirmation = true
                             }
@@ -102,27 +103,33 @@ fun LibraryScreen(model: CinemaViewModel) {
                         item {
                             TvChip("全部", modifier = Modifier.focusRequester(entry).focusProperties { up = nav }
                                 .onPreviewKeyEvent { event ->
-                                    if (history.isNotEmpty() && event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
+                                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
                                         // The heading may have left lazy composition; attach it before moving focus.
                                         scope.launch {
                                             state.scrollToItem(0)
                                             withFrameNanos { }; withFrameNanos { }
-                                            runCatching { clearHistory.requestFocus() }
+                                            runCatching { reviewEntry.requestFocus() }
                                         }
                                         true
                                     } else false
                                 }.width(80.dp), selected = filter == "all") { filter = "all" }
                         }
-                        item { TvChip("继续观看", modifier = Modifier.width(105.dp), selected = filter == "history") { filter = "history" } }
+                        item { TvChip("继续观看", modifier = Modifier.width(105.dp), selected = filter == "continue") { filter = "continue" } }
+                        item { TvChip("观看历史", modifier = Modifier.width(105.dp), selected = filter == "watched") { filter = "watched" } }
                         LibraryStatus.entries.forEach { status ->
                             item(key = status.name) { TvChip(status.title, modifier = Modifier.width(80.dp), selected = filter == status.name) { filter = status.name } }
                         }
                     }
                 }
             }
-            if ((filter == "all" || filter == "history") && history.isNotEmpty()) item(key = "history") {
+            if ((filter == "all" || filter == "continue") && continueItems.isNotEmpty()) item(key = "continue") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
-                    ContentRail("继续观看", history, model, continueWatching = true)
+                    ContentRail("继续观看", continueItems, model, continueWatching = true)
+                }
+            }
+            if (filter == "watched" && history.isNotEmpty()) item(key = "watched-history") {
+                CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
+                    ContentRail("观看历史", history, model, historyEntries = true)
                 }
             }
             LibraryStatus.entries.filter { filter == "all" || filter == it.name }.forEach { status ->
@@ -134,15 +141,24 @@ fun LibraryScreen(model: CinemaViewModel) {
                 }
             }
             val isEmpty = when (filter) {
-                "all" -> history.isEmpty() && shelves.values.all { it.isEmpty() }
-                "history" -> history.isEmpty()
+                "all" -> continueItems.isEmpty() && shelves.values.all { it.isEmpty() }
+                "continue" -> continueItems.isEmpty()
+                "watched" -> history.isEmpty()
                 else -> shelves.entries.firstOrNull { it.key.name == filter }?.value.isNullOrEmpty()
             }
             if (isEmpty) item(key = "empty") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
                     TvEmptyState(
-                        title = "这里还没有故事。",
-                        detail = "在作品详情页添加，或开始观看后回来继续。",
+                        title = when (filter) {
+                            "continue" -> "没有尚未看完的故事。"
+                            "watched" -> "这里还没有观看历史。"
+                            else -> "这里还没有故事。"
+                        },
+                        detail = when (filter) {
+                            "continue" -> "开始观看后，未完成的内容会出现在这里。"
+                            "watched" -> "观看记录会保留在这里，方便回看详情。"
+                            else -> "在作品详情页添加，或开始观看后回来继续。"
+                        },
                         modifier = Modifier.padding(horizontal = layout.gutter, vertical = 24.dp),
                         action = { TvChip("去发现") { model.navigate(Page.EXPLORE) } },
                     )

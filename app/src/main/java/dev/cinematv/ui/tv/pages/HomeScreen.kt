@@ -1,6 +1,7 @@
 package dev.cinematv.ui.tv.pages
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cinematv.ui.typography.CinemaTvText as Text
@@ -29,8 +31,12 @@ import kotlinx.coroutines.launch
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-fun HomeScreen(model: CinemaViewModel) {
-    val history = model.history()
+fun HomeScreen(
+    model: CinemaViewModel,
+    onHeroItemChanged: (dev.cinematv.data.MediaItem?) -> Unit = {},
+    onHeroFocusChanged: (Boolean) -> Unit = {},
+) {
+    val continueItems = model.continueWatching()
     val discovery = model.discovery
     val discoveryTitle = "发现 · 搜索「${discovery.query}」"
     val state = rememberTvListState(model, "page")
@@ -49,7 +55,7 @@ fun HomeScreen(model: CinemaViewModel) {
     // Monotonic request identity: a coroutine that already passed its checks still aborts
     // when a newer request (or a data refresh) superseded it.
     var requestToken by remember { mutableStateOf(0L) }
-    val hasLocalRails = history.isNotEmpty() || model.featured.isNotEmpty() || model.tvShows.isNotEmpty()
+    val hasLocalRails = continueItems.isNotEmpty() || model.featured.isNotEmpty() || model.tvShows.isNotEmpty()
     val hasRail = hasLocalRails || discovery.items.isNotEmpty()
     val showsEmptyState = !hasRail && !discovery.loading
     // The hero is a manual, independent shelf: available movies first, then series,
@@ -70,7 +76,7 @@ fun HomeScreen(model: CinemaViewModel) {
         showsEmptyState -> emptyTarget
         else -> null
     }
-    val historyKeys = history.map { it.presentationKey }
+    val historyKeys = continueItems.map { it.presentationKey }
     val featuredKeys = model.featured.map { it.presentationKey }
     val seriesKeys = model.tvShows.map { it.presentationKey }
     val discoveryKeys = discovery.items.map { it.presentationKey }
@@ -79,7 +85,7 @@ fun HomeScreen(model: CinemaViewModel) {
 
     /** Read the rows again inside a key handler: composition order is not a contract. */
     fun currentRows(): List<HomeRow> {
-        val historyNow = model.history()
+        val historyNow = model.continueWatching()
         return HomeFocusTraversal.rows(
             historyKeys = historyNow.map { it.presentationKey },
             featuredKeys = model.featured.map { it.presentationKey },
@@ -239,18 +245,24 @@ fun HomeScreen(model: CinemaViewModel) {
         LazyColumn(state = state, modifier = Modifier.fillMaxSize().padding(top = layout.contentTop).testTag("tv-page-home"), contentPadding = PaddingValues(bottom = 45.dp)) {
             item(key = "hero") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
-                    if (heroItems.isEmpty()) {
-                        CinemaHero(null, model, belowFocus = heroBelow)
-                    } else {
-                        TvHero(heroItems.size, Modifier.height(layout.heroHeight)) { page ->
-                            CinemaHero(heroItems[page], model, eyebrow = heroEyebrow, belowFocus = heroBelow)
+                    Box(Modifier.fillMaxWidth().focusGroup()
+                        .onFocusChanged { onHeroFocusChanged(it.hasFocus) }) {
+                        if (heroItems.isEmpty()) {
+                            SideEffect { onHeroItemChanged(null) }
+                            CinemaHero(null, model, belowFocus = heroBelow)
+                        } else {
+                            TvHero(heroItems.size, Modifier.height(layout.heroHeight)) { page ->
+                                val heroItem = heroItems[page]
+                                SideEffect { onHeroItemChanged(heroItem) }
+                                CinemaHero(heroItem, model, eyebrow = heroEyebrow, belowFocus = heroBelow)
+                            }
                         }
                     }
                 }
             }
-            if (history.isNotEmpty()) item(key = "continue") {
+            if (continueItems.isNotEmpty()) item(key = "continue") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
-                    ContentRail("继续观看", history, model, continueWatching = true, entryRequester = firstRail,
+                    ContentRail("继续观看", continueItems, model, continueWatching = true, entryRequester = firstRail,
                         regionKey = HomeRegions.CONTINUE,
                         onVerticalMove = { requestVertical(HomeRegions.CONTINUE, it) })
                 }
@@ -258,7 +270,7 @@ fun HomeScreen(model: CinemaViewModel) {
             if (model.featured.isNotEmpty()) item(key = "movies") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
                     ContentRail("为你精选", model.featured, model, portrait = true,
-                        entryRequester = firstRail.takeIf { history.isEmpty() },
+                        entryRequester = firstRail.takeIf { continueItems.isEmpty() },
                         regionKey = HomeRegions.FEATURED,
                         onVerticalMove = { requestVertical(HomeRegions.FEATURED, it) },
                         action = {
@@ -268,7 +280,7 @@ fun HomeScreen(model: CinemaViewModel) {
             }
             if (model.tvShows.isNotEmpty()) item(key = "series") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
-                    ContentRail("值得追的好故事", model.tvShows, model, portrait = true, entryRequester = firstRail.takeIf { history.isEmpty() && model.featured.isEmpty() },
+                    ContentRail("值得追的好故事", model.tvShows, model, portrait = true, entryRequester = firstRail.takeIf { continueItems.isEmpty() && model.featured.isEmpty() },
                         regionKey = HomeRegions.SERIES,
                         onVerticalMove = { requestVertical(HomeRegions.SERIES, it) })
                 }

@@ -48,7 +48,7 @@ fun CinemaHero(item: MediaItem?, model: CinemaViewModel, eyebrow: String = "", c
                 fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(item?.metadataLine().orEmpty().ifBlank { ConnectionCopy.summary(state) },
                 color = TvColors.Text.copy(alpha = .75f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1)
-            if (!compact) Text(item?.description?.takeIf(String::isNotBlank) ?: "让故事占据大屏，让观影回归简单。",
+            if (!compact && item == null) Text("让故事占据大屏，让观影回归简单。",
                 color = TvColors.Text.copy(alpha = .78f), fontSize = 15.sp, lineHeight = 22.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(.85f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
