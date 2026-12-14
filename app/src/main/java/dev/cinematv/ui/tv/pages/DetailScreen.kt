@@ -42,8 +42,6 @@ import dev.cinematv.ui.tv.components.TvLoadingState
 import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun DetailScreen(model: CinemaViewModel) {
@@ -126,32 +124,47 @@ fun DetailScreen(model: CinemaViewModel) {
     fun openWorkNavigation() {
         val navigation = model.workNavigation?.takeIf { it.visible } ?: return
         val seasonId = navigation.selectedSeasonId
+        val workId = navigation.workId
+        val openingItemKey = item.presentationKey
         val route = model.focusRoute
         val openingBookmark = model.focusCoordinator.last(route)
         val request = ++workNavigationRequest
         fun focusStillOnOpeningAction() =
             openingBookmark != null && model.focusCoordinator.last(route) === openingBookmark
         scope.launch {
+            fun isCurrentRequest() = request == workNavigationRequest && route == model.focusRoute &&
+                model.workNavigation?.workId == workId && model.selected?.presentationKey == openingItemKey &&
+                focusStillOnOpeningAction()
+            if (!isCurrentRequest()) return@launch
             state.scrollToItem(workNavigationIndex)
-            val navigationLaidOut = withTimeoutOrNull(2_000L) {
-                snapshotFlow { state.layoutInfo.visibleItemsInfo.any { it.key == "work-navigation" } }
-                    .first { it }
-            } == true
-            if (!navigationLaidOut || request != workNavigationRequest || route != model.focusRoute ||
-                !focusStillOnOpeningAction()) return@launch
-            withFrameNanos { }
-            repeat(6) {
-                if (request != workNavigationRequest || route != model.focusRoute ||
-                    !focusStillOnOpeningAction()) return@launch
-                when (registry.restore(route, FocusCoordinator.Bookmark("work-seasons", seasonId),
-                    isCurrent = {
-                        request == workNavigationRequest && route == model.focusRoute &&
-                            focusStillOnOpeningAction()
-                    })) {
-                    FocusRestoreResult.Restored -> return@launch
-                    FocusRestoreResult.Aborted -> return@launch
-                    else -> withFrameNanos { }
-                }
+            // Try an already attached target immediately after scrolling. When the row is lazy and
+            // still offscreen, wait on a bounded number of actual Compose frames and recheck both
+            // route ownership and the live requester. A fixed 2s layout deadline can expire on a
+            // slow 4K renderer even though the requested row is still being laid out.
+            if (registry.request(route, "work-seasons", seasonId)) return@launch
+            var navigationLaidOut = state.layoutInfo.visibleItemsInfo.any { it.key == "work-navigation" }
+            var frames = 0
+            while (!navigationLaidOut && frames < 48) {
+                if (!isCurrentRequest()) return@launch
+                withFrameNanos { }
+                frames++
+                if (registry.request(route, "work-seasons", seasonId)) return@launch
+                navigationLaidOut = state.layoutInfo.visibleItemsInfo.any { it.key == "work-navigation" }
+            }
+            if (!navigationLaidOut || !isCurrentRequest()) return@launch
+            if (registry.request(route, "work-seasons", seasonId)) return@launch
+
+            // An offscreen season may not have a live requester yet. The registry's lazy-region
+            // fallback scrolls directly to the logical key, then waits for that item to attach.
+            when (registry.restore(route, FocusCoordinator.Bookmark("work-seasons", seasonId),
+                isCurrent = { isCurrentRequest() })) {
+                FocusRestoreResult.Restored, FocusRestoreResult.Aborted -> return@launch
+                else -> Unit
+            }
+            repeat(48) {
+                if (!isCurrentRequest() || registry.request(route, "work-seasons", seasonId))
+                    return@launch
+                withFrameNanos { }
             }
         }
     }

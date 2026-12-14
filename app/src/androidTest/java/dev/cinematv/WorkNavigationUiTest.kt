@@ -73,11 +73,24 @@ private fun workNavigationScenario(rule: ComposeContentTestRule, activity: Compo
             repeat(rightSteps) { remote(Key.DirectionRight) }
             rule.onNodeWithTag("detail-work-navigation").assertIsFocused()
                 .performKeyInput { pressKey(Key.DirectionCenter) }
-            rule.waitUntil(10_000) {
-                model.focusCoordinator.last(model.focusRoute)?.region == "work-seasons"
+            val route = model.focusRoute
+            val targetSeason = model.workNavigation!!.selectedSeasonId
+            try {
+                rule.waitUntil(10_000) {
+                    model.focusCoordinator.last(route)?.region == "work-seasons"
+                }
+            } catch (failure: Throwable) {
+                val focus = model.focusCoordinator.last(route)
+                val targetAttached = rule.onAllNodesWithTag("work-seasons:$targetSeason")
+                    .fetchSemanticsNodes().isNotEmpty()
+                throw AssertionError(
+                    "Season panel focus timed out: route=$route target=$targetSeason " +
+                        "focus=$focus targetAttached=$targetAttached " +
+                        "seasonKeys=${model.workNavigation?.seasons?.map { it.id }}",
+                    failure,
+                )
             }
-            val season = model.workNavigation!!.selectedSeasonId
-            rule.onNodeWithTag("work-seasons:$season").assertIsFocused()
+            rule.onNodeWithTag("work-seasons:$targetSeason").assertIsFocused()
         }
         fun choose(tag: String) {
             // A startup connection notice from the previously closed fixture can still
