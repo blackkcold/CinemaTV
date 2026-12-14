@@ -234,11 +234,17 @@ class TvUiRegressionTest {
         rule.onNodeWithText("更多").assertIsFocused()
         rule.runOnIdle { assertEquals(originalStatus, model.repo.libraryStatus(model.selected!!)) }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithText("片库状态").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.onNodeWithText("取消").assertIsFocused()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.onNodeWithText("加入片库").assertDoesNotExist()
         rule.onNodeWithText("更多").assertIsFocused()
         rule.runOnIdle { assertEquals(originalStatus, model.repo.libraryStatus(model.selected!!)) }
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithText("片库状态").assertIsFocused()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.onNodeWithText("取消").assertIsFocused()
         if (rule.runOnIdle { model.hasLibraryStatus(model.selected!!) }) {
