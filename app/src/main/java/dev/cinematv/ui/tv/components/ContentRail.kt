@@ -17,6 +17,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -39,6 +40,8 @@ import dev.cinematv.ui.tv.focus.*
 
 @Composable
 fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, portrait: Boolean = false, continueWatching: Boolean = false, historyEntries: Boolean = false, entryRequester: FocusRequester? = null, action: (@Composable () -> Unit)? = null,
+    cardWidth: Dp? = null,
+    onRailFocusChanged: ((Boolean) -> Unit)? = null,
     /** Stable semantic key for bookmarks; the title is display copy and may change. */
     regionKey: String? = null,
     /**
@@ -122,6 +125,7 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
         LazyRow(state = state, modifier = Modifier.fillMaxWidth()
                 .bringIntoViewRequester(rowVisibility)
                 .onSizeChanged { rowSize = it }
+                .onFocusChanged { onRailFocusChanged?.invoke(it.hasFocus) }
                 .focusRestorer(),
             contentPadding = PaddingValues(horizontal = layout.gutter, vertical = 15.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -241,7 +245,7 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                                 }
                                 true
                             }
-                        }.width(if (portrait) layout.posterWidth else layout.landscapeWidth),
+                        }.width(cardWidth ?: if (portrait) layout.posterWidth else layout.landscapeWidth),
                     selected = item.presentationKey == model.selected?.presentationKey,
                     statusLabel = if (historyEntries && item.watchProgress?.let { it >= .95f } == true) "已看完" else null,
                     secondaryAction = if (continueWatching) {

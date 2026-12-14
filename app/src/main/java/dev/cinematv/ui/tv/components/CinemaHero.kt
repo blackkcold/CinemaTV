@@ -22,11 +22,11 @@ import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 
 @Composable
-fun CinemaHero(item: MediaItem?, model: CinemaViewModel, eyebrow: String = "", compact: Boolean = false, belowFocus: FocusRequester? = null, reserveNavigation: Boolean = false) {
+fun CinemaHero(item: MediaItem?, model: CinemaViewModel, eyebrow: String = "", compact: Boolean = false, belowFocus: FocusRequester? = null, reserveNavigation: Boolean = false, primaryTarget: FocusRequester? = null) {
     val layout = LocalTvLayout.current
     val entry = LocalContentFocus.current
     val navigation = LocalNavigationFocus.current
-    val target = rememberFocusTarget(model, "hero", "primary")
+    val target = primaryTarget ?: rememberFocusTarget(model, "hero", "primary")
     // The hero used to offer "连接服务器" whenever there was no featured item, even when the
     // server was connected. The next action now follows the single connection state.
     val state = model.connectionState

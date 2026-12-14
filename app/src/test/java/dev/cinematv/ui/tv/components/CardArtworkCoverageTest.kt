@@ -7,11 +7,12 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * The card must draw its procedural gradient only where it can be seen.
+ * The card must draw its procedural gradient only where it can be seen, and when an asset fails.
  *
  * `AmbientArtwork` is a radial gradient plus seven lines. Under a full-bleed landscape or
  * portrait image it is covered completely, so drawing it is pure invisible work on every
- * focus-driven repaint of every card in every rail. The remaining branch — no landscape, but
+ * focus-driven repaint of every card in every rail. A failed full-bleed image also reveals the
+ * gradient as a readable fallback. The remaining branch — no landscape, but
  * a poster shown as a 43% right-hand strip over a translucent scrim — leaves the left side
  * visible, so that branch must keep drawing it.
  *
@@ -22,7 +23,7 @@ import org.junit.Test
  */
 class CardArtworkCoverageTest {
 
-    @Test fun gradientIsDrawnOnlyWhereTheArtworkDoesNotCoverIt() {
+    @Test fun gradientIsDrawnWhenArtworkDoesNotCoverOrFails() {
         val source = cardSource()
         assumeTrue("FocusMediaCard.kt not reachable from the test working dir", source != null)
         val text = source!!.readText()
@@ -33,8 +34,8 @@ class CardArtworkCoverageTest {
             text.contains("coveredByFullBleedArt"),
         )
         assertTrue(
-            "The gate must not draw the gradient when art covers it",
-            text.contains("if (!coveredByFullBleedArt) AmbientArtwork"),
+            "The gradient must render for uncovered art or as a failed-image fallback",
+            text.contains("if (!coveredByFullBleedArt || failed) AmbientArtwork"),
         )
         // The condition must be exactly the two full-bleed branches.
         assertTrue(

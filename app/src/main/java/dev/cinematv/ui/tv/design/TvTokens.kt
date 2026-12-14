@@ -82,8 +82,9 @@ object TvMotion {
 data class TvLayout(val width: Dp = 960.dp, val height: Dp = 540.dp) {
     val gutter: Dp get() = width * .055f
     // Leave enough of the first landscape rail visible beneath the floating navigation.
-    // At the reference 960×540 dp viewport, nav + content inset + hero use about 60%.
-    val heroHeight: Dp get() = height * .43f
+    // At the reference 960×540 dp viewport, nav + content inset + hero use about 56.8%.
+    // This keeps the first landscape rail's title and metadata above the lower safe margin.
+    val heroHeight: Dp get() = height * .395f
     val landscapeWidth: Dp get() = ((width - gutter * 2) / 3.8f).coerceIn(180.dp, 300.dp)
     val posterWidth: Dp get() = ((width - gutter * 2) / 6.1f).coerceIn(112.dp, 190.dp)
     val navigationTop: Dp get() = (height * .035f).coerceIn(16.dp, 28.dp)
