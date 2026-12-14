@@ -342,7 +342,23 @@ class ContentRailVisibilityTest {
         assertFeaturedFocus(0)
         assertWholeFocusedCardVisible(0)
         rule.onNodeWithTag("home-focused-summary").assertIsDisplayed()
+        rule.onNodeWithTag("home-focused-summary-title").assertTextEquals(featuredAtEntry[0].title)
         rule.onNodeWithText("观看详情").assertDoesNotExist()
+
+        // Two synchronous remote moves must update the compact label immediately even
+        // while CinemaViewModel keeps its 210ms artwork/backdrop debounce pending.
+        rule.runOnIdle { model.updateReducedMotion(false) }
+        rule.mainClock.autoAdvance = false
+        nativeKey(KeyEvent.KEYCODE_DPAD_RIGHT, settle = false)
+        nativeKey(KeyEvent.KEYCODE_DPAD_RIGHT, settle = false)
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        assertFeaturedFocus(2)
+        rule.onNodeWithTag("home-focused-summary-title").assertTextEquals(featuredAtEntry[2].title)
+        rule.mainClock.autoAdvance = true
+        nativeKey(KeyEvent.KEYCODE_DPAD_LEFT)
+        nativeKey(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertFeaturedFocus(0)
 
         nativeKey(KeyEvent.KEYCODE_DPAD_UP)
         rule.onNodeWithText("观看详情").assertIsFocused()

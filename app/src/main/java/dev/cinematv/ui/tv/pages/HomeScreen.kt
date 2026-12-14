@@ -63,6 +63,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val emptyTarget = rememberFocusTarget(model, HomeRegions.EMPTY, "primary")
     var heroCollapsed by remember(model.focusRoute) { mutableStateOf(false) }
+    var focusedHomeRailKey by remember(model) { mutableStateOf<String?>(null) }
     var verticalJob by remember { mutableStateOf<Job?>(null) }
     // Monotonic request identity: a coroutine that already passed its checks still aborts
     // when a newer request (or a data refresh) superseded it.
@@ -78,6 +79,10 @@ fun HomeScreen(
         model.tvShows.isNotEmpty() -> model.tvShows.take(8)
         discovery.items.isNotEmpty() -> discovery.items.take(8)
         else -> emptyList()
+    }
+    val homeItemsByKey = remember(continueItems, model.featured, model.tvShows, discovery.items) {
+        (continueItems + model.featured + model.tvShows + discovery.items)
+            .associateBy { it.presentationKey }
     }
     // Only a discovery shelf has unverified media types, and it says so.
     val heroEyebrow = if (model.featured.isEmpty() && model.tvShows.isEmpty() &&
@@ -273,7 +278,11 @@ fun HomeScreen(
                             if (it.hasFocus) heroCollapsed = false
                             onHeroFocusChanged(it.hasFocus)
                         }) {
-                        val currentHomeItem = model.focused ?: heroItems.firstOrNull()
+                        // The VM intentionally delays artwork/backdrop changes by 210ms.
+                        // A compact label follows the native focus event immediately while
+                        // the root artwork keeps that debounce to avoid rapid image churn.
+                        val currentHomeItem = focusedHomeRailKey?.let(homeItemsByKey::get)
+                            ?: model.focused ?: heroItems.firstOrNull()
                         if (heroCollapsed && currentHomeItem != null) {
                             HomeRailFocusHeader(currentHomeItem, model, heroFocusTarget, layout.gutter)
                         } else if (heroItems.isEmpty()) {
@@ -295,7 +304,10 @@ fun HomeScreen(
                     ContentRail("继续观看", continueItems, model, continueWatching = true, entryRequester = firstRail,
                         cardWidth = homeCardWidth,
                         regionKey = HomeRegions.CONTINUE,
-                        onRailFocusChanged = { if (it) heroCollapsed = true },
+                        onRailFocusChanged = {
+                            if (it) heroCollapsed = true else focusedHomeRailKey = null
+                        },
+                        onFocusedItemChanged = { focusedHomeRailKey = it.presentationKey },
                         onVerticalMove = { requestVertical(HomeRegions.CONTINUE, it) })
                 }
             }
@@ -305,7 +317,10 @@ fun HomeScreen(
                         cardWidth = homeCardWidth,
                         entryRequester = firstRail.takeIf { continueItems.isEmpty() },
                         regionKey = HomeRegions.FEATURED,
-                        onRailFocusChanged = { if (it) heroCollapsed = true },
+                        onRailFocusChanged = {
+                            if (it) heroCollapsed = true else focusedHomeRailKey = null
+                        },
+                        onFocusedItemChanged = { focusedHomeRailKey = it.presentationKey },
                         onVerticalMove = { requestVertical(HomeRegions.FEATURED, it) },
                         action = {
                             GlassAction("查看全部", Modifier.height(36.dp)) { model.navigate(Page.MOVIES) }
@@ -318,7 +333,10 @@ fun HomeScreen(
                         cardWidth = homeCardWidth,
                         entryRequester = firstRail.takeIf { continueItems.isEmpty() && model.featured.isEmpty() },
                         regionKey = HomeRegions.SERIES,
-                        onRailFocusChanged = { if (it) heroCollapsed = true },
+                        onRailFocusChanged = {
+                            if (it) heroCollapsed = true else focusedHomeRailKey = null
+                        },
+                        onFocusedItemChanged = { focusedHomeRailKey = it.presentationKey },
                         onVerticalMove = { requestVertical(HomeRegions.SERIES, it) })
                 }
             }
@@ -329,7 +347,10 @@ fun HomeScreen(
                             cardWidth = homeCardWidth,
                             entryRequester = firstRail.takeIf { !hasLocalRails },
                             regionKey = HomeRegions.DISCOVERY,
-                            onRailFocusChanged = { if (it) heroCollapsed = true },
+                            onRailFocusChanged = {
+                                if (it) heroCollapsed = true else focusedHomeRailKey = null
+                            },
+                            onFocusedItemChanged = { focusedHomeRailKey = it.presentationKey },
                             onVerticalMove = { requestVertical(HomeRegions.DISCOVERY, it) })
                         Row(Modifier.padding(start = layout.gutter, top = 2.dp)) {
                             GlassAction(if (discovery.loading) "正在搜索…" else "换一批",
@@ -420,7 +441,8 @@ private fun HomeRailFocusHeader(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(item.title, color = TvColors.Text, fontSize = 27.sp, lineHeight = 32.sp,
-                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("home-focused-summary-title"))
             Text(metadata, color = TvColors.Secondary, fontSize = 14.sp, lineHeight = 18.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

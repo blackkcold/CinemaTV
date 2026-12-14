@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.*
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -42,6 +41,8 @@ import dev.cinematv.ui.tv.focus.*
 fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, portrait: Boolean = false, continueWatching: Boolean = false, historyEntries: Boolean = false, entryRequester: FocusRequester? = null, action: (@Composable () -> Unit)? = null,
     cardWidth: Dp? = null,
     onRailFocusChanged: ((Boolean) -> Unit)? = null,
+    /** The currently focused card; emitted at focus transfer without waiting for artwork debounce. */
+    onFocusedItemChanged: ((MediaItem) -> Unit)? = null,
     /** Stable semantic key for bookmarks; the title is display copy and may change. */
     regionKey: String? = null,
     /**
@@ -134,9 +135,11 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                 val target = rememberFocusTarget(model, region, item.presentationKey)
                 val detailsTarget = remember(region, item.presentationKey) { FocusRequester() }
                 var detailsFocused by remember(route, region, item.presentationKey) { mutableStateOf(false) }
-                val showDetailsAction = continueWatching &&
-                    (focusedKey == item.presentationKey || detailsFocused)
+                var cardFocused by remember(route, region, item.presentationKey) { mutableStateOf(false) }
+                val showDetailsAction = continueWatching && (cardFocused || detailsFocused)
                 FocusMediaCard(item, onFocus = {
+                    cardFocused = true
+                    onFocusedItemChanged?.invoke(item)
                     activeKey = item.presentationKey
                     detailsFocused = false
                     if (!traversal.requestingFocus) cancelMovement()
@@ -150,6 +153,7 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                         .then(if (entryRequester != null && index == active) Modifier.focusRequester(entryRequester) else Modifier)
                         .cancelRelocationOnFocusLoss()
                         .onFocusChanged { focus ->
+                            cardFocused = focus.isFocused
                             if (focus.isFocused) {
                                 focusedKey = item.presentationKey
                                 visibilityTrace("focus-enter")
@@ -248,11 +252,10 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                         }.width(cardWidth ?: if (portrait) layout.posterWidth else layout.landscapeWidth),
                     selected = item.presentationKey == model.selected?.presentationKey,
                     statusLabel = if (historyEntries && item.watchProgress?.let { it >= .95f } == true) "已看完" else null,
-                    secondaryAction = if (continueWatching) {
+                    secondaryAction = if (showDetailsAction) {
                         {
                             GlassAction("详情", Modifier.testTag("continue-details-$index")
                                 .focusRequester(detailsTarget).focusProperties { up = target }
-                                .alpha(if (showDetailsAction) 1f else 0f)
                                 .onFocusChanged {
                                     detailsFocused = it.isFocused
                                     if (it.isFocused) model.focusCoordinator.remember(route, region,

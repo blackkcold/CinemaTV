@@ -57,9 +57,21 @@ private fun catalogControls(rule: ComposeContentTestRule, activity: ComponentAct
             model.refreshCatalog()
             model.navigate(Page.MOVIES)
         }
-        rule.waitUntil(15000) { model.movieBrowse.pages == 1 && model.seriesBrowse.pages == 1 && !model.movieBrowse.loading }
+        rule.waitUntil(15000) {
+            model.page == Page.MOVIES && model.movieBrowse.pages == 1 && model.seriesBrowse.pages == 1 &&
+                !model.movieBrowse.loading
+        }
         rule.runOnIdle { assertEquals(2, model.browseMovies.size); assertTrue(model.movieBrowse.canLoadMore) }
         if (tv) {
+            // Model changes can settle before the Compose page and its focus effects.
+            // Wait passively for the actual page root and All filter focus before using D-pad.
+            rule.waitUntil(5_000) {
+                runCatching {
+                    rule.onNodeWithTag("tv-page-movies").assertExists()
+                    rule.onNodeWithText("全部").assertIsFocused()
+                    true
+                }.getOrDefault(false)
+            }
             // The first row's title must fit before focus scrolls the grid. Paging
             // above the grid previously pushed every portrait caption below screen.
             val caption = rule.onNodeWithText("Paging fixture movie 0", useUnmergedTree = true)
