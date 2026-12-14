@@ -89,9 +89,9 @@ private fun workNavigationScenario(rule: ComposeContentTestRule, activity: Compo
                 val region = if (tag.startsWith("work-seasons:")) "work-seasons" else "work-sources"
                 val id = tag.removePrefix("$region:")
                 val navigation = model.workNavigation!!
-                val items = if (region == "work-seasons") navigation.seasons
-                    else navigation.currentSeason?.sources.orEmpty()
-                val targetIndex = items.indexOfFirst { it.id == id }
+                val itemKeys = if (region == "work-seasons") navigation.seasons.map { it.id }
+                    else navigation.currentSeason?.sources?.map { it.id }.orEmpty()
+                val targetIndex = itemKeys.indexOf(id)
                 assertTrue("Requested $tag must remain in the current work projection", targetIndex >= 0)
                 var bookmark = model.focusCoordinator.last(model.focusRoute)
                 if (bookmark?.region != region) {
@@ -99,7 +99,7 @@ private fun workNavigationScenario(rule: ComposeContentTestRule, activity: Compo
                     rule.waitUntil(5_000) { model.focusCoordinator.last(model.focusRoute)?.region == region }
                     bookmark = model.focusCoordinator.last(model.focusRoute)
                 }
-                val currentIndex = items.indexOfFirst { it.id == bookmark?.itemKey }
+                val currentIndex = itemKeys.indexOf(bookmark?.itemKey)
                 assertTrue("D-pad must focus an item in $region before traversal", currentIndex >= 0)
                 val horizontal = if (targetIndex >= currentIndex) Key.DirectionRight else Key.DirectionLeft
                 repeat(kotlin.math.abs(targetIndex - currentIndex)) { remote(horizontal); rule.waitForIdle() }
