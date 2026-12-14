@@ -6,12 +6,16 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.cinematv.data.MediaItem
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -100,6 +104,70 @@ class TvPlayerBackLadderTest {
 
         assertEquals("A held Back hides the controls once", Page.PLAYER, model.page)
         rule.onNodeWithText("更多").assertDoesNotExist()
+    }
+
+    @Test fun playbackErrorKeepsFocusInRecoveryAndReturnsToSourceSearch() {
+        val source = model.repo.sources().first { it.key == "fixture" && it.enabled }
+        val token = java.util.UUID.randomUUID().toString()
+        val broken = MediaItem(
+            id = "broken-playback-$token",
+            title = "Broken playback fixture",
+            isTv = true,
+            source = source,
+            episodes = listOf("${server.base}/not-a-media-file/$token"),
+            episodeIds = listOf("broken-episode-$token"),
+            playlistKnown = true,
+        )
+        server.registerDetail(broken)
+        runBlocking {
+            model.repo.library.initialize()
+            model.repo.library.cacheItem(broken)
+            model.repo.library.saveProgress(broken, 5_000L, 0, 30_000L)
+        }
+        rule.runOnIdle { model.open(broken) }
+        rule.waitUntil(15_000) {
+            model.page == Page.DETAIL && model.selected?.id == broken.id &&
+                !model.detailLoading && model.selected?.episodes?.singleOrNull() == broken.episodes.single()
+        }
+        rule.onNodeWithTag("detail-play").assertIsFocused()
+        dpad(Key.DirectionCenter)
+        rule.waitUntil(20_000) {
+            model.page == Page.PLAYER && !model.failoverBusy &&
+                model.failoverMessage.startsWith("无法确认同一集")
+        }
+        val retry = rule.onNodeWithText("重试播放")
+        rule.waitUntil(5_000) { runCatching { retry.assertIsFocused(); true }.getOrDefault(false) }
+        retry.assertIsFocused()
+        rule.onNodeWithText("暂停").assertDoesNotExist()
+        rule.onNodeWithText("更多").assertDoesNotExist()
+        dpad(Key.DirectionLeft)
+        retry.assertIsFocused()
+        dpad(Key.DirectionRight)
+        retry.assertIsFocused()
+        dpad(Key.DirectionDown)
+        rule.onNodeWithText("返回换源").assertIsFocused()
+        dpad(Key.DirectionUp)
+        retry.assertIsFocused()
+        dpad(Key.DirectionDown)
+        rule.onNodeWithText("返回换源").assertIsFocused()
+        dpad(Key.DirectionCenter)
+
+        rule.waitUntil(15_000) {
+            model.page == Page.DETAIL && rule.onAllNodesWithTag("detail-source-search")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("detail-source-search").assertIsFocused()
+        rule.onNodeWithText("返回详情").assertExists()
+        back()
+        rule.waitUntil(5_000) {
+            model.page == Page.DETAIL && runCatching { rule.onNodeWithText("换源").assertIsFocused(); true }
+                .getOrDefault(false)
+        }
+        rule.onNodeWithText("换源").assertIsFocused()
+        rule.runOnIdle {
+            assertEquals("A failed, pre-frame playback attempt must keep the old checkpoint",
+                5_000L, model.repo.library.snapshot.progress(broken, 0)?.positionMs)
+        }
     }
 
     private fun openPlayer() {

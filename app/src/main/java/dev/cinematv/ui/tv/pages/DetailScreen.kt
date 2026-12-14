@@ -349,7 +349,8 @@ fun DetailScreen(model: CinemaViewModel) {
                 }
                 item(key = "more-source-search") { GlassAction(
                     if (model.alternativesLoading) "停止查找片源" else "查找其他片源",
-                    Modifier.focusRequester(sourceSearchFocus).fillMaxWidth().height(44.dp)) {
+                    Modifier.focusRequester(sourceSearchFocus).fillMaxWidth().height(44.dp)
+                        .testTag("detail-source-search")) {
                     if (model.alternativesLoading) model.cancelAlternativeSearch() else model.findAlternatives()
                 } }
                 if (moreFacts.isNotEmpty()) item(key = "more-facts") {
