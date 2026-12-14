@@ -164,7 +164,11 @@ private fun discoveryCatalogControls(rule: ComposeContentTestRule, activity: Com
 private fun libraryControls(rule: ComposeContentTestRule, activity: ComponentActivity, tv: Boolean) {
     val model = ViewModelProvider(activity)[CinemaViewModel::class.java]
     UiFixtureServer(activity).use { server ->
-        fun remote(key: Key) { rule.onRoot().performKeyInput { pressKey(key) } }
+        fun remote(key: Key) {
+            val dialogOpen = rule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()
+            val target = if (dialogOpen) rule.onNode(isDialog()) else rule.onRoot()
+            target.performKeyInput { pressKey(key) }
+        }
         val item = MediaItem("cleanup-${server.base}", "Cleanup fixture", isTv = true, seasonNumber = 1,
             source = TvSource("cleanup", "Offline fixture", "${server.base}/provider"),
             episodes = listOf("${server.base}/stream.mp4?episode=0", "${server.base}/stream.mp4?episode=1"),
@@ -239,7 +243,7 @@ private fun libraryControls(rule: ComposeContentTestRule, activity: ComponentAct
             rule.waitUntil(5_000) {
                 runCatching { rule.onNodeWithText("取消").assertIsFocused(); true }.getOrDefault(false)
             }
-        } else activate(rule.onNodeWithText("片库状态").performScrollTo(), false)
+        }
         val remove = rule.onNodeWithText(if (tv) "移除片库状态" else "移除片库状态（保留收藏和进度）")
         if (tv) {
             remote(Key.DirectionUp)
@@ -278,6 +282,8 @@ private fun libraryControls(rule: ComposeContentTestRule, activity: ComponentAct
             // Follow the remote path to reveal it; performScrollTo cannot locate an
             // uncomposed button. Focus also proves the new history reached the UI.
             rule.onNodeWithText("全部").assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+            rule.onNodeWithText("管理观看记录").assertIsFocused()
+            remote(Key.DirectionDown)
             rule.onNodeWithText(trigger).assertIsFocused()
         }
         openConfirmation()
