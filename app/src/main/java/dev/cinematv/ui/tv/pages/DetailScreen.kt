@@ -135,24 +135,27 @@ fun DetailScreen(model: CinemaViewModel) {
             fun isCurrentRequest() = request == workNavigationRequest && route == model.focusRoute &&
                 model.workNavigation?.workId == workId && model.selected?.presentationKey == openingItemKey &&
                 focusStillOnOpeningAction()
+            fun requestSeasonFocus() = isCurrentRequest() &&
+                registry.request(route, "work-seasons", seasonId)
             if (!isCurrentRequest()) return@launch
             state.scrollToItem(workNavigationIndex)
             // Try an already attached target immediately after scrolling. When the row is lazy and
             // still offscreen, wait on a bounded number of actual Compose frames and recheck both
             // route ownership and the live requester. A fixed 2s layout deadline can expire on a
             // slow 4K renderer even though the requested row is still being laid out.
-            if (registry.request(route, "work-seasons", seasonId)) return@launch
+            if (requestSeasonFocus()) return@launch
             var navigationLaidOut = state.layoutInfo.visibleItemsInfo.any { it.key == "work-navigation" }
             var frames = 0
             while (!navigationLaidOut && frames < 48) {
                 if (!isCurrentRequest()) return@launch
                 withFrameNanos { }
                 frames++
-                if (registry.request(route, "work-seasons", seasonId)) return@launch
+                if (!isCurrentRequest()) return@launch
+                if (requestSeasonFocus()) return@launch
                 navigationLaidOut = state.layoutInfo.visibleItemsInfo.any { it.key == "work-navigation" }
             }
             if (!navigationLaidOut || !isCurrentRequest()) return@launch
-            if (registry.request(route, "work-seasons", seasonId)) return@launch
+            if (requestSeasonFocus()) return@launch
 
             // An offscreen season may not have a live requester yet. The registry's lazy-region
             // fallback scrolls directly to the logical key, then waits for that item to attach.
@@ -162,8 +165,8 @@ fun DetailScreen(model: CinemaViewModel) {
                 else -> Unit
             }
             repeat(48) {
-                if (!isCurrentRequest() || registry.request(route, "work-seasons", seasonId))
-                    return@launch
+                if (!isCurrentRequest()) return@launch
+                if (requestSeasonFocus()) return@launch
                 withFrameNanos { }
             }
         }
