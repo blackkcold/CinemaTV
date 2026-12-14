@@ -219,6 +219,14 @@ class TvUiRegressionTest {
         screenshot("01-home")
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         rule.onNodeWithContentDescription(server.title(0)).assertIsFocused()
+        rule.onNodeWithTag("home-focused-summary-title", useUnmergedTree = true).assertTextEquals(server.title(0))
+        rule.runOnIdle { model.updateReducedMotion(false) }
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        rule.onNodeWithText("观看详情").assertIsFocused()
+        rule.runOnIdle { model.updateReducedMotion(true) }
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithContentDescription(server.title(0)).assertIsFocused()
+        rule.onNodeWithTag("home-focused-summary-title", useUnmergedTree = true).assertTextEquals(server.title(0))
         repeat(9) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
         val selected = server.title(9)
         rule.onNodeWithContentDescription(selected).assertIsFocused()
