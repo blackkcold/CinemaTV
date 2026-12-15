@@ -30,16 +30,19 @@ import kotlinx.coroutines.runBlocking
 class TvPlaybackPreflightUiTest {
     private val composeRule = createAndroidComposeRule<TvTestActivity>()
     private val isolatedPreferences = object : ExternalResource() {
-        override fun before() {
-            val settings = InstrumentationRegistry.getInstrumentation().targetContext
-                .getSharedPreferences("cinema_settings", 0)
-            check(settings.edit().clear().commit())
-        }
+        override fun before() = clearFixtureSettings()
+        override fun after() = clearFixtureSettings()
     }
     @get:Rule val activityRules: RuleChain = RuleChain.outerRule(isolatedPreferences).around(composeRule)
     private val rule get() = composeRule
     private val model get() = rule.activity.model
     private lateinit var fixture: UiFixtureServer
+
+    private fun clearFixtureSettings() {
+        val settings = InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences("cinema_settings", 0)
+        check(settings.edit().clear().commit())
+    }
 
     @Before fun connectSyntheticCatalog() {
         // This component lane runs in its own synthetic TvTestActivity. Clear prior test history
@@ -65,7 +68,17 @@ class TvPlaybackPreflightUiTest {
     }
 
     @After fun closeFixture() {
-        if (::fixture.isInitialized) fixture.close()
+        try {
+            if (::fixture.isInitialized) {
+                rule.runOnUiThread {
+                    model.cancelPlaybackPreflight()
+                    model.cancelPlaybackRecovery()
+                    model.repo.configureMetadata("", "")
+                }
+            }
+        } finally {
+            if (::fixture.isInitialized) fixture.close()
+        }
     }
 
     @Test fun manualCheckCanBeCancelledAndLeavingDetailCancelsPendingCheck() {
