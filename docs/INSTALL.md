@@ -11,7 +11,7 @@
 
 已公开 Stable `0.11.0 / code 21` 与 Dev `0.11.0-dev.1 / code 20` APK。Stable 更新清单已公开，但 2026年12月10日06:43:54 UTC 的清单已到期；过期仅阻止获取更新，不影响已安装 APK 使用，下一次 Stable 发布同时刷新清单。Dev 暂需手动下载，channel-dev 尚未公开。两者包含订阅设置与显式检查/下载更新功能，但 APK 或 feed 发布不代表生产安装全链路通过。两条线（`dev-compose` 与 `main`）都不包含豆瓣个人账号模块（已移除）。
 
-两通道同包名、同证书，不能并排安装。订阅选择不等于已安装通道，只有实际升级后才改变安装版本及图标。只接受更大的 versionCode：当前可从已发布 Dev code 20 覆盖升级到 Stable code 21；不能从 Stable code 21 反向覆盖安装 Dev code 20。计划中的 Dev code 22 发布后，可在相同签名条件下从 Stable code 21 升级；安装 code 22 后不能直接退回 Stable code 21，需等待更高 code 的 Stable 版本。不要为切换渠道先卸载。
+两通道同包名、同证书，不能并排安装。订阅选择不等于已安装通道，只有实际升级后才改变安装版本及图标。只接受更大的 versionCode：当前可从已发布 Dev code 20 覆盖升级到 Stable code 21；不能从 Stable code 21 反向覆盖安装 Dev code 20。正在准备的 Dev code 23 候选尚未发布。若它之后以相同生产签名发布，可从 Stable code 21 覆盖升级；安装 code 23 后不能直接退回 Stable code 21，需等待更高 code 的 Stable 版本。不要为切换渠道先卸载。
 
 Stable 未明确保存渠道选择时，升级 Dev 后默认渠道变为 Dev。已验证的是在 Dev 内明确选择 Stable 后重启保留，不是升级前明确偏好的迁移，也不代表所有设置或数据兼容。
 

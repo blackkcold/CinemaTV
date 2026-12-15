@@ -59,7 +59,7 @@ class ReleaseDocsTest(unittest.TestCase):
         for value in ('Stable 未明确保存渠道选择时',
                       '可从已发布 Dev code 20 覆盖升级到 Stable code 21',
                       '不能从 Stable code 21 反向覆盖安装 Dev code 20',
-                      '安装 code 22 后不能直接退回 Stable code 21', '卸载',
+                      '安装 code 23 后不能直接退回 Stable code 21', '卸载',
                       '升级前明确渠道偏好', 'code 20'):
             self.assertIn(value, install)
         channels = self.read('docs/UPDATE_CHANNELS.md')
@@ -82,6 +82,16 @@ class ReleaseDocsTest(unittest.TestCase):
                       '首帧后观察约 220ms', '不要求等待首帧',
                       'phone 93/93', 'tv4k 22/22', 'GitHub Pre-release',
                       '测试前置数据依赖', '清理合成数据后同包重测通过'):
+            self.assertIn(value, text)
+
+    def test_current_dev_candidate_is_not_mixed_with_unpublished_code22_record(self):
+        channels = self.read('docs/UPDATE_CHANNELS.md')
+        self.assertIn('0.13.0-dev.1 / code 23', channels)
+        self.assertIn('0.12.0-dev.1 / code 22', channels)
+        self.assertIn('not published', channels)
+        text = self.read('docs/releases/v0.13.0-dev.1.md')
+        for value in ('0.13.0-dev.1', 'code `23`', '候选准备', '未发布',
+                      'code `22` 已消费', '不使用生产签名'):
             self.assertIn(value, text)
 
     def test_dev_identity_and_acceptance_are_scoped(self):
