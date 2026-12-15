@@ -353,3 +353,48 @@ emulator capture and are not product performance acceptance. The screenshots sho
 controls and focus states; they do not establish physical television behavior, continuous
 hardware video decoding, frame rate, or the cause of any playback stall. This refresh changes
 visual baselines only and does not claim a green CI run.
+
+
+## Detail and settings refresh · 2026-12-15
+
+Only 03-detail.png and 11-settings.png are refreshed in both viewports from
+source d3f788942c3c2a6fb895697a0862fedfde5fc94d, tv-smoke run 49465993926
+(https://github.com/blackkcold/CinemaTV/actions/runs/49465993926).
+The tv1080 artifact is 16847240069 and the tv4k artifact is 16847450703.
+Their ZIP SHA-256 values were verified against the Actions digests:
+
+- tv1080: 37324267713a4ef77770f221ad813beee5d7e1af85678dff129284810c8131ee (26,631,862 bytes).
+- tv4k: 9af28b61c710a5e8e1a6a0a405fb84c3c21564d296997b58de3735e6c5c6330c (67,538,947 bytes).
+
+**The source run remains failed** because the golden comparison exceeded the unchanged limits on these two screens. The functional test lanes passed: tv1080 77/77 and tv4k 28/28. The reviewed screenshots do not retroactively make that run green. The other four screens remain byte-for-byte from the 2026-12-14 baseline, with their original per-screen provenance. Manifests retain the 2026-12-14 defaults for those unchanged rows and add 2026-12-15 source/run/artifact/hash provenance only to the two refreshed rows.
+
+The old-baseline comparison that triggered review was:
+
+| screen | tv1080 mean / changed | tv4k mean / changed |
+|---|---|---|
+| 03-detail.png | 0.036567 / 0.112473 | 0.035665 / 0.108098 |
+| 11-settings.png | 0.052271 / 0.105968 | 0.050958 / 0.098025 |
+
+Codex 主代理逐屏目视复核了两个视口的 960×540 并排图并批准这两屏。On detail, the preflight result and “检测当前集” action remain readable alongside the title, playback actions and episode rows. On settings, the six-group navigation and connection-service panel remain legible with no observed clipping, focus anomaly or overlap.
+
+Images use the existing RGB/LANCZOS 960×540 normalization with Pillow 11.3.0. No masks are baked into the PNGs; the pre-existing detail mask remains empty and the two settings mask rectangles keep their exact prior coordinates and size. Comparison thresholds remain mean ≤ 0.020 and changed ≤ 0.08. A fresh comparison against the refreshed baselines passes all six screens at each viewport; see the captured comparison reports.
+
+### Superseded 2026-12-14 per-screen records
+
+These records preserve the prior capture source and hashes after the two manifest rows were updated. The previous normalized baseline PNGs and manifests are copied to golden-review/pre-refresh-source/; the table retains the prior raw capture hashes and provenance.
+
+| viewport / screen | source | run | artifact | prior raw capture SHA-256 | prior baseline SHA-256 |
+|---|---|---:|---:|---|---|
+| tv1080/03-detail.png | a7afd12e4efe0fe628d44badc2af3f9833269552 | 49297029293 | 16757502115 | 5d225b89c031e00244e8d9d2397e9981a6fe90c9696bc44e7c8033482ba11aa4 | 1c6c15534399cb33f123ee427d19d541746c62db011679a5fcc8e4ed530fd479 |
+| tv1080/11-settings.png | a7afd12e4efe0fe628d44badc2af3f9833269552 | 49297029293 | 16757502115 | e2658eaf39d9ab240b28a8dfd641a2184758e08b456153ff67d0d824e203aad2 | 05fa222d3a48eec20b86c136872733b81e2191f13ebc325a2a6852b36a7998d1 |
+| tv4k/03-detail.png | a7afd12e4efe0fe628d44badc2af3f9833269552 | 49297029293 | 16759339066 | e8018d8983e96f9feed38c401b50499d3d8859f2a9b736520348f6e495b35f3e | 5a63d36f981e5f5c4e949e17a11b2377ed68128ff270f3140842807e6288ab5d |
+| tv4k/11-settings.png | a7afd12e4efe0fe628d44badc2af3f9833269552 | 49297029293 | 16759339066 | 00491a51dc7db700f306acf37e4cc08413debe9088d876aed167d7691fd6512e | 9b249c59d3736b4380cf35100c75638705d25ba76755e91eb7ca3c36a1ec0986 |
+
+### Refreshed 2026-12-15 per-screen captures
+
+| viewport / screen | source | run | artifact | raw size | raw capture SHA-256 | new baseline SHA-256 |
+|---|---|---:|---:|---|---|---|
+| tv1080/03-detail.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847240069 | 1920×1080 | 91c0a65c8d35ed207eb421d7dd596815185b3d8d582fd6869ca59dd11a778f38 | 84adffa6560721b78b54e30c2be24f9ee87d07d094be2b0eba14fa9f39ab2f37 |
+| tv1080/11-settings.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847240069 | 1920×1080 | dcb83ee2f66e7407eb93a59de4ea1d64e855fdc4abc898ac86abdd93899a7614 | fa73c8b8f7f583a0d7619f578698714874f54ccf99b65f02f7eb6349c5e5ac36 |
+| tv4k/03-detail.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847450703 | 3840×2160 | 7df182084c4b7b9bdab643a0112626d939674f6c4c3b3f532946479690b647ab | 613e1d1a385a1d71a606056c8bb9f5573e2bd56156272126abc862157b7d7ff3 |
+| tv4k/11-settings.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847450703 | 3840×2160 | db956bfbfb3db385e53c77e9036aa80ab5c9eed86a85dddcdc495e2cc6ac0339 | 6acd67aa58243b2b5e4448bf6304b96175e22e9508ee3ceb06632a8d074a008d |
