@@ -37,12 +37,12 @@ class MobileUpdateSettingsTest {
         rule.onNodeWithTag("update-status").assertTextContains("不会降级", substring = true)
         rule.onNodeWithTag("update-check").assertDoesNotExist()
         rule.onNodeWithTag("update-install").assertDoesNotExist()
-        rule.onNodeWithTag("update-unavailable").assertIsDisplayed()
+        rule.onNodeWithTag("update-unavailable").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("打开精选").performClick()
         rule.onNodeWithTag("update-settings").assertDoesNotExist()
         openUpdateSettings()
         // The mobile glass wrapper owns the test tag; its child button owns text semantics.
-        rule.onNodeWithText("✓ 稳定版", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("✓ 稳定版", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         rule.runOnIdle {
             assertEquals("stable", rule.activity.getSharedPreferences("cinematv_updates", 0).getString("channel", null))
             assertFalse(updates.enabled)
