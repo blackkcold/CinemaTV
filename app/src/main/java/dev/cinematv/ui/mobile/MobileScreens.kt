@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
@@ -55,6 +56,7 @@ import coil3.compose.AsyncImage
 import dev.cinematv.ui.icons.CinemaIcon
 import dev.cinematv.ui.icons.CinemaSymbol
 import dev.cinematv.CinemaViewModel
+import dev.cinematv.ConnectionAction
 import dev.cinematv.ConnectionCopy
 import dev.cinematv.Page
 import dev.cinematv.data.LibraryStatus
@@ -75,6 +77,12 @@ import dev.cinematv.ui.shared.ManualWorkAssociationPanel
 import dev.cinematv.ui.shared.WorkNavigationPanel
 import dev.cinematv.ui.shared.TmdbLogo
 import dev.cinematv.ui.shared.CinemaBrandStartup
+import dev.cinematv.ui.shared.NativeSettingsSection
+import dev.cinematv.ui.shared.openSettingsTask
+import dev.cinematv.domain.navigation.SettingsDestination
+import dev.cinematv.domain.navigation.SettingsTarget
+import dev.cinematv.domain.navigation.SettingsReturnAnchor
+import dev.cinematv.playback.SmartPlaybackPreference
 import androidx.compose.ui.platform.LocalUriHandler
 import dev.cinematv.ui.CinemaBackdrop
 import dev.cinematv.ui.Ink
@@ -105,7 +113,7 @@ fun MobileRootApp(model: CinemaViewModel) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         CinemaBrandStartup(Modifier.width(140.dp).height(34.dp))
                     }
-                    IconButton(onClick = { model.navigate(Page.SETTINGS) }, modifier = Modifier.semantics { contentDescription = "打开设置" }) {
+                    IconButton(onClick = { model.openSettingsTask(SettingsTarget.SERVER_CONNECTION) }, modifier = Modifier.semantics { contentDescription = "打开设置" }) {
                         CinemaIcon(CinemaSymbol.Settings, selected = page == Page.SETTINGS)
                     }
                 }
@@ -231,6 +239,7 @@ private fun MobileRail(title: String, items: List<MediaItem>, model: CinemaViewM
 @Composable
 private fun MobileHome(model: CinemaViewModel) {
     val hero = model.featured.firstOrNull()
+    val emptyAction = ConnectionCopy.action(model.connectionState, model.sourceCapabilities)
     LazyColumn(verticalArrangement = Arrangement.spacedBy(22.dp),
         contentPadding = PaddingValues(bottom = 26.dp)) {
         item {
@@ -243,18 +252,40 @@ private fun MobileHome(model: CinemaViewModel) {
                         Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("CINEMA TV", color = Accent, fontWeight = FontWeight.Bold,
-                            letterSpacing = 3.sp, fontSize = 12.sp)
-                        Text(hero?.title ?: "CinemaTV", color = Ivory,
-                            fontSize = 35.sp, fontWeight = FontWeight.Bold, maxLines = 2)
-                        Text(listOfNotNull(hero?.year, hero?.category)
-                            .filter(String::isNotBlank).joinToString(" · "), color = Muted)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MobileGlassButton(onClick = {
-                                if (hero != null) model.open(hero) else model.navigate(Page.SETTINGS)
-                            }) { Text("查看影片") }
-                            MobileGlassOutlinedButton(onClick = { model.navigate(Page.SEARCH) }) {
-                                Text("搜索")
+                        if (hero != null) {
+                            Text("CINEMA TV", color = Accent, fontWeight = FontWeight.Bold,
+                                letterSpacing = 3.sp, fontSize = 12.sp)
+                            Text(hero.title, color = Ivory,
+                                fontSize = 35.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                            Text(listOf(hero.year, hero.category).filter(String::isNotBlank)
+                                .joinToString(" · "), color = Muted)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                MobileGlassButton(onClick = { model.open(hero) }) { Text("查看影片") }
+                                MobileGlassOutlinedButton(onClick = { model.navigate(Page.SEARCH) }) {
+                                    Text("搜索")
+                                }
+                            }
+                        } else {
+                            Text("CINEMA TV", color = Accent, fontWeight = FontWeight.Bold,
+                                letterSpacing = 3.sp, fontSize = 12.sp)
+                            Text("开始使用 CinemaTV", color = Ivory,
+                                fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                            Text(ConnectionCopy.summary(model.connectionState, model.sourceCapabilities),
+                                color = Muted, modifier = Modifier.testTag("mobile-home-connection-state"))
+                            when (emptyAction) {
+                                ConnectionAction.EDIT_CONNECTION -> MobileGlassButton(
+                                    onClick = { model.openSettingsTask(SettingsTarget.SERVER_CONNECTION) }
+                                ) { Text("连接影视服务") }
+                                ConnectionAction.EDIT_SOURCES -> MobileGlassButton(
+                                    onClick = { model.openSettingsTask(SettingsTarget.VOD_SOURCES) }
+                                ) { Text("添加点播源") }
+                                ConnectionAction.SEARCH -> MobileGlassButton(
+                                    onClick = { model.navigate(Page.SEARCH) }
+                                ) { Text("开始找片") }
+                                ConnectionAction.OPEN_LIVE -> MobileGlassOutlinedButton(
+                                    onClick = { model.navigate(Page.LIVE) }
+                                ) { Text("打开直播") }
+                                ConnectionAction.WAIT -> Text("正在连接，请稍候…", color = Muted)
                             }
                         }
                     }
@@ -418,6 +449,20 @@ private fun MobileDetail(model: CinemaViewModel) {
     val item = model.selected ?: return
     val resumeEpisode = item.lastEpisode.coerceIn(0, (item.episodes.size - 1).coerceAtLeast(0))
     val resumeProgress = model.episodeProgress(resumeEpisode)
+    LaunchedEffect(item.presentationKey, MediaDomainMapper.versionId(item), model.detailLoading,
+        item.episodes.size, resumeEpisode, model.playbackPreflightEnabled, model.smartPlaybackPreference) {
+        if (!model.detailLoading && item.episodes.isNotEmpty() && model.playbackPreflightEnabled &&
+            model.smartPlaybackPreference != SmartPlaybackPreference.MANUAL) {
+            model.preflightEpisode(resumeEpisode)
+        } else {
+            model.cancelPlaybackPreflight()
+        }
+    }
+    DisposableEffect(model, item.presentationKey) {
+        onDispose { model.cancelPlaybackPreflight() }
+    }
+    val availability = model.playbackAvailability
+    val availabilityMatchesResume = availability.episodeIndex == resumeEpisode
     val playLabel = when {
         resumeProgress?.completed == true -> "重新播放"
         (resumeProgress?.positionMs ?: 0L) > 0L -> "继续播放"
@@ -467,10 +512,42 @@ private fun MobileDetail(model: CinemaViewModel) {
                 TextButton(onClick = { model.playEpisode(resumeEpisode, EpisodePlaybackAction.RESTART) },
                     modifier = Modifier.testTag("mobile-play-restart")) { Text("从头播放") }
             }
-            MobileGlassOutlinedButton(onClick = { showAlternates = !showAlternates; model.findAlternatives() }) {
-                Text("选择来源")
+            if (item.episodes.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().testTag("mobile-preflight-status"),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (availabilityMatchesResume && availability.label.isNotBlank())
+                            "${availability.sourceName.ifBlank { item.source?.name.orEmpty() }} · ${availability.label}"
+                        else "当前集可直接播放；检测只提供地址响应提示",
+                        Modifier.weight(1f), color = Muted, fontSize = 12.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                    TextButton(
+                        onClick = {
+                            if (availabilityMatchesResume && availability.isChecking) model.cancelPlaybackPreflight()
+                            else model.preflightEpisode(resumeEpisode, userInitiated = true)
+                        },
+                        modifier = Modifier.testTag("mobile-preflight-toggle")
+                    ) {
+                        Text(if (availabilityMatchesResume && availability.isChecking) "取消检测" else "检测当前集")
+                    }
+                }
+            }
+            MobileGlassOutlinedButton(onClick = {
+                if (showAlternates) model.cancelAlternativeSearch() else model.findAlternatives()
+                showAlternates = !showAlternates
+            }) {
+                Text(if (showAlternates) "收起来源" else "选择来源")
             }
             if (showAlternates) {
+                if (model.alternativesLoading) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().testTag("mobile-alternatives-loading"))
+                    Text("正在查找可确认的其他来源…", color = Muted, fontSize = 13.sp)
+                }
+                if (model.alternativesError.isNotBlank()) {
+                    Text(model.alternativesError, color = Muted, fontSize = 13.sp,
+                        modifier = Modifier.testTag("mobile-alternatives-status"))
+                }
                 // Version identity, not the provider URL, and a readable label per version.
                 sourceOptionLabels(model.alternatives.distinctBy { MediaDomainMapper.versionId(it) })
                     .forEach { (alternate, label) ->
@@ -478,6 +555,9 @@ private fun MobileDetail(model: CinemaViewModel) {
                         // Same bounded entry as TV: switching keeps every confirmed candidate.
                         TextButton(onClick = { model.selectDetailSource(versionId) }) { Text(label) }
                     }
+                if (!model.alternativesLoading && model.alternativesError.isBlank() && model.alternatives.isEmpty()) {
+                    Text("尚无其他来源", color = Muted, fontSize = 13.sp)
+                }
             }
             WorkNavigationPanel(model, tv = false)
             ManualWorkAssociationPanel(model, tv = false)
@@ -562,6 +642,21 @@ private fun MobileLive(model: CinemaViewModel) {
     }
     Column(Modifier.fillMaxSize()) {
         MobileHeading("直播电视", "M3U 频道 · XMLTV 节目单")
+        if (model.liveSources.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("添加一个直播源后，这里会显示频道和节目单。", color = Muted, fontSize = 13.sp)
+                MobileGlassButton(
+                    onClick = {
+                        model.openSettingsTask(
+                            SettingsTarget.LIVE_SUBSCRIPTION,
+                            SettingsReturnAnchor.LIVE
+                        )
+                    },
+                    modifier = Modifier.testTag("mobile-live-add-subscription")
+                ) { Text("添加直播") }
+            }
+        }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(model.liveSources, key = { it.url }) { source ->
@@ -622,98 +717,292 @@ private fun MobileSettings(model: CinemaViewModel) {
     if (recommendationOpen) dev.cinematv.ui.recommendation.RecommendationDashboardDialog(
         model.recommendationSnapshots, tv = false, onDismiss = { recommendationOpen = false },
         onOpenItem = { recommendationOpen = false; model.open(it) })
+    val route = model.settingsDestination
+    val section = NativeSettingsSection.fromDomain(route.section)
+    val target = route.target
+    var metadataAdvancedOpen by rememberSaveable { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("CinemaTV 设置", fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        dev.cinematv.ui.update.UpdateSettings(tv = false)
-        HorizontalDivider(color = stroke)
-        dev.cinematv.ui.diagnostics.DiagnosticsSection(tv = false)
-        MobileGlassOutlinedButton(onClick = { recommendationOpen = true }, modifier = Modifier.testTag("recommendation-dashboard-open")) {
-            Text("本地推荐看板")
-        }
-        Text("LibreTV 服务器", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-        MobileField("服务器 URL", model.serverAddress, { model.serverAddress = it })
-        MobileGlassButton(onClick = { model.connect() }, modifier = Modifier.fillMaxWidth()) {
-            Text("连接 / 刷新")
-        }
-        if (model.passwordRequired && !model.authorized) {
-            MobileField("服务器密码", model.password, { model.password = it }, secret = true)
-            MobileGlassButton(onClick = { model.login() }) { Text("登录 LibreTV") }
-        }
-        Text(ConnectionCopy.summary(model.connectionState), color = Accent)
-        HorizontalDivider(color = stroke)
-        MobileGlassOutlinedButton(onClick = { subscriptionsOpen = true },
-            modifier = Modifier.testTag("source-subscriptions-open")) { Text("片源列表订阅") }
-        Text("添加点播源", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        MobileField("名称", model.sourceName, { model.sourceName = it })
-        MobileField("Apple CMS API URL", model.sourceAddress, { model.sourceAddress = it })
-        MobileGlassOutlinedButton(onClick = { model.addSource(false) }) { Text("添加点播源") }
-        model.sources.forEach { source ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(source.name, Modifier.weight(1f), maxLines = 1)
-                TextButton(onClick = { model.probeSource(source) }) { Text("检测") }
-                TextButton(onClick = { model.toggleSource(source) }) {
-                    Text(if (source.enabled) "停用" else "启用")
-                }
+
+    fun selectSection(next: NativeSettingsSection) {
+        model.setSettingsDestination(next.destination(anchor = route.returnAnchor))
+    }
+    fun selectTarget(next: SettingsTarget) {
+        model.setSettingsDestination(SettingsDestination(next.section, next, route.returnAnchor))
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { model.closeSettings() }) { Text("← 返回") }
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text("CinemaTV 设置", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(ConnectionCopy.summary(model.connectionState, model.sourceCapabilities),
+                    color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        HorizontalDivider(color = stroke)
-        Text("直播订阅", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        MobileField("直播源名称", model.liveName, { model.liveName = it })
-        MobileField("M3U URL", model.liveAddress, { model.liveAddress = it })
-        MobileField("XMLTV URL（可选）", model.liveEpg, { model.liveEpg = it })
-        MobileGlassOutlinedButton(onClick = { model.addSource(true) }) { Text("添加直播订阅") }
-        HorizontalDivider(color = stroke)
-        Text("高清剧照 BFF（可选）", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        MobileField("BFF 地址", model.metadataAddress, { model.metadataAddress = it })
-        MobileField("BFF Token（不持久保存）", model.metadataAccessToken,
-            { model.metadataAccessToken = it }, secret = true)
-        MobileGlassOutlinedButton(onClick = { model.configureMetadata() }) { Text("保存元数据连接") }
-        HorizontalDivider(color = stroke)
-        Text("画面与动效", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("减少动态效果", Modifier.weight(1f))
-            Switch(checked = model.reducedMotion, onCheckedChange = model::updateReducedMotion)
-        }
-        Text("玻璃材质", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        Column(Modifier.fillMaxWidth().selectableGroup()) {
-            GlassQuality.entries.forEach { quality ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .testTag("mobile-glass-quality-${quality.name}")
-                    .selectable(selected = model.glassQuality == quality, role = Role.RadioButton,
-                        onClick = { model.updateGlassQuality(quality) }),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = model.glassQuality == quality, onClick = null)
-                    Text(quality.title, Modifier.padding(start = 10.dp))
-                }
+        ScrollableTabRow(selectedTabIndex = section.index, edgePadding = 12.dp,
+            modifier = Modifier.testTag("mobile-settings-groups")) {
+            NativeSettingsSection.entries.forEach { item ->
+                Tab(selected = section == item, onClick = { selectSection(item) },
+                    modifier = Modifier.testTag("mobile-settings-group:${item.wireName}"),
+                    text = { Text(item.title, maxLines = 1, fontSize = 12.sp) })
             }
         }
-        HorizontalDivider(color = stroke)
-        Text("评分来源", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-        Column(Modifier.fillMaxWidth().selectableGroup()) {
-            listOf("" to "自动", "douban" to "豆瓣", "tmdb" to "TMDB").forEach { (value, label) ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .testTag("mobile-primary-rating-${value.ifBlank { "auto" }}")
-                    .selectable(selected = model.primaryRatingSource == value, role = Role.RadioButton,
-                        onClick = { model.updatePrimaryRatingSource(value) }),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = model.primaryRatingSource == value, onClick = null)
-                    Text(label, Modifier.padding(start = 10.dp))
-                }
+
+        val options = when (section) {
+            NativeSettingsSection.CONNECTION -> listOf(SettingsTarget.SERVER_CONNECTION to "服务器")
+            NativeSettingsSection.SOURCES -> listOf(
+                SettingsTarget.VOD_SOURCES to "点播源",
+                SettingsTarget.LIVE_SUBSCRIPTION to "直播订阅",
+                SettingsTarget.SOURCE_LIST_SUBSCRIPTIONS to "列表订阅"
+            )
+            NativeSettingsSection.PLAYBACK -> listOf(SettingsTarget.SMART_PLAYBACK to "智能换源")
+            NativeSettingsSection.DISPLAY -> listOf(SettingsTarget.DISPLAY_MOTION to "画面与动效")
+            NativeSettingsSection.LIBRARY -> listOf(
+                SettingsTarget.LIBRARY_MANAGEMENT to "观看记录",
+                SettingsTarget.RECOMMENDATIONS to "推荐看板"
+            )
+            NativeSettingsSection.HELP -> listOf(
+                SettingsTarget.UPDATES to "更新与关于",
+                SettingsTarget.DIAGNOSTICS to "诊断"
+            )
+        }
+        if (options.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .testTag("mobile-settings-target-navigation"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (option, label) ->
+                FilterChip(selected = target == option,
+                    onClick = { selectTarget(option) },
+                    modifier = Modifier.testTag("mobile-settings-target:${option.name.lowercase()}"),
+                    label = { Text(label) })
             }
         }
-        Text("设备策略：${LocalTvEffects.current.glass.title}。${LocalGlassStatus.current}",
-            color = Muted, fontSize = 13.sp)
-        Text("首页头图区可使用实时 Compose 背景材质。本页及其他未接入背景采样的区域、独立弹窗和视频控件使用基础材质。",
-            color = Muted, fontSize = 12.sp)
-        Text("普通模糊需 Android 12 及以上，完整光学需 Android 13 及以上并手动选择。省电、低内存、热压或效果失败时可临时回落，不改保存选择；减少动态只停用动效。",
-            color = Muted, fontSize = 12.sp)
-        if (model.metadataAddress.isNotBlank()) TmdbLogo()
-        TextButton(onClick = { uriHandler.openUri("https://www.themoviedb.org") }) { Text("TMDB 官网") }
-        Text("TMDB 元数据与图像（配置后）。This product uses the TMDB API but is not endorsed or certified by TMDB.", color = Muted, fontSize = 12.sp)
-        Text("仅连接自行部署且有合法访问权限的服务器和片源。",
-            color = Muted, fontSize = 12.sp)
+
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 15.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (target) {
+                SettingsTarget.OVERVIEW, SettingsTarget.SERVER_CONNECTION -> {
+                    Column(Modifier.testTag("mobile-settings-content:connection"),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("LibreTV 服务器", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        MobileField("服务器 URL", model.serverAddress, { model.serverAddress = it })
+                        MobileGlassButton(onClick = { model.connect() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (model.busy) "正在连接…" else "连接 / 刷新")
+                        }
+                        if (model.passwordRequired && !model.authorized) {
+                            MobileField("服务器密码", model.password, { model.password = it }, secret = true)
+                            MobileGlassButton(onClick = { model.login() }, modifier = Modifier.fillMaxWidth()) {
+                                Text("登录 LibreTV")
+                            }
+                        }
+                        when {
+                            model.sourceCapabilities.canSearchVod -> MobileGlassButton(
+                                onClick = { model.navigate(Page.SEARCH) }, modifier = Modifier.fillMaxWidth()
+                            ) { Text("开始找片") }
+                            model.sourceCapabilities.canOpenLive -> MobileGlassOutlinedButton(
+                                onClick = { model.navigate(Page.LIVE) }, modifier = Modifier.fillMaxWidth()
+                            ) { Text("打开直播 · 添加点播源") }
+                            else -> MobileGlassOutlinedButton(
+                                onClick = { selectTarget(SettingsTarget.VOD_SOURCES) }, modifier = Modifier.fillMaxWidth()
+                            ) { Text("添加点播源") }
+                        }
+                        HorizontalDivider(color = stroke)
+                        TextButton(onClick = { metadataAdvancedOpen = !metadataAdvancedOpen },
+                            modifier = Modifier.testTag("mobile-metadata-advanced")) {
+                            Text(if (metadataAdvancedOpen) "收起高级元数据设置" else "高级元数据设置（可选）")
+                        }
+                        if (metadataAdvancedOpen) {
+                            Text("高清剧照服务仅用于补充公开作品资料，可留空。", color = Muted, fontSize = 12.sp)
+                            MobileField("BFF 地址", model.metadataAddress, { model.metadataAddress = it })
+                            MobileField("BFF Token（不持久保存）", model.metadataAccessToken,
+                                { model.metadataAccessToken = it }, secret = true)
+                            MobileGlassOutlinedButton(onClick = { model.configureMetadata() }) {
+                                Text("保存元数据连接")
+                            }
+                        }
+                    }
+                }
+                SettingsTarget.VOD_SOURCES -> {
+                    Column(Modifier.testTag("mobile-settings-content:sources"),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("点播片源", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text("添加你有权使用的 CMS API；检测只检查连接状态。", color = Muted, fontSize = 12.sp)
+                        MobileField("名称", model.sourceName, { model.sourceName = it })
+                        MobileField("Apple CMS API URL", model.sourceAddress, { model.sourceAddress = it })
+                        MobileGlassButton(onClick = { model.addSource(false) }) { Text("添加点播源") }
+                        model.sources.forEach { source ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(source.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(if (source.enabled) "已启用" else "已停用", color = Muted, fontSize = 11.sp)
+                                    model.sourceProbes[source.url]?.let { probe ->
+                                        Text(
+                                            when {
+                                                probe.message == "检测中…" -> "正在检测接口…"
+                                                probe.reachable -> "接口可用 · ${probe.latencyMs} ms"
+                                                else -> "检测未通过 · ${probe.message}"
+                                            },
+                                            color = if (probe.reachable) Accent else Muted,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.testTag("mobile-source-probe-result:${source.url.hashCode()}")
+                                        )
+                                    }
+                                }
+                                TextButton(onClick = { model.probeSource(source) }) { Text("检测") }
+                                TextButton(onClick = { model.toggleSource(source) }) {
+                                    Text(if (source.enabled) "停用" else "启用")
+                                }
+                            }
+                        }
+                        if (model.sources.isEmpty()) Text("还没有点播源。添加后即可搜索片名。", color = Muted)
+                    }
+                }
+                SettingsTarget.LIVE_SUBSCRIPTION -> {
+                    Column(Modifier.testTag("mobile-settings-content:live"),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("添加直播订阅", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        MobileField("直播源名称", model.liveName, { model.liveName = it })
+                        MobileField("M3U 订阅 URL", model.liveAddress, { model.liveAddress = it })
+                        MobileField("XMLTV 节目单 URL（可选）", model.liveEpg, { model.liveEpg = it })
+                        MobileGlassButton(onClick = { model.addSource(true) }) { Text("添加直播订阅") }
+                        if (model.liveSources.isEmpty()) Text("添加后可从直播页查看频道；返回键会回到原页面。", color = Muted)
+                        else {
+                            Text("已添加直播源", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            model.liveSources.forEach { Text(it.name, color = Muted) }
+                        }
+                    }
+                }
+                SettingsTarget.SOURCE_LIST_SUBSCRIPTIONS -> {
+                    Column(Modifier.testTag("mobile-settings-content:subscriptions"),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("片源列表订阅", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text("从列表订阅中导入或管理片源。", color = Muted)
+                        MobileGlassButton(onClick = { subscriptionsOpen = true },
+                            modifier = Modifier.testTag("source-subscriptions-open")) { Text("管理列表订阅") }
+                    }
+                }
+                SettingsTarget.SMART_PLAYBACK -> {
+                    Column(Modifier.testTag("mobile-settings-content:playback"),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("换源偏好", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                            .testTag("mobile-playback-preflight-enabled"),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("进入详情时检查当前集", fontWeight = FontWeight.SemiBold)
+                                Text("只读检测地址响应，不会保证解码成功，也不会拦住播放。",
+                                    color = Muted, fontSize = 12.sp)
+                            }
+                            Switch(checked = model.playbackPreflightEnabled,
+                                onCheckedChange = model::updatePlaybackPreflightEnabled)
+                        }
+                        val selectedPreferenceLabel = when (model.smartPlaybackPreference) {
+                            SmartPlaybackPreference.AUTO -> "自动尝试其他来源"
+                            SmartPlaybackPreference.ASK -> "故障时先询问"
+                            SmartPlaybackPreference.MANUAL -> "只手动换源"
+                        }
+                        Text("当前选择：$selectedPreferenceLabel",
+                            Modifier.testTag("mobile-smart-playback-current-choice"),
+                            fontWeight = FontWeight.SemiBold)
+                        SmartPlaybackPreference.entries.forEach { preference ->
+                            val label = when (preference) {
+                                SmartPlaybackPreference.AUTO -> "自动尝试其他来源"
+                                SmartPlaybackPreference.ASK -> "故障时先询问"
+                                SmartPlaybackPreference.MANUAL -> "只手动换源"
+                            }
+                            val detail = when (preference) {
+                                SmartPlaybackPreference.AUTO -> "开始播放前自动尝试已确认的同集来源；播放中只使用你确认过的来源。"
+                                SmartPlaybackPreference.ASK -> "故障时列出可能的同集来源，由你决定是否切换。"
+                                SmartPlaybackPreference.MANUAL -> "只重试当前来源；如需换源，请从详情页手动选择。"
+                            }
+                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                .testTag("mobile-smart-playback-${preference.name.lowercase()}")
+                                .selectable(selected = model.smartPlaybackPreference == preference,
+                                    role = Role.RadioButton,
+                                    onClick = { model.updateSmartPlaybackPreference(preference) }),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = model.smartPlaybackPreference == preference, onClick = null)
+                                Column(Modifier.padding(start = 8.dp)) {
+                                    Text(label, fontWeight = FontWeight.SemiBold)
+                                    Text(detail, color = Muted, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                SettingsTarget.DISPLAY_MOTION -> {
+                    Column(Modifier.testTag("mobile-settings-content:display"),
+                        verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Text("画面与动效", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("减少动态效果", Modifier.weight(1f))
+                            Switch(checked = model.reducedMotion, onCheckedChange = model::updateReducedMotion)
+                        }
+                        Text("玻璃材质", fontWeight = FontWeight.SemiBold)
+                        Column(Modifier.fillMaxWidth().selectableGroup()) {
+                            GlassQuality.entries.forEach { quality ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .testTag("mobile-glass-quality-${quality.name}")
+                                    .selectable(selected = model.glassQuality == quality, role = Role.RadioButton,
+                                        onClick = { model.updateGlassQuality(quality) }),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = model.glassQuality == quality, onClick = null)
+                                    Text(quality.title, Modifier.padding(start = 10.dp))
+                                }
+                            }
+                        }
+                        Text("设备策略：${LocalTvEffects.current.glass.title}。${LocalGlassStatus.current}",
+                            color = Muted, fontSize = 13.sp)
+                        Text("普通模糊需 Android 12 及以上，完整光学需 Android 13 及以上并手动选择。省电、低内存或效果失败时可临时回落，不改保存选择。",
+                            color = Muted, fontSize = 12.sp)
+                    }
+                }
+                SettingsTarget.LIBRARY_MANAGEMENT -> {
+                    Column(Modifier.testTag("mobile-settings-content:library"),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("片库与观看记录", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text("收藏、观看进度和续播记录保存在本机。", color = Muted)
+                        MobileGlassButton(onClick = { model.navigate(Page.LIBRARY) },
+                            modifier = Modifier.testTag("mobile-settings-open-library")) { Text("打开我的片库") }
+                        Text("评分来源", fontWeight = FontWeight.SemiBold)
+                        Column(Modifier.fillMaxWidth().selectableGroup()) {
+                            listOf("" to "自动", "douban" to "豆瓣", "tmdb" to "TMDB").forEach { (value, label) ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .testTag("mobile-primary-rating-${value.ifBlank { "auto" }}")
+                                    .selectable(selected = model.primaryRatingSource == value, role = Role.RadioButton,
+                                        onClick = { model.updatePrimaryRatingSource(value) }),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = model.primaryRatingSource == value, onClick = null)
+                                    Text(label, Modifier.padding(start = 10.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+                SettingsTarget.RECOMMENDATIONS -> {
+                    Column(Modifier.testTag("mobile-settings-content:recommendations"),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("本地推荐看板", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text("根据本机片库和观看记录汇总，不会上传个人观看记录。", color = Muted)
+                        MobileGlassButton(onClick = { recommendationOpen = true },
+                            modifier = Modifier.testTag("recommendation-dashboard-open")) { Text("打开推荐看板") }
+                    }
+                }
+                SettingsTarget.UPDATES -> {
+                    Column(Modifier.testTag("mobile-settings-content:help"),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        dev.cinematv.ui.update.UpdateSettings(tv = false)
+                        if (model.metadataAddress.isNotBlank()) TmdbLogo()
+                        TextButton(onClick = { uriHandler.openUri("https://www.themoviedb.org") }) { Text("TMDB 官网") }
+                        Text("TMDB 元数据与图像（配置后）。This product uses the TMDB API but is not endorsed or certified by TMDB.",
+                            color = Muted, fontSize = 12.sp)
+                    }
+                }
+                SettingsTarget.DIAGNOSTICS -> dev.cinematv.ui.diagnostics.DiagnosticsSection(tv = false)
+            }
+            Text("仅连接自行部署且有合法访问权限的服务器和片源。", color = Muted, fontSize = 12.sp)
+        }
     }
 }
