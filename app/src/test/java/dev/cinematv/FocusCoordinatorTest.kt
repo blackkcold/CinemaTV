@@ -54,4 +54,22 @@ class FocusCoordinatorTest {
         assertEquals("movie-6", memory.restore("HOME", "rail:featured"))
         assertEquals("rail:featured", memory.last("HOME")?.region)
     }
+
+    @Test fun forgetBookmarkResetsOneRouteFocusButKeepsScrollAndOtherRoutes() {
+        val memory = FocusCoordinator()
+        memory.remember("SETTINGS", "settings-menu", "5")
+        memory.remember("SETTINGS", "settings-target", "UPDATES")
+        memory.saveScroll("SETTINGS", "settings:UPDATES", 4, 80)
+        memory.remember("HOME", "hero", "primary")
+        memory.saveScroll("HOME", "page", 2, 30)
+
+        memory.forgetBookmark("SETTINGS")
+
+        assertNull(memory.last("SETTINGS"))
+        assertNull(memory.restore("SETTINGS", "settings-menu"))
+        assertNull(memory.restore("SETTINGS", "settings-target"))
+        assertEquals(FocusCoordinator.ScrollPosition(4, 80), memory.scroll("SETTINGS", "settings:UPDATES"))
+        assertEquals("primary", memory.restore("HOME", "hero"))
+        assertEquals(FocusCoordinator.ScrollPosition(2, 30), memory.scroll("HOME", "page"))
+    }
 }

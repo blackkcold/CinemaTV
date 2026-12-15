@@ -1276,6 +1276,11 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val returnAnchor = if (page == Page.SETTINGS) settingsDestination.returnAnchor else settingsAnchorFor(page)
         settingsDestinationState = destination.copy(returnAnchor = returnAnchor)
         if (page == Page.SETTINGS) return
+        // A settings bookmark belongs to the previous settings visit. The selected
+        // destination supplies this visit's landing point; retaining the old section
+        // bookmark can focus HELP while the destination has reset to CONNECTION. Keep
+        // settings scroll offsets and every other route's focus memory intact.
+        focusCoordinator.forgetBookmark(Page.SETTINGS.name)
         resetPlaybackPreflight()
         if (page == Page.DETAIL) invalidateDetailRequests()
         invalidatePlayback()
