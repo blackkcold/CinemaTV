@@ -9,18 +9,37 @@ class PlaybackSession internal constructor(
     val item: MediaItem?,
     val url: String,
     val episodeIndex: Int,
-    val autoPlay: Boolean = true
+    val autoPlay: Boolean = true,
+    val initialPositionMs: Long = 0L,
+    val sourceSelectionLocked: Boolean = false,
 ) {
     @Volatile internal var hasRenderedFirstFrame: Boolean = false
         private set
+    /** A saved resume offset is a promise; never discard it before a frame or verified timeline. */
+    val resumePositionLocked: Boolean = initialPositionMs > 0L
 
-    internal fun markRenderedFirstFrame() { hasRenderedFirstFrame = true }
+    internal fun markRenderedFirstFrame(): Boolean {
+        if (hasRenderedFirstFrame) return false
+        hasRenderedFirstFrame = true
+        return true
+    }
 
     internal var resumeOnReplacement: Boolean = autoPlay
         private set
+    @Volatile private var recoveryIntentFrozen: Boolean = false
+    val isRecoveryIntentFrozen: Boolean get() = recoveryIntentFrozen
+
+    /** Preserve the user's intent before stopping a stalled decoder; engine callbacks may say paused. */
+    internal fun freezeForRecovery(playWhenReady: Boolean, outputSuppressed: Boolean) {
+        resumeOnReplacement = playWhenReady && !outputSuppressed
+        recoveryIntentFrozen = true
+    }
+
+    internal fun unfreezeRecoveryIntent() { recoveryIntentFrozen = false }
 
     /** Mutable output intent belongs to this identity, never to a newer player's callbacks. */
     internal fun recordPlayIntent(playWhenReady: Boolean, outputSuppressed: Boolean) {
+        if (recoveryIntentFrozen) return
         resumeOnReplacement = playWhenReady && !outputSuppressed
     }
     val mediaKey: String? = item?.let(MediaDomainMapper::entryId)
@@ -35,18 +54,20 @@ class PlaybackSessionGuard {
     private var generation = 0L
     private var current: PlaybackSession? = null
     private var returnedDetail: PlaybackSession? = null
-    private val checkpointOwners = mutableMapOf<String, Long>()
+    private val checkpointOwners = linkedMapOf<String, Long>()
     private val attemptedSources = mutableSetOf<String>()
     private var remainingAlternatives = 0
     private var refreshAttempted = false
 
-    fun start(item: MediaItem?, url: String, episodeIndex: Int = 0): PlaybackSession {
+    fun start(item: MediaItem?, url: String, episodeIndex: Int = 0, initialPositionMs: Long = 0L,
+        sourceSelectionLocked: Boolean = false): PlaybackSession {
         returnedDetail = null
         attemptedSources.clear()
         refreshAttempted = false
         item?.source?.url?.let(attemptedSources::add)
         remainingAlternatives = if (item == null) 0 else 2
-        return activate(item, url, episodeIndex)
+        return activate(item, url, episodeIndex, initialPositionMs = initialPositionMs,
+            sourceSelectionLocked = sourceSelectionLocked)
     }
 
     fun invalidate(returningToDetail: Boolean = false) {
@@ -79,6 +100,10 @@ class PlaybackSessionGuard {
     fun canTrySource(session: PlaybackSession, sourceUrl: String): Boolean =
         canRecover(session) && sourceUrl !in attemptedSources
 
+    /** In-memory source origins already consumed by this route; callers must never log or display them. */
+    fun attemptedSourceUrls(session: PlaybackSession): Set<String> =
+        if (isCurrent(session)) attemptedSources.toSet() else emptySet()
+
     /** At most one own-source refresh across replacement generations; stale jobs cannot consume it. */
     fun tryRefresh(session: PlaybackSession): Boolean {
         if (!isCurrent(session) || session.item?.source == null || refreshAttempted) return false
@@ -95,14 +120,40 @@ class PlaybackSessionGuard {
     }
 
     /** Invalidate callbacks from the failed player while retaining this session's retry budget. */
-    fun switchSource(session: PlaybackSession, item: MediaItem, url: String): PlaybackSession? {
+    fun switchSource(session: PlaybackSession, item: MediaItem, url: String,
+        episodeIndex: Int = session.episodeIndex,
+        initialPositionMs: Long = 0L,
+        preserveResumePosition: Boolean = session.resumePositionLocked,
+        sourceSelectionLocked: Boolean = session.sourceSelectionLocked): PlaybackSession? {
         if (!isCurrent(session)) return null
-        return activate(item, url, session.episodeIndex, autoPlay = session.resumeOnReplacement)
+        if (episodeIndex !in item.episodes.indices) return null
+        val startAt = initialPositionMs.coerceAtLeast(0L)
+        val lockedPosition = if (preserveResumePosition) startAt else 0L
+        return activate(item, url, episodeIndex, autoPlay = session.resumeOnReplacement,
+            initialPositionMs = lockedPosition, sourceSelectionLocked = sourceSelectionLocked)
     }
 
-    private fun activate(item: MediaItem?, url: String, episodeIndex: Int, autoPlay: Boolean = true): PlaybackSession =
-        PlaybackSession(++generation, item, url, episodeIndex, autoPlay).also { session ->
+    private fun activate(item: MediaItem?, url: String, episodeIndex: Int, autoPlay: Boolean = true,
+        initialPositionMs: Long = 0L, sourceSelectionLocked: Boolean = false): PlaybackSession =
+        PlaybackSession(++generation, item, url, episodeIndex, autoPlay, initialPositionMs.coerceAtLeast(0L),
+            sourceSelectionLocked).also { session ->
             current = session
             session.checkpointKey?.let { checkpointOwners[it] = session.generation }
+            trimCheckpointOwners(session)
         }
+
+    private fun trimCheckpointOwners(active: PlaybackSession) {
+        if (checkpointOwners.size <= MAX_CHECKPOINT_OWNERS) return
+        val keep = setOfNotNull(active.checkpointKey, returnedDetail?.checkpointKey)
+        val iterator = checkpointOwners.keys.iterator()
+        while (checkpointOwners.size > MAX_CHECKPOINT_OWNERS && iterator.hasNext()) {
+            val key = iterator.next()
+            if (key !in keep) iterator.remove()
+        }
+    }
+
+    companion object {
+        const val MAX_ALTERNATIVES = 2
+        private const val MAX_CHECKPOINT_OWNERS = 512
+    }
 }

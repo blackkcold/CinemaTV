@@ -36,6 +36,10 @@ class UiFixtureServer(private val context: Context) : AutoCloseable {
     @Volatile var catalogFilteredPages = false
     @Volatile var homeCatalog = false
     @Volatile var duplicateLiveIds = false
+    /** Optional synthetic LibreTV rows used to exercise cross-source playback recovery. */
+    @Volatile var playbackSearchItems: List<MediaItem> = emptyList()
+    /** Exact failing path for bounded playback-error recovery tests. */
+    @Volatile var unavailableMediaPaths: Set<String> = emptySet()
     /** Opt-in failures: a 5xx response lets a test exercise a real page error state. */
     @Volatile var catalogFails = false
     @Volatile var channelsFail = false
@@ -122,6 +126,15 @@ class UiFixtureServer(private val context: Context) : AutoCloseable {
                     .put("sourceUrl", "$base/provider").put("year", if (i % 3 == 0) "2025" else "2026").put("typeName", "剧情")
             }
         }
+        playbackSearchItems.filter { it.title.contains(query, ignoreCase = true) }.forEach { item ->
+            val source = item.source ?: return@forEach
+            result += JSONObject().put("vodId", item.id).put("name", item.title)
+                .put("pic", item.poster).put("isTv", item.isTv)
+                .put("sourceKey", source.key).put("sourceName", source.name).put("sourceUrl", source.url)
+                .put("year", item.year).put("season", item.seasonNumber ?: JSONObject.NULL)
+                .put("type", if (item.isTv) "tv" else "movie")
+                .put("actors", JSONArray(item.actors)).put("aliases", JSONArray(item.aliases))
+        }
         return JSONArray(result)
     }
     private fun line(input: BufferedInputStream): String {
@@ -179,6 +192,11 @@ class UiFixtureServer(private val context: Context) : AutoCloseable {
                 val key = "${source.optString("key")}|${source.optString("url")}|${uri.getQueryParameter("id")}"
                 (details[key] ?: JSONObject().put("videoInfo", JSONObject().put("desc", "穿过辽阔的原野，听见风与时间的回响。一段关于远行、重逢与自我发现的故事。").put("cover", poster).put("typeName", "剧情"))
                 .put("episodes", JSONArray((0 until 36).map { "$base/stream.mp4?episode=$it" })).toString()).toByteArray()
+            }
+            in unavailableMediaPaths -> {
+                status = "503 Service Unavailable"
+                type = "text/plain"
+                "synthetic unavailable".toByteArray()
             }
             "/api/live/playlist" -> if (channelsFail) unavailable() else JSONObject().put("channels", JSONArray((0 until 18).map { i ->
                 JSONObject().put("id", if (duplicateLiveIds && i < 2) "shared-epg-id" else "channel-$i")

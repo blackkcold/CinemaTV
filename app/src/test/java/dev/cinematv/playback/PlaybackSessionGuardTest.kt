@@ -122,6 +122,20 @@ class PlaybackSessionGuardTest {
         assertFalse(guard.trySource(replacement, "https://third-alternative"))
     }
 
+    @Test fun explicitDetailSourceChoiceLocksAutomaticCrossSourceRecovery() {
+        val guard = PlaybackSessionGuard()
+        val selected = media(origin = "manually-selected")
+        val session = guard.start(selected, selected.episodes[0], sourceSelectionLocked = true)
+        val replacement = guard.switchSource(session, media(origin = "replacement"), "https://replacement")!!
+
+        assertTrue(session.sourceSelectionLocked)
+        assertTrue("The manual source choice survives this session's replacements",
+            replacement.sourceSelectionLocked)
+        val ordinaryDetail = guard.start(selected, selected.episodes[0])
+        assertFalse("Ordinary detail entry must not inherit a previous source lock",
+            ordinaryDetail.sourceSelectionLocked)
+    }
+
     @Test fun repeatedOriginDoesNotConsumeExtraAttempts() {
         val guard = PlaybackSessionGuard()
         val session = guard.start(media(), "https://stream")
@@ -163,6 +177,26 @@ class PlaybackSessionGuardTest {
         val active = guard.start(item, item.episodes[0])
         active.recordPlayIntent(playWhenReady = true, outputSuppressed = false)
         assertTrue(guard.switchSource(active, item, "https://refreshed-stream")!!.autoPlay)
+    }
+
+    @Test fun recoveryFreezePreservesIntentAcrossStopCallbacksUntilRetryOrReplacement() {
+        val guard = PlaybackSessionGuard()
+        val item = media()
+        val session = guard.start(item, item.episodes[0])
+        session.freezeForRecovery(playWhenReady = true, outputSuppressed = false)
+        session.recordPlayIntent(playWhenReady = false, outputSuppressed = false)
+        assertTrue(session.isRecoveryIntentFrozen)
+        assertTrue(guard.switchSource(session, item, "https://refreshed-stream")!!.autoPlay)
+
+        val paused = guard.start(item, item.episodes[0])
+        paused.freezeForRecovery(playWhenReady = false, outputSuppressed = false)
+        paused.recordPlayIntent(playWhenReady = true, outputSuppressed = false)
+        assertFalse(guard.switchSource(paused, item, "https://another-stream")!!.autoPlay)
+        val retried = guard.start(item, item.episodes[0])
+        retried.freezeForRecovery(playWhenReady = false, outputSuppressed = false)
+        retried.unfreezeRecoveryIntent()
+        retried.recordPlayIntent(playWhenReady = true, outputSuppressed = false)
+        assertTrue(guard.switchSource(retried, item, "https://third-stream")!!.autoPlay)
     }
 
     @Test fun sourcelessVodStillHasOnlyTwoAlternativeAttempts() {
