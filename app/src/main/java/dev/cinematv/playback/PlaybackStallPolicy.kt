@@ -20,6 +20,8 @@ object PlaybackStallPolicy {
         return state == stateBuffering || state == stateReady
     }
 
-    fun timeoutMs(hasRenderedFirstFrame: Boolean): Long =
-        if (hasRenderedFirstFrame) REBUFFER_TIMEOUT_MS else FIRST_FRAME_TIMEOUT_MS
+    fun timeoutMs(hasRenderedFirstFrame: Boolean, recoveryBudgetRemainingMs: Long? = null): Long {
+        val stallTimeout = if (hasRenderedFirstFrame) REBUFFER_TIMEOUT_MS else FIRST_FRAME_TIMEOUT_MS
+        return recoveryBudgetRemainingMs?.let { minOf(stallTimeout, it.coerceAtLeast(0L)) } ?: stallTimeout
+    }
 }

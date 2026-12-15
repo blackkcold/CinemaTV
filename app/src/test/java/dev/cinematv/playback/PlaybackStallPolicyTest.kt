@@ -9,6 +9,14 @@ class PlaybackStallPolicyTest {
         assertEquals(12_000L, PlaybackStallPolicy.timeoutMs(hasRenderedFirstFrame = true))
     }
 
+    @Test fun anExistingRecoveryDeadlineCapsTheWatchdogWithoutArmingANewOne() {
+        assertEquals(18_000L, PlaybackStallPolicy.timeoutMs(false, recoveryBudgetRemainingMs = null))
+        assertEquals(12_000L, PlaybackStallPolicy.timeoutMs(true, recoveryBudgetRemainingMs = null))
+        assertEquals(900L, PlaybackStallPolicy.timeoutMs(false, recoveryBudgetRemainingMs = 900L))
+        assertEquals(900L, PlaybackStallPolicy.timeoutMs(true, recoveryBudgetRemainingMs = 900L))
+        assertEquals(0L, PlaybackStallPolicy.timeoutMs(false, recoveryBudgetRemainingMs = 0L))
+    }
+
     @Test fun pausedEndedAndNonPlaybackStatesDoNotStartRecoveryTimer() {
         assertFalse(PlaybackStallPolicy.shouldWatch(2, 2, 3, 4, false, false))
         assertFalse(PlaybackStallPolicy.shouldWatch(2, 2, 3, 4, true, false, outputSuppressed = true))

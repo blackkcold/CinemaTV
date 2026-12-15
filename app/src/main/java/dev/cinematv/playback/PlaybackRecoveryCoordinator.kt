@@ -56,11 +56,15 @@ class PlaybackRecoveryCoordinator(
         preference: SmartPlaybackPreference,
         lastPositionMs: Long,
         durationMs: Long,
+        recoveryBudgetMs: Long = TOTAL_BUDGET_MS,
         isStillOwner: () -> Boolean,
         persistCheckpoint: suspend (PlaybackSession, Long, Long) -> Unit,
         onProgress: (PlaybackRecoveryProgress, Int, String) -> Unit
     ): PlaybackRecoveryResult {
         if (!isStillOwner() || !sessions.isCurrent(session)) return PlaybackRecoveryResult.Stale
+        if (recoveryBudgetMs <= 0L) return PlaybackRecoveryResult.Stopped(
+            "自动恢复等待时间已用完。当前来源与进度仍保留，可点重试开启新一轮。"
+        )
         val effectivePreference = if (session.sourceSelectionLocked && preference == SmartPlaybackPreference.AUTO)
             SmartPlaybackPreference.ASK else preference
         val item = session.item ?: return PlaybackRecoveryResult.Stopped(
@@ -85,7 +89,7 @@ class PlaybackRecoveryCoordinator(
             else -> Unit
         }
 
-        val found = try { withTimeoutOrNull(TOTAL_BUDGET_MS) {
+        val found = try { withTimeoutOrNull(recoveryBudgetMs.coerceAtMost(TOTAL_BUDGET_MS)) {
             if (failure != PlaybackFailureKind.DECODER && sessions.tryRefresh(session)) {
                 onProgress(PlaybackRecoveryProgress.CHECKING_CURRENT, 0, item.source?.name.orEmpty())
                 val refreshed = withTimeoutOrNull(CURRENT_SOURCE_TIMEOUT_MS) {
@@ -235,7 +239,7 @@ class PlaybackRecoveryCoordinator(
     private class StopRecoveryException(message: String) : IOException(message)
 
     companion object {
-        const val TOTAL_BUDGET_MS = 30_000L
+        const val TOTAL_BUDGET_MS = PlaybackSessionGuard.RECOVERY_BUDGET_MS
         const val CURRENT_SOURCE_TIMEOUT_MS = 7_000L
         const val SOURCE_PROBE_TIMEOUT_MS = 5_500L
         const val MAX_VISIBLE_CHOICES = 6

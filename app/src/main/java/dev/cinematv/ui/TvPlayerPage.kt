@@ -319,7 +319,8 @@ fun TvPlayerPage(model: CinemaViewModel) {
             return@LaunchedEffect
         }
         if (stallRecoveryTriggered) return@LaunchedEffect
-        delay(PlaybackStallPolicy.timeoutMs(renderedFirstFrame))
+        delay(PlaybackStallPolicy.timeoutMs(renderedFirstFrame,
+            model.playbackRecoveryBudgetRemainingMs(session)))
         if (!isActive || stallRecoveryTriggered || model.failoverBusy || !playRequested ||
             player.playbackState != playerState || session.hasRenderedFirstFrame != renderedFirstFrame) return@LaunchedEffect
         stallRecoveryTriggered = true
@@ -717,9 +718,12 @@ fun TvPlayerPage(model: CinemaViewModel) {
                                 true
                             } else false
                         }) {
-                    session.unfreezeRecoveryIntent()
-                    player.seekTo(recoveryPositionMs)
-                    error = ""; player.prepare(); player.play()
+                    if (model.beginExplicitPlaybackRetry(session)) {
+                        session.unfreezeRecoveryIntent()
+                        stallRecoveryTriggered = false
+                        player.seekTo(recoveryPositionMs)
+                        error = ""; player.prepare(); player.play()
+                    }
                 }
                 GlassAction(if (model.playerReturnPage == Page.DETAIL) "返回详情选片源" else "返回直播页",
                     Modifier.width(180.dp).height(47.dp).focusRequester(errorSourceFocus)

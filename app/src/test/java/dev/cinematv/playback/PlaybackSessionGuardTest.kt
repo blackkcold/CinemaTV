@@ -122,6 +122,59 @@ class PlaybackSessionGuardTest {
         assertFalse(guard.trySource(replacement, "https://third-alternative"))
     }
 
+    @Test fun automaticReplacementSharesDeadlineUntilMedia3RendersItsFirstFrame() {
+        var now = 1_000L
+        val guard = PlaybackSessionGuard(monotonicNowMs = { now })
+        val originalItem = media()
+        val original = guard.start(originalItem, originalItem.episodes[0])
+
+        assertEquals(PlaybackSessionGuard.RECOVERY_BUDGET_MS,
+            guard.remainingRecoveryBudgetMs(original))
+        now += 12_000L
+        assertTrue(guard.trySource(original, "https://alternate-origin"))
+        val replacementItem = media(origin = "alternate")
+        val replacement = guard.switchSource(original, replacementItem, "https://alternate-stream")!!
+        now += 10_000L
+
+        assertEquals("A new player session must not reset the automatic recovery deadline", 8_000L,
+            guard.remainingRecoveryBudgetMs(replacement))
+        assertTrue(guard.onRenderedFirstFrame(replacement))
+        assertEquals("A real first frame closes the prior recovery chain", PlaybackSessionGuard.RECOVERY_BUDGET_MS,
+            guard.remainingRecoveryBudgetMs(replacement))
+        assertTrue("A later independent fault gets a fresh bounded source budget",
+            guard.trySource(replacement, "https://next-origin"))
+    }
+
+    @Test fun onlyExplicitRetryRestartsAnExpiredRecoveryWindow() {
+        var now = 2_000L
+        val guard = PlaybackSessionGuard(monotonicNowMs = { now })
+        val session = guard.start(media(), "https://stream")
+        assertEquals(PlaybackSessionGuard.RECOVERY_BUDGET_MS, guard.remainingRecoveryBudgetMs(session))
+
+        now += PlaybackSessionGuard.RECOVERY_BUDGET_MS + 1
+        assertEquals(0L, guard.remainingRecoveryBudgetMs(session))
+        assertTrue(guard.beginExplicitRecoveryRetry(session))
+        assertEquals(PlaybackSessionGuard.RECOVERY_BUDGET_MS, guard.remainingRecoveryBudgetMs(session))
+
+        val newer = guard.start(media(id = "new"), "https://new-stream")
+        assertFalse("A stale callback cannot reset a newer route's recovery window",
+            guard.beginExplicitRecoveryRetry(session))
+        assertTrue(guard.isCurrent(newer))
+    }
+
+    @Test fun watchdogReadDoesNotStartRecoveryBeforeAFirstFailure() {
+        var now = 10_000L
+        val guard = PlaybackSessionGuard(monotonicNowMs = { now })
+        val session = guard.start(media(), "https://stream")
+
+        assertNull(guard.existingRecoveryBudgetMs(session))
+        now += 25_000L
+        assertNull("Ordinary playback time must not consume future recovery budget",
+            guard.existingRecoveryBudgetMs(session))
+        assertEquals(PlaybackSessionGuard.RECOVERY_BUDGET_MS,
+            guard.remainingRecoveryBudgetMs(session))
+    }
+
     @Test fun explicitDetailSourceChoiceLocksAutomaticCrossSourceRecovery() {
         val guard = PlaybackSessionGuard()
         val selected = media(origin = "manually-selected")

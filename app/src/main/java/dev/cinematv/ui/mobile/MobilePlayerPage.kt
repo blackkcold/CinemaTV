@@ -141,7 +141,8 @@ fun MobilePlayerPage(model: CinemaViewModel) {
             return@LaunchedEffect
         }
         if (stallRecoveryTriggered) return@LaunchedEffect
-        delay(PlaybackStallPolicy.timeoutMs(renderedFirstFrame))
+        delay(PlaybackStallPolicy.timeoutMs(renderedFirstFrame,
+            model.playbackRecoveryBudgetRemainingMs(session)))
         if (!isActive || stallRecoveryTriggered || model.failoverBusy || !playRequested ||
             player.playbackState != playerState || session.hasRenderedFirstFrame != renderedFirstFrame) return@LaunchedEffect
         stallRecoveryTriggered = true
@@ -180,10 +181,12 @@ fun MobilePlayerPage(model: CinemaViewModel) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(model.failoverMessage.ifBlank { error }, color = Ivory)
                     if (!model.failoverBusy) MobileGlassButton(onClick = {
-                        session.unfreezeRecoveryIntent()
-                        stallRecoveryTriggered = false
-                        player.seekTo(recoveryPositionMs)
-                        error = ""; player.prepare(); player.play()
+                        if (model.beginExplicitPlaybackRetry(session)) {
+                            session.unfreezeRecoveryIntent()
+                            stallRecoveryTriggered = false
+                            player.seekTo(recoveryPositionMs)
+                            error = ""; player.prepare(); player.play()
+                        }
                     }) { Text("重试") }
                     if (!model.failoverBusy && model.playerReturnPage == Page.DETAIL) {
                         model.playbackRecovery.candidates.forEach { candidate ->
@@ -280,10 +283,12 @@ fun MobilePlayerPage(model: CinemaViewModel) {
                     Text(model.failoverMessage.ifBlank { error }, color = Ivory, fontSize = 14.sp)
                     if (!model.failoverBusy) {
                         MobileGlassButton(onClick = {
-                            session.unfreezeRecoveryIntent()
-                            stallRecoveryTriggered = false
-                            player.seekTo(recoveryPositionMs)
-                            error = ""; player.prepare(); player.play()
+                            if (model.beginExplicitPlaybackRetry(session)) {
+                                session.unfreezeRecoveryIntent()
+                                stallRecoveryTriggered = false
+                                player.seekTo(recoveryPositionMs)
+                                error = ""; player.prepare(); player.play()
+                            }
                         }) { Text("重试") }
                         if (model.playerReturnPage == Page.DETAIL) {
                             model.playbackRecovery.candidates.forEach { candidate ->

@@ -54,6 +54,9 @@ import dev.cinematv.domain.navigation.SettingsDestination
 import dev.cinematv.domain.navigation.SettingsSection
 import dev.cinematv.domain.navigation.SettingsTarget
 import dev.cinematv.domain.navigation.SettingsReturnAnchor
+import dev.cinematv.domain.navigation.RestorableRoute
+import dev.cinematv.domain.navigation.RouteRestorationPolicy
+import dev.cinematv.domain.navigation.RouteRestorationState
 
 enum class Page { HOME, EXPLORE, MOVIES, SERIES, SEARCH, LIVE, LIBRARY, SETTINGS, DETAIL, PLAYER }
 
@@ -110,6 +113,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         SettingsDestination(SettingsSection.CONNECTION, SettingsTarget.SERVER_CONNECTION)
     )
     val settingsDestination: SettingsDestination get() = settingsDestinationState
+    private var activityRouteStateConsumed = false
+    private var pendingRouteRestoration: RouteRestorationState? = null
+    private var routeMutationGeneration = 0L
+    private var pendingRouteMutationGeneration = 0L
     var section by mutableStateOf(Page.HOME)
         private set
     private var detailSessionKey by mutableStateOf("")
@@ -523,6 +530,11 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         viewModelScope.launch {
             runCatching { repo.library.initialize() }
                 .onFailure { message = "片库迁移未完成，旧记录已保留：${it.message}" }
+            pendingRouteRestoration?.let { pending ->
+                pendingRouteRestoration = null
+                if (pendingRouteMutationGeneration == routeMutationGeneration)
+                    applyRestoredRoute(pending, localLibraryReady = repo.library.snapshot.ready)
+            }
             if (repo.isConnected) refreshConnection() else rebuildRecommendations()
         }
         viewModelScope.launch {
@@ -1089,6 +1101,151 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         }
     }
 
+    private fun Page.toRestorableRoute(): RestorableRoute = when (this) {
+        Page.EXPLORE -> RestorableRoute.EXPLORE
+        Page.MOVIES -> RestorableRoute.MOVIES
+        Page.SERIES -> RestorableRoute.SERIES
+        Page.SEARCH -> RestorableRoute.SEARCH
+        Page.LIVE -> RestorableRoute.LIVE
+        Page.LIBRARY -> RestorableRoute.LIBRARY
+        Page.SETTINGS -> RestorableRoute.SETTINGS
+        Page.DETAIL -> RestorableRoute.DETAIL
+        Page.HOME, Page.PLAYER -> RestorableRoute.HOME
+    }
+
+    private fun RestorableRoute.toPage(): Page = when (this) {
+        RestorableRoute.HOME -> Page.HOME
+        RestorableRoute.EXPLORE -> Page.EXPLORE
+        RestorableRoute.MOVIES -> Page.MOVIES
+        RestorableRoute.SERIES -> Page.SERIES
+        RestorableRoute.SEARCH -> Page.SEARCH
+        RestorableRoute.LIVE -> Page.LIVE
+        RestorableRoute.LIBRARY -> Page.LIBRARY
+        RestorableRoute.SETTINGS -> Page.SETTINGS
+        RestorableRoute.DETAIL -> Page.DETAIL
+    }
+
+    /** Captures only a whitelisted route and, when needed, a local library key. */
+    fun routeRestorationState(): RouteRestorationState {
+        val destination = settingsDestination
+        val detailReturn = section.toRestorableRoute()
+        val detailEntry = when (page) {
+            Page.DETAIL -> selected
+            Page.PLAYER -> playbackSession?.item
+            Page.SETTINGS -> selected.takeIf {
+                destination.returnAnchor == SettingsReturnAnchor.DETAIL ||
+                    destination.returnAnchor == SettingsReturnAnchor.PLAYER
+            }
+            else -> null
+        }
+        val candidateEntryId = detailEntry?.let(MediaDomainMapper::entryId)
+        val hasLocalEntry = candidateEntryId != null && repo.library.snapshot.records.any {
+            MediaDomainMapper.entryId(it.item) == candidateEntryId && it.item.usableMetadata() != null
+        }
+        val safeEntryId = candidateEntryId.takeIf { hasLocalEntry }
+        val request = when (page) {
+            Page.DETAIL -> if (safeEntryId != null) RouteRestorationState(
+                route = RestorableRoute.DETAIL, entryId = safeEntryId, detailReturnRoute = detailReturn
+            ) else RouteRestorationState(RestorableRoute.HOME)
+            Page.PLAYER -> if (safeEntryId != null) RouteRestorationState(
+                route = RestorableRoute.DETAIL, entryId = safeEntryId, detailReturnRoute = detailReturn
+            ) else RouteRestorationState(RestorableRoute.HOME)
+            Page.SETTINGS -> RouteRestorationState(
+                route = RestorableRoute.SETTINGS,
+                entryId = safeEntryId,
+                detailReturnRoute = detailReturn,
+                settingsSection = destination.section,
+                settingsTarget = destination.target,
+                settingsReturnAnchor = destination.returnAnchor
+            )
+            else -> RouteRestorationState(page.toRestorableRoute())
+        }
+        return RouteRestorationPolicy.normalize(request, hasLocalEntry)
+            ?: RouteRestorationState(RestorableRoute.HOME)
+    }
+
+    /**
+     * Applies a saved route once per ViewModel lifetime. A retained ViewModel therefore wins over
+     * stale Activity state on rotation. Detail restoration waits for the local library and never
+     * calls `openDetail`, resolves a source, or starts the player.
+     */
+    fun restoreRouteState(state: RouteRestorationState?) {
+        if (activityRouteStateConsumed) return
+        activityRouteStateConsumed = true
+        state ?: return
+        val needsLocalEntry = state.route == RestorableRoute.DETAIL ||
+            (state.route == RestorableRoute.SETTINGS && state.settingsReturnAnchor in setOf(
+                SettingsReturnAnchor.DETAIL, SettingsReturnAnchor.PLAYER
+            ))
+        if (needsLocalEntry && !repo.library.snapshot.ready) {
+            pendingRouteRestoration = state
+            pendingRouteMutationGeneration = routeMutationGeneration
+            return
+        }
+        applyRestoredRoute(state, localLibraryReady = repo.library.snapshot.ready)
+    }
+
+    private fun applyRestoredRoute(state: RouteRestorationState, localLibraryReady: Boolean) {
+        val localEntry = state.entryId?.takeIf(RouteRestorationPolicy::isSafeEntryId)
+            ?.takeIf { localLibraryReady }
+            ?.let { id -> repo.library.snapshot.records.firstOrNull { MediaDomainMapper.entryId(it.item) == id }?.item }
+            ?.usableMetadata()
+        val normalized = RouteRestorationPolicy.normalize(state, hasLocalEntry = localEntry != null)
+            ?: RouteRestorationState(RestorableRoute.HOME)
+        val restoreDetail = normalized.route == RestorableRoute.DETAIL ||
+            (normalized.route == RestorableRoute.SETTINGS &&
+                normalized.settingsReturnAnchor == SettingsReturnAnchor.DETAIL)
+        val selectedLocal = localEntry?.takeIf { restoreDetail && normalized.entryId == MediaDomainMapper.entryId(it) }
+            ?.let(repo.library.snapshot::applyProgress)
+        val restoredRoute = if (normalized.route == RestorableRoute.DETAIL && selectedLocal == null)
+            RestorableRoute.HOME else normalized.route
+        val detailOrigin = normalized.detailReturnRoute?.toPage() ?: Page.HOME
+        val destination = if (restoredRoute == RestorableRoute.SETTINGS) SettingsDestination(
+            section = normalized.settingsSection ?: SettingsSection.CONNECTION,
+            target = normalized.settingsTarget ?: SettingsTarget.SERVER_CONNECTION,
+            returnAnchor = normalized.settingsReturnAnchor ?: SettingsReturnAnchor.HOME
+        ) else SettingsDestination(SettingsSection.CONNECTION, SettingsTarget.SERVER_CONNECTION)
+
+        resetPlaybackPreflight()
+        invalidateDetailRequests()
+        invalidatePlayback()
+        page = restoredRoute.toPage()
+        section = when {
+            restoredRoute == RestorableRoute.DETAIL -> detailOrigin
+            restoredRoute == RestorableRoute.SETTINGS && destination.returnAnchor == SettingsReturnAnchor.DETAIL -> detailOrigin
+            else -> restoredRoute.toPage()
+        }
+        settingsDestinationState = destination
+        selected = selectedLocal
+        detailSessionKey = selectedLocal?.presentationKey.orEmpty()
+        detailSourceSeed = emptyList()
+        manuallySelectedDetailSourceUrl = null
+        alternatives = emptyList()
+        alternativesLoading = false
+        alternativesError = ""
+        detailLoading = false
+        detailError = ""
+        resolutionStatus = ""
+        resumeCheckpointNotice = ""
+        playbackSession = null
+        playbackUrl = ""
+        playbackTitle = ""
+        playbackPosition = 0L
+        playingEpisode = 0
+        playerReturnPage = Page.DETAIL
+        focused = null
+        query = ""
+        updateBusy()
+    }
+
+    /** User input always outranks a saved detail route waiting for library initialization. */
+    private fun cancelPendingRouteRestoration() {
+        if (pendingRouteRestoration != null) {
+            routeMutationGeneration++
+            pendingRouteRestoration = null
+        }
+    }
+
     private fun settingsAnchorFor(route: Page): SettingsReturnAnchor = when (route) {
         Page.EXPLORE -> SettingsReturnAnchor.EXPLORE
         Page.MOVIES -> SettingsReturnAnchor.MOVIES
@@ -1115,6 +1272,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
 
     /** Enter a concrete settings task while retaining the route that owns the Back return. */
     fun openSettings(destination: SettingsDestination) {
+        cancelPendingRouteRestoration()
         val returnAnchor = if (page == Page.SETTINGS) settingsDestination.returnAnchor else settingsAnchorFor(page)
         settingsDestinationState = destination.copy(returnAnchor = returnAnchor)
         if (page == Page.SETTINGS) return
@@ -1126,12 +1284,14 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
 
     /** Change only the settings leaf; the original return route and focus ownership remain intact. */
     fun setSettingsDestination(destination: SettingsDestination) {
+        cancelPendingRouteRestoration()
         val anchor = settingsDestination.returnAnchor
         settingsDestinationState = destination.copy(returnAnchor = anchor)
     }
 
     fun closeSettings() {
         if (page != Page.SETTINGS) return
+        cancelPendingRouteRestoration()
         val destination = pageForSettingsAnchor(settingsDestination.returnAnchor)
         if (destination == Page.DETAIL && selected != null) {
             page = Page.DETAIL
@@ -1142,6 +1302,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     }
 
     fun navigate(destination: Page) {
+        cancelPendingRouteRestoration()
         if (destination == Page.SETTINGS) {
             openSettings(SettingsDestination(SettingsSection.CONNECTION, SettingsTarget.SERVER_CONNECTION))
             return
@@ -1349,10 +1510,9 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     fun preflightEpisode(index: Int, userInitiated: Boolean = false) {
         val item = selected ?: return
         if (page != Page.DETAIL) return
-        if (!userInitiated && (!playbackPreflightEnabled || smartPlaybackPreference == SmartPlaybackPreference.MANUAL)) {
+        if (!userInitiated && !playbackPreflightEnabled) {
             playbackAvailability = PlaybackAvailabilityUiState(index, PlaybackAvailabilityStage.IDLE,
-                if (smartPlaybackPreference == SmartPlaybackPreference.MANUAL) "手动模式 · 可直接播放或手动检测"
-                else "自动检测已关闭 · 可直接播放或手动检测",
+                "自动检测已关闭 · 可直接播放或手动检测",
                 isChecking = false, sourceName = item.source?.name.orEmpty())
             return
         }
@@ -1476,6 +1636,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         seedAlternatives: List<MediaItem> = emptyList(),
         manuallySelectedSource: Boolean = false,
     ) {
+        cancelPendingRouteRestoration()
         resetPlaybackPreflight()
         captureHomeOrderForDetail()
         invalidatePlayback()
@@ -2081,7 +2242,12 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                 playerReturnPage == Page.DETAIL && selected?.presentationKey == session.mediaKey
             } else playerReturnPage == Page.LIVE
 
+    /** Read the active recovery chain's clock for the stall watchdog without arming a new one. */
+    fun playbackRecoveryBudgetRemainingMs(session: PlaybackSession): Long? =
+        if (isCurrentPlayback(session)) playbackSessions.existingRecoveryBudgetMs(session) else null
+
     fun playEpisode(index: Int = 0, action: EpisodePlaybackAction = EpisodePlaybackAction.RESUME) {
+        cancelPendingRouteRestoration()
         // Playback remains an immediate user action; a probe is never a prerequisite.
         resetPlaybackPreflight()
         val item = selected ?: return
@@ -2106,7 +2272,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
 
     /** Persist viewing state only after Media3 has rendered a real frame for this session. */
     fun onPlaybackFirstFrame(session: PlaybackSession): Boolean {
-        if (!isCurrentPlayback(session) || !session.markRenderedFirstFrame()) return false
+        if (!isCurrentPlayback(session) || !playbackSessions.onRenderedFirstFrame(session)) return false
         val item = session.item ?: return true
         viewModelScope.launch {
             try {
@@ -2123,6 +2289,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     }
 
     fun playChannel(channel: TvChannel) {
+        cancelPendingRouteRestoration()
         invalidatePlayback()
         playbackSession = playbackSessions.start(null, channel.url)
         playerReturnPage = Page.LIVE
@@ -2143,6 +2310,18 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     ) {
         session ?: return
         if (!isCurrentPlayback(session) || failoverBusy) return
+        val recoveryBudgetMs = playbackSessions.remainingRecoveryBudgetMs(session)
+            ?: return
+        if (recoveryBudgetMs <= 0L) {
+            recoveryOwnerSession = session
+            recoveryAlternatives = emptyList()
+            recoverySources = emptyList()
+            failoverBusy = false
+            failoverMessage = "本轮自动恢复时间已用完。原来源与进度已保留，可点重试重新检查。"
+            playbackRecovery = PlaybackRecoveryUiState(stage = PlaybackRecoveryStage.FAILED,
+                message = failoverMessage)
+            return
+        }
         // A playback error invalidates any optimistic Range result for this URL before recovery.
         repo.invalidateMediaProbe(session.url)
         recoveryOwnerSession = session
@@ -2164,6 +2343,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                     preference = smartPlaybackPreference,
                     lastPositionMs = lastPosition,
                     durationMs = durationMs,
+                    recoveryBudgetMs = recoveryBudgetMs,
                     isStillOwner = { isCurrentPlayback(session) && recoveryOwnerSession === session },
                     persistCheckpoint = ::persistRecoveryCheckpoint,
                     onProgress = { stage, attempt, sourceName ->
@@ -2244,6 +2424,20 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         }
     }
 
+    /** Begins a fresh bounded recovery only after a deliberate user Retry action. */
+    fun beginExplicitPlaybackRetry(session: PlaybackSession): Boolean {
+        if (!isCurrentPlayback(session) || failoverBusy ||
+            !playbackSessions.beginExplicitRecoveryRetry(session)) return false
+        playbackRecoveryJob?.cancel()
+        playbackRecoveryJob = null
+        recoveryOwnerSession = null
+        recoveryAlternatives = emptyList()
+        recoverySources = emptyList()
+        failoverMessage = ""
+        playbackRecovery = PlaybackRecoveryUiState()
+        return true
+    }
+
     /** User confirms a specific source episode. Timeline resume is a separate explicit choice. */
     fun choosePlaybackAlternative(
         versionId: String,
@@ -2275,6 +2469,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val item = alternative.item
         val sourceUrl = item.source?.url?.takeIf(SourceResolutionPolicy::usableUrl) ?: return
         val episodeUrl = alternative.episodeUrl.takeIf(SourceResolutionPolicy::usableUrl) ?: return
+        if (!playbackSessions.beginExplicitRecoveryRetry(session)) return
         if (!playbackSessions.trySource(session, sourceUrl)) return
         playbackRecovery = playbackRecovery.copy(stage = PlaybackRecoveryStage.SWITCHING,
             message = "正在切换到已选择的来源")
@@ -2708,6 +2903,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     }
 
     fun back() {
+        cancelPendingRouteRestoration()
         val target = when (page) {
             Page.PLAYER -> playerReturnPage
             Page.DETAIL -> section
