@@ -59,7 +59,7 @@ class ReleaseDocsTest(unittest.TestCase):
         for value in ('Stable 未明确保存渠道选择时',
                       '可从已发布 Dev code 20 覆盖升级到 Stable code 21',
                       '不能从 Stable code 21 反向覆盖安装 Dev code 20',
-                      '安装 code 23 后不能直接退回 Stable code 21', '卸载',
+                      '安装 code 24 后不能直接退回 Stable code 21', '卸载',
                       '升级前明确渠道偏好', 'code 20'):
             self.assertIn(value, install)
         channels = self.read('docs/UPDATE_CHANNELS.md')
@@ -84,15 +84,25 @@ class ReleaseDocsTest(unittest.TestCase):
                       '测试前置数据依赖', '清理合成数据后同包重测通过'):
             self.assertIn(value, text)
 
-    def test_current_dev_candidate_is_not_mixed_with_unpublished_code22_record(self):
+    def test_code23_is_consumed_and_code24_is_next_candidate(self):
         channels = self.read('docs/UPDATE_CHANNELS.md')
-        self.assertIn('0.13.0-dev.1 / code 23', channels)
         self.assertIn('0.12.0-dev.1 / code 22', channels)
+        self.assertIn('0.13.0-dev.1 / code 23', channels)
+        self.assertIn('0.13.0-dev.2 / code 24', channels)
+        self.assertIn('code 23 candidate was signed; fresh install and in-place', channels)
+        self.assertIn('Code 22 was consumed by the unpublished 0.12.0-dev.1 unsigned', channels)
         self.assertIn('not published', channels)
-        text = self.read('docs/releases/v0.13.0-dev.1.md')
-        for value in ('0.13.0-dev.1', 'code `23`', '候选准备', '未发布',
-                      'code `22` 已消费', '不使用生产签名'):
-            self.assertIn(value, text)
+        old = self.read('docs/releases/v0.13.0-dev.1.md')
+        for value in ('0.13.0-dev.1', 'code `23`', '签名 APK SHA-256', '未发布',
+                      '新装与覆盖升级本身通过', '焦点恢复错位', '终止发布',
+                      '7c33de107f824c9bc638bfa345abdc2bbda8938c',
+                      'b7a6146088461e2c62dea58e8d997e7442e762eeded6d381baa16f876366b757', 'code `24`'):
+            self.assertIn(value, old)
+        current = self.read('docs/releases/v0.13.0-dev.2.md')
+        for value in ('0.13.0-dev.2', 'code `24`', '候选准备说明',
+                      '0.12.0-dev.1` / code `22`', '0.13.0-dev.1` / code `23`',
+                      '尚未记录', 'GitHub Pre-release'):
+            self.assertIn(value, current)
 
     def test_dev_identity_and_acceptance_are_scoped(self):
         text = self.read('docs/RELEASE_CHECKLIST.md')

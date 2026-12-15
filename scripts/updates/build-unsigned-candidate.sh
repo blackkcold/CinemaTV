@@ -20,8 +20,9 @@ case "$CHANNEL" in
   # 15 (v0.9.0-dev.3), 16 (v0.9.0), 17 (v0.9.0-dev.4), 18 (v0.9.0-dev.5),
   # 19 (v0.10.0), 20 (v0.11.0-dev.1) and 21 (v0.11.0) are released.
   # 22 was consumed by the unpublished v0.12.0-dev.1 unsigned candidate.
-  # 23 is reserved for the v0.13.0-dev.1 Dev candidate.
-  dev) VERSION_NAME=0.13.0-dev.1; VERSION_CODE=23; OUTPUT=candidate-dev ;;
+  # 23 was consumed by signed v0.13.0-dev.1; install/upgrade passed, but remote-control recheck found a settings focus error.
+  # It was not published and must never be reused. The next Dev candidate is code 24.
+  dev) VERSION_NAME=0.13.0-dev.2; VERSION_CODE=24; OUTPUT=candidate-dev ;;
   *) echo 'Usage: build-unsigned-candidate.sh [stable|dev]'; exit 2 ;;
 esac
 if [ -e "$OUTPUT" ]; then
