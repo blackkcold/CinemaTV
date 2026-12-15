@@ -1505,7 +1505,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     /**
      * Read-only address check for an explicitly selected episode in DETAIL. It never runs from
      * poster focus, never holds up playEpisode(), and never forwards LibreTV credentials to the
-     * media host. MANUAL mode requires an explicit caller opt-in.
+     * media host. Automatic preflight is controlled independently from recovery preference.
      */
     fun preflightEpisode(index: Int, userInitiated: Boolean = false) {
         val item = selected ?: return
