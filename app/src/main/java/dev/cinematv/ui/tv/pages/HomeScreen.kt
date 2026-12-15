@@ -34,6 +34,7 @@ import dev.cinematv.ui.tv.components.TvEmptyState
 import dev.cinematv.Page
 import dev.cinematv.ConnectionAction
 import dev.cinematv.ConnectionCopy
+import dev.cinematv.ConnectionState
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.tv.components.*
 import dev.cinematv.ui.tv.focus.*
@@ -74,6 +75,9 @@ fun HomeScreen(
     val hasRail = hasLocalRails || discovery.items.isNotEmpty()
     val homeCardWidth = (layout.width * .194f).coerceIn(178.dp, 188.dp)
     val showsEmptyState = !hasRail && !discovery.loading
+    val isFirstConnection = model.connectionState == ConnectionState.Unconfigured
+    val connectionAction = ConnectionCopy.action(model.connectionState, model.sourceCapabilities)
+    val emptyActionInteractive = showsEmptyState && !isFirstConnection && connectionAction != ConnectionAction.WAIT
     // The hero is a manual, independent shelf: available movies first, then series,
     // then the bounded discovery result for a LibreTV-only install. It never auto-advances.
     val heroItems = when {
@@ -93,7 +97,7 @@ fun HomeScreen(
     // has nothing else; never on a status line or an uncomposed node.
     val heroBelow = when {
         hasRail -> firstRail
-        showsEmptyState -> emptyTarget
+        emptyActionInteractive -> emptyTarget
         else -> null
     }
     val historyKeys = continueItems.map { it.presentationKey }
@@ -101,7 +105,7 @@ fun HomeScreen(
     val seriesKeys = model.tvShows.map { it.presentationKey }
     val discoveryKeys = discovery.items.map { it.presentationKey }
     val rows = HomeFocusTraversal.rows(historyKeys, featuredKeys, seriesKeys, discoveryKeys,
-        heroInteractive = true, emptyInteractive = showsEmptyState)
+        heroInteractive = true, emptyInteractive = emptyActionInteractive)
 
     /** Read the rows again inside a key handler: composition order is not a contract. */
     fun currentRows(): List<HomeRow> {
@@ -113,7 +117,9 @@ fun HomeScreen(
             discoveryKeys = model.discovery.items.map { it.presentationKey },
             heroInteractive = true,
             emptyInteractive = historyNow.isEmpty() && model.featured.isEmpty() &&
-                model.tvShows.isEmpty() && model.discovery.items.isEmpty() && !model.discovery.loading,
+                model.tvShows.isEmpty() && model.discovery.items.isEmpty() && !model.discovery.loading &&
+                model.connectionState != ConnectionState.Unconfigured &&
+                ConnectionCopy.action(model.connectionState, model.sourceCapabilities) != ConnectionAction.WAIT,
         )
     }
 
@@ -375,35 +381,44 @@ fun HomeScreen(
                     val connection = model.connectionState
                     val capabilities = model.sourceCapabilities
                     val action = ConnectionCopy.action(connection, capabilities)
-                    val title = when (action) {
-                        ConnectionAction.SEARCH -> "还没有可看的推荐"
-                        ConnectionAction.OPEN_LIVE -> "直播订阅已就绪"
-                        ConnectionAction.EDIT_SOURCES -> "先添加点播源"
-                        ConnectionAction.EDIT_CONNECTION -> "检查影视服务连接"
-                        ConnectionAction.WAIT -> "正在连接影视服务"
-                    }
-                    val detail = ConnectionCopy.summary(connection, capabilities) + when (action) {
-                        ConnectionAction.SEARCH -> " · 可搜索影片与剧集"
-                        ConnectionAction.OPEN_LIVE -> " · 可以先打开直播频道"
-                        ConnectionAction.EDIT_SOURCES -> " · 添加后可搜索和浏览"
-                        else -> ""
-                    }
-                    TvEmptyState(
-                        title = title,
-                        detail = detail,
-                        modifier = Modifier.padding(horizontal = layout.gutter, vertical = 24.dp),
-                        action = if (action == ConnectionAction.WAIT) null else {
-                            {
-                                GlassAction(action.label(),
-                                    Modifier.focusRequester(emptyTarget).width(174.dp).height(44.dp)
-                                        .testTag("home-empty-primary"),
-                                    prominent = true,
-                                    onFocus = { model.focusCoordinator.remember(route, HomeRegions.EMPTY, "primary") }) {
-                                    model.followConnectionAction(action)
+                    if (connection == ConnectionState.Unconfigured) {
+                        TvEmptyState(
+                            title = "第一次使用",
+                            detail = "在「设置 → 连接服务」填写你的 LibreTV 服务地址，再选择「连接 / 刷新」。",
+                            modifier = Modifier.padding(horizontal = layout.gutter, vertical = 24.dp)
+                                .testTag("home-unconfigured-guidance"),
+                        )
+                    } else {
+                        val title = when (action) {
+                            ConnectionAction.SEARCH -> "还没有可看的推荐"
+                            ConnectionAction.OPEN_LIVE -> "直播订阅已就绪"
+                            ConnectionAction.EDIT_SOURCES -> "先添加点播源"
+                            ConnectionAction.EDIT_CONNECTION -> "检查影视服务连接"
+                            ConnectionAction.WAIT -> "正在连接影视服务"
+                        }
+                        val detail = ConnectionCopy.summary(connection, capabilities) + when (action) {
+                            ConnectionAction.SEARCH -> " · 可搜索影片与剧集"
+                            ConnectionAction.OPEN_LIVE -> " · 可以先打开直播频道"
+                            ConnectionAction.EDIT_SOURCES -> " · 添加后可搜索和浏览"
+                            else -> ""
+                        }
+                        TvEmptyState(
+                            title = title,
+                            detail = detail,
+                            modifier = Modifier.padding(horizontal = layout.gutter, vertical = 24.dp),
+                            action = if (action == ConnectionAction.WAIT) null else {
+                                {
+                                    GlassAction(action.label(),
+                                        Modifier.focusRequester(emptyTarget).width(174.dp).height(44.dp)
+                                            .testTag("home-empty-primary"),
+                                        prominent = true,
+                                        onFocus = { model.focusCoordinator.remember(route, HomeRegions.EMPTY, "primary") }) {
+                                        model.followConnectionAction(action)
+                                    }
                                 }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
             if (!hasRail && model.busy && !discovery.loading) item(key = "home-loading") {

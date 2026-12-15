@@ -246,11 +246,14 @@ export/import migration needs to exist before offering a data-preserving move.
 
 `build-unsigned-candidate.sh` is the unsigned, no-credential candidate pipeline for both
 channels. The latest published Stable is 0.11.0 / code 21 and the latest published Dev is
-0.11.0-dev.1 / code 20. The earlier 0.12.0-dev.1 / code 22 unsigned candidate was not
-published; code 22 is consumed and must not be reused. This branch reserves
-0.13.0-dev.1 / code 23 as the next Dev candidate. The current code23 note is a preparation
-record only: no artifact, signing, publication or installability is implied. Earlier Dev12
-was built separately with the account-candidate workflow; that module has since been removed.
+0.11.0-dev.1 / code 20. The 0.12.0-dev.1 / code 22 candidate was not published and is
+consumed. The later 0.13.0-dev.1 / code 23 candidate was signed; fresh install and in-place
+upgrade passed, but the post-sign remote-control recheck found incorrect focus restoration
+on settings re-entry. Publication was terminated. Code 23 is not eligible for release and
+is consumed. This branch reserves 0.13.0-dev.2 / code 24 as the next Dev candidate. Keep
+the code23 signed artifacts and evidence as a rejected, unpublished record; do not attach
+them to a release. Earlier Dev12 was built separately with the account-candidate workflow;
+that module has since been removed.
 
 `build-unsigned-candidate.sh` supports these two entries in one global
 versionCode sequence:
@@ -258,7 +261,7 @@ versionCode sequence:
 | Invocation | Channel | Version | Code | Output | Published |
 |---|---|---|---|---|---|
 | no argument (unchanged default), or `stable` | stable | `0.11.0` | `21` | `candidate/` | yes, `v0.11.0` |
-| `dev` | dev | `0.13.0-dev.1` | `23` | `candidate-dev/` | candidate preparation only, not published |
+| `dev` | dev | `0.13.0-dev.2` | `24` | `candidate-dev/` | candidate preparation only, not published |
 
 The stable candidate is built from `main`, which carries the accepted `dev-compose`
 payload. The personal-account module was removed from both lines by `95376a5`; the
@@ -266,7 +269,8 @@ Gradle stable guard remains as a regression fence even though those paths are ab
 14 (`v0.9.0-dev.2`), 15 (`v0.9.0-dev.3`), 16 (`v0.9.0`), 17 (`v0.9.0-dev.4`),
 18 (`v0.9.0-dev.5`), 19 (`v0.10.0`), 20 (`v0.11.0-dev.1`) and 21 (`v0.11.0`)
 are recorded releases. Code 22 was consumed by the unpublished 0.12.0-dev.1 unsigned
-candidate; code 23 is reserved for the 0.13.0-dev.1 candidate preparation.
+candidate; code 23 was consumed by the rejected unpublished 0.13.0-dev.1 candidate;
+code 24 is reserved for 0.13.0-dev.2.
 
 The dedicated stable and dev CI jobs check out the exact workflow SHA (the tested
 merge commit on a PR), not a moving branch. Each builds release bytes with the

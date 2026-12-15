@@ -19,6 +19,7 @@ class DocsOnlyChangeTest(unittest.TestCase):
             ["README.md", "AGENTS.md"],
             ["design/ui/goldens/tv1080/11-settings.png"],
             ["docs/a.md", "design/ui/goldens/tv4k/manifest.json"],
+            ["scripts/tests/test_release_docs.py"],
         ):
             with self.subTest(paths=paths):
                 self.assertTrue(docs.is_docs_only(paths))
@@ -27,12 +28,30 @@ class DocsOnlyChangeTest(unittest.TestCase):
         for paths in (
             ["app/src/main/java/dev/cinematv/MainActivity.kt"],
             ["docs/a.md", "scripts/qa-device-matrix.py"],
+            ["scripts/tests/test_release_docs.py", ".github/workflows/android.yml"],
             [".github/workflows/android.yml"],
             ["gradle/wrapper/gradle-wrapper.properties"],
             [],
         ):
             with self.subTest(paths=paths):
                 self.assertFalse(docs.is_docs_only(paths))
+
+    def test_update_channel_fast_path_is_exact_and_fails_closed(self):
+        for paths in (
+            ["docs/UPDATE_CHANNELS.md"],
+            ["scripts/tests/test_release_docs.py"],
+            ["docs/UPDATE_CHANNELS.md", "scripts/tests/test_release_docs.py"],
+        ):
+            with self.subTest(paths=paths):
+                self.assertTrue(docs.is_update_channel_docs_only(paths))
+        for paths in (
+            [],
+            ["docs/OTHER.md"],
+            ["scripts/tests/test_release_docs.py", "app/build.gradle.kts"],
+            ["docs/UPDATE_CHANNELS.md", ".github/workflows/update-channels.yml"],
+        ):
+            with self.subTest(paths=paths):
+                self.assertFalse(docs.is_update_channel_docs_only(paths))
 
     def test_cli_reads_stdin_and_arguments(self):
         result = subprocess.run(
@@ -50,6 +69,14 @@ class DocsOnlyChangeTest(unittest.TestCase):
             check=True,
         )
         self.assertEqual(result.stdout, "false\n")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / "docs-only-change.py"), "--update-channels"],
+            input="docs/UPDATE_CHANNELS.md\n",
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout, "true\n")
 
 
 if __name__ == "__main__":

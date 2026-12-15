@@ -3,6 +3,7 @@ name: Android no-Node build
 on:
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'app/**'
       - 'backdrop/**'
@@ -20,6 +21,7 @@ concurrency:
 
 jobs:
   no-node:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

@@ -18,6 +18,19 @@ and `docs/GLASS_PRODUCTION.md` (the glass contract).
 
 Emulator evidence is E-gate only: protocol/relative, never a 60 fps or TV certification claim.
 
+## Pull request batching
+
+| Event and scope | Expected CI | What remains mandatory |
+|---|---|---|
+| Draft PR opened, synchronized, reopened, or changed to draft | One quick workflow-policy contract check in android.yml; Android builds, device matrices, update installer, and focused UI workflows are gated off | A draft cannot merge. The quick check validates trigger policy and fail-closed docs-only classification; it does not produce an APK or acceptance receipt. |
+| PR marked ready, or a non-draft PR opened/reopened/synchronized | The normal affected workflows run. android.yml keeps the apk job as the required full build/test check. | Exact candidate build, existing script/unit/lint contracts, and affected device or update lanes; no job is skipped merely to make a ready PR green. |
+| Update-channel-only documentation or test_release_docs.py change | update-channels.yml runs update/release policy contract tests without installer, Gradle, or device jobs. | Only the exact documentation/test allowlist uses this lane. An empty/unreadable diff, mixed change, source/build/workflow change, or unknown path fails closed to the full update-channel matrix. |
+| Manual dispatch, push, schedule, or release event | Existing workflow behavior and selected target remain unchanged. | Manual update-channel dispatch still runs its full safety and candidate jobs. A Dev candidate run against an explicit feature ref uses that ref's github.sha. |
+
+The PR event list explicitly includes ready_for_review; changing a draft to ready therefore starts normal checks on the PR's current commit. android.yml runs [ui-qa] device coverage in parallel with its APK build because the reusable device workflow builds from the same source and does not consume the APK job output. Preview publication still needs both apk and ui-qa. The eight device targets remain unchanged.
+
+Each workflow keeps its own ref-scoped concurrency group with cancel-in-progress: true; an update to the same PR/ref supersedes the older run in that workflow. The reusable TV smoke workflow additionally includes the selected target in its group, so distinct diagnostic targets do not cancel one another. Release, signature, stable, schedule, assertion, golden-threshold, and failure-propagation behavior is unchanged.
+
 ## Local TV AVD
 
 `cinematv-tv` is a Google TV API34 arm64 image at 1920x1080/320 dpi with 2 GB RAM.

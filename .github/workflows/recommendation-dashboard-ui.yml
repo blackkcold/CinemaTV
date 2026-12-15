@@ -2,6 +2,7 @@ name: Recommendation dashboard UI
 on:
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'app/src/main/java/dev/cinematv/data/recommendation/**'
       - 'app/src/main/java/dev/cinematv/ui/recommendation/**'
@@ -17,6 +18,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   dashboard:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:

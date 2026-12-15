@@ -140,6 +140,18 @@ if [ "$1" = 3840x2160 ]; then
   CINEMA_INSTRUMENTATION_BUDGET=40m
   CINEMA_TRACE_BUDGET=42m
   CINEMA_HEARTBEAT_BUDGET=44m
+elif [ "${CINEMA_TARGET:-}" = "tv1080" ]; then
+  # The default-phone-image 1080p normal suite has 81 cases; the lane then runs a
+  # separate 9m official-source stage. Earlier 12m evidence stopped at 66/79 with
+  # no reported assertion failure. The latest 12m run recorded one functional
+  # assertion failure, then stopped at 66/81 when the total cap expired. Keep the
+  # longer budget lane-specific by CINEMA_TARGET (exported from the matrix name
+  # by run-device-qa-target.sh): tvNative has the same dimensions but retains
+  # its 12m cap.
+  # Trace/heartbeat include both test stages plus result/evidence/golden summaries.
+  CINEMA_INSTRUMENTATION_BUDGET=22m
+  CINEMA_TRACE_BUDGET=39m
+  CINEMA_HEARTBEAT_BUDGET=41m
 fi
 
 # Keep main's continuously captured trace, with a finite lifetime and cleanup.
