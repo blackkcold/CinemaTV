@@ -57,7 +57,7 @@ class TvUpdateSettingsTest {
         val navigation = ViewModelProvider(rule.activity)[CinemaViewModel::class.java]
         val updates = ViewModelProvider(rule.activity)[UpdateViewModel::class.java]
         rule.runOnIdle { navigation.navigate(Page.SETTINGS); updates.select(UpdateChannel.DEV) }
-        rule.onNodeWithText("关于 CinemaTV").performClick()
+        rule.onNodeWithText("更新与帮助").performClick()
         val stable = rule.onNodeWithTag("update-channel-stable")
         stable.performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus) { it() }
         stable.performKeyInput { pressKey(Key.DirectionCenter) }

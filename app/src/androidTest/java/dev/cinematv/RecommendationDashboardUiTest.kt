@@ -67,8 +67,11 @@ private fun recommendationDashboard(rule: ComposeContentTestRule, activity: Comp
         rule.waitUntil(15_000) {
             (model.recommendationSnapshots.firstOrNull()?.second?.ranking?.positiveWorkCount ?: 0) > 0
         }
-        // Native settings is sectioned: the dashboard entry lives under 本地推荐.
-        if (tv) rule.onNodeWithTag("settings-section:recommendations").performClick()
+        // Native settings groups recommendations with library management.
+        if (tv) {
+            rule.onNodeWithTag("settings-group:library").performClick()
+            rule.onNodeWithTag("settings-section:recommendations").performClick()
+        }
         val opener = rule.onNodeWithTag("recommendation-dashboard-open")
         if (tv) {
             opener.performSemanticsAction(SemanticsActions.RequestFocus) { it() }

@@ -357,7 +357,7 @@ fun SettingsScreen(model: CinemaViewModel, initialSection: Int = 0) {
                                         Text(
                                             "当前选择：$selectedLabel",
                                             Modifier.testTag("settings-smart-playback-current-choice"),
-                                            color = TvColors.Primary,
+                                            color = TvColors.Text,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )

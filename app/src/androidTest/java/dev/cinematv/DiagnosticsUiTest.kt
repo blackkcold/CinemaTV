@@ -83,6 +83,7 @@ private fun <R : TestRule, A : ComponentActivity> AndroidComposeTestRule<R, A>.s
     runOnIdle { ViewModelProvider(activity)[CinemaViewModel::class.java].navigate(Page.SETTINGS) }
     // The phone settings render the diagnostics entry inline; the TV settings keep it in the
     // developer section behind the section rail.
+    if (present("settings-group:help")) onNodeWithTag("settings-group:help").performClick()
     waitUntil(WAIT_MS) { present("diagnostics-entry") || present("settings-section:developer") }
     if (!present("diagnostics-entry")) onNodeWithTag("settings-section:developer").performClick()
     waitForTag("diagnostics-entry")
