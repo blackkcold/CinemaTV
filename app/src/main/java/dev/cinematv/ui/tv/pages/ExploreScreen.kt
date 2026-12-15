@@ -113,7 +113,8 @@ fun ExploreScreen(model: CinemaViewModel) {
         }
         if (items.isEmpty()) {
             val state = model.connectionState
-            val action = ConnectionCopy.action(state)
+            val capabilities = model.sourceCapabilities
+            val action = ConnectionCopy.action(state, capabilities)
             val retryable = state is dev.cinematv.ConnectionState.Unreachable ||
                 state is dev.cinematv.ConnectionState.Incompatible
             when {
@@ -123,18 +124,26 @@ fun ExploreScreen(model: CinemaViewModel) {
                 )
                 retryable -> TvErrorState(
                     title = "发现暂时无法载入",
-                    detail = ConnectionCopy.summary(state),
+                    detail = ConnectionCopy.summary(state, capabilities),
                     onRetry = { model.refreshCatalog() },
                     modifier = Modifier.padding(horizontal = layout.gutter, vertical = 28.dp),
                 )
                 else -> TvEmptyState(
-                    title = "还没有可探索的作品",
-                    detail = ConnectionCopy.summary(state),
+                    title = when (action) {
+                        ConnectionAction.SEARCH -> "还没有可探索的作品"
+                        ConnectionAction.OPEN_LIVE -> "直播订阅已就绪"
+                        ConnectionAction.EDIT_SOURCES -> "先添加点播源"
+                        ConnectionAction.EDIT_CONNECTION -> "检查影视服务连接"
+                        ConnectionAction.WAIT -> "正在连接影视服务"
+                    },
+                    detail = ConnectionCopy.summary(state, capabilities),
                     modifier = Modifier.padding(horizontal = layout.gutter, vertical = 28.dp),
-                    action = {
-                        TvChip(if (action == ConnectionAction.SEARCH) "开始搜索" else "连接影视服务",
-                            modifier = Modifier.focusRequester(entry)) {
-                            model.navigate(if (action == ConnectionAction.SEARCH) dev.cinematv.Page.SEARCH else dev.cinematv.Page.SETTINGS)
+                    action = if (action == ConnectionAction.WAIT) null else {
+                        {
+                            TvChip(action.label(), modifier = Modifier.focusRequester(entry)
+                                .testTag("explore-empty-primary")) {
+                                model.followConnectionAction(action)
+                            }
                         }
                     },
                 )

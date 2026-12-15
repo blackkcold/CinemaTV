@@ -31,6 +31,7 @@ import dev.cinematv.ui.tv.components.LocalGlassDrawScope
 import dev.cinematv.ui.tv.components.LocalProductionGlassObserver
 import dev.cinematv.ui.tv.design.GlassQuality
 import dev.cinematv.ui.tv.TvRootApp
+import dev.cinematv.domain.navigation.RouteRestorationPolicy
 
 class MainActivity : ComponentActivity() {
     private val model: CinemaViewModel by viewModels()
@@ -40,6 +41,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val savedRoute = RouteRestorationPolicy.decode(
+            RouteRestorationPolicy.bundleKeys.mapNotNull { key ->
+                savedInstanceState?.getString(key)?.let { key to it }
+            }.toMap()
+        )
+        model.restoreRouteState(savedRoute)
         dev.cinematv.diagnostics.DiagnosticLog.install(this)
         val isTv = (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) ==
             Configuration.UI_MODE_TYPE_TELEVISION
@@ -94,6 +101,13 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (!firstResume && model.repo.isConnected) model.refreshConnection()
         firstResume = false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        RouteRestorationPolicy.encode(model.routeRestorationState()).forEach { (key, value) ->
+            outState.putString(key, value)
+        }
     }
 
     override fun onStop() {

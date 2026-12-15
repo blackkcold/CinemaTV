@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.sp
 import dev.cinematv.ui.typography.CinemaTvText as Text
 import dev.cinematv.CinemaViewModel
 import dev.cinematv.ConnectionCopy
-import dev.cinematv.isUsable
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.shared.*
 import dev.cinematv.ui.tv.components.*
@@ -78,6 +77,8 @@ fun CatalogScreen(model: CinemaViewModel, series: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
             if (filtered.isEmpty()) item(key = "catalog-empty", span = { GridItemSpan(maxLineSpan) }) {
                 val state = model.connectionState
+                val capabilities = model.sourceCapabilities
+                val connectionAction = ConnectionCopy.action(state, capabilities)
                 val browse = model.browseState(series)
                 when {
                     // The paging state owns this page's request; the global busy flag would also
@@ -88,19 +89,35 @@ fun CatalogScreen(model: CinemaViewModel, series: Boolean) {
                     )
                     all.isEmpty() && browse.retryableFailure -> TvErrorState(
                         title = if (series) "剧集目录暂时无法载入" else "电影目录暂时无法载入",
-                        detail = browse.notice.ifBlank { ConnectionCopy.summary(state) },
+                        detail = browse.notice.ifBlank { ConnectionCopy.summary(state, capabilities) },
                         onRetry = { model.refreshCatalog() },
                         modifier = Modifier.padding(vertical = 24.dp),
                     )
-                    all.isEmpty() && !state.isUsable -> TvErrorState(
-                        title = if (series) "剧集暂时无法载入" else "电影暂时无法载入",
-                        detail = ConnectionCopy.summary(state),
-                        onRetry = { model.refreshCatalog() },
+                    all.isEmpty() && connectionAction == dev.cinematv.ConnectionAction.WAIT -> TvLoadingState(
+                        "正在连接影视服务…", Modifier.padding(vertical = 24.dp)
+                    )
+                    all.isEmpty() -> TvEmptyState(
+                        title = when (connectionAction) {
+                            dev.cinematv.ConnectionAction.SEARCH -> "还没有可浏览的作品"
+                            dev.cinematv.ConnectionAction.OPEN_LIVE -> "直播订阅已就绪"
+                            dev.cinematv.ConnectionAction.EDIT_SOURCES -> "先添加点播源"
+                            dev.cinematv.ConnectionAction.EDIT_CONNECTION -> "检查影视服务连接"
+                            dev.cinematv.ConnectionAction.WAIT -> "正在连接影视服务"
+                        },
+                        detail = ConnectionCopy.summary(state, capabilities),
                         modifier = Modifier.padding(vertical = 24.dp),
+                        action = if (connectionAction == dev.cinematv.ConnectionAction.WAIT) null else {
+                            {
+                                GlassAction(connectionAction.label(),
+                                    Modifier.focusRequester(entry).testTag("catalog-empty-primary"),
+                                    prominent = true) { model.followConnectionAction(connectionAction) }
+                            }
+                        },
                     )
                     else -> TvEmptyState(
                         title = if (all.isEmpty()) "还没有可浏览的作品" else "没有符合筛选条件的作品",
-                        detail = if (all.isEmpty()) ConnectionCopy.summary(model.connectionState) + " · 搜索以发现内容"
+                        detail = if (all.isEmpty()) ConnectionCopy.summary(model.connectionState, capabilities) +
+                            if (connectionAction == dev.cinematv.ConnectionAction.SEARCH) " · 可搜索影片与剧集" else ""
                             else "调整筛选，或换个关键词再试",
                         modifier = Modifier.padding(vertical = 24.dp),
                         action = if (all.isNotEmpty()) {

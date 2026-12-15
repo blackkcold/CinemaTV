@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -18,6 +19,8 @@ import dev.cinematv.ConnectionAction
 import dev.cinematv.Page
 import dev.cinematv.data.MediaItem
 import dev.cinematv.ui.shared.metadataLine
+import dev.cinematv.ui.shared.followConnectionAction
+import dev.cinematv.ui.shared.label
 import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 
@@ -30,14 +33,9 @@ fun CinemaHero(item: MediaItem?, model: CinemaViewModel, eyebrow: String = "", c
     // The hero used to offer "连接服务器" whenever there was no featured item, even when the
     // server was connected. The next action now follows the single connection state.
     val state = model.connectionState
-    val action = ConnectionCopy.action(state)
-    val heroLabel = when {
-        item != null -> "观看详情"
-        action == ConnectionAction.SEARCH -> "开始搜索"
-        action == ConnectionAction.EDIT_SOURCES -> "添加片源"
-        action == ConnectionAction.WAIT -> "正在连接…"
-        else -> "连接影视服务"
-    }
+    val capabilities = model.sourceCapabilities
+    val action = ConnectionCopy.action(state, capabilities)
+    val heroLabel = if (item != null) "观看详情" else action.label()
     val height = (if (compact) layout.height * .46f else layout.heroHeight) - if (reserveNavigation) layout.contentTop else 0.dp
     Box(Modifier.fillMaxWidth().height(height.coerceAtLeast(228.dp))) {
         Column(Modifier.align(Alignment.BottomStart).padding(start = layout.gutter, bottom = 18.dp)
@@ -46,7 +44,7 @@ fun CinemaHero(item: MediaItem?, model: CinemaViewModel, eyebrow: String = "", c
             Text(item?.title ?: "每个好故事\n都值得被看见", color = TvColors.Text,
                 fontSize = if (compact) 34.sp else 42.sp, lineHeight = if (compact) 40.sp else 48.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(item?.metadataLine().orEmpty().ifBlank { ConnectionCopy.summary(state) },
+            Text(item?.metadataLine().orEmpty().ifBlank { ConnectionCopy.summary(state, capabilities) },
                 color = TvColors.Text.copy(alpha = .75f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1)
             if (!compact && item == null) Text("让故事占据大屏，让观影回归简单。",
                 color = TvColors.Text.copy(alpha = .78f), fontSize = 15.sp, lineHeight = 22.sp,
@@ -54,15 +52,17 @@ fun CinemaHero(item: MediaItem?, model: CinemaViewModel, eyebrow: String = "", c
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
                 GlassAction(heroLabel,
                     Modifier.focusRequester(entry).focusRequester(target).focusProperties { up = navigation; down = belowFocus ?: FocusRequester.Default }
-                        .width(148.dp).height(45.dp), prominent = true,
+                        .width(164.dp).height(45.dp).testTag("home-hero-primary-action"), prominent = true,
+                    enabled = item != null || action != ConnectionAction.WAIT,
                     onFocus = { model.focusCoordinator.remember(model.focusRoute, "hero", "primary") }) {
-                    when {
-                        item != null -> model.open(item)
-                        action == ConnectionAction.SEARCH -> model.navigate(Page.SEARCH)
-                        else -> model.navigate(Page.SETTINGS)
-                    }
+                    if (item != null) model.open(item) else model.followConnectionAction(action)
                 }
-                GlassAction("搜索影片", Modifier.focusProperties { down = belowFocus ?: FocusRequester.Default }.width(128.dp).height(45.dp)) { model.navigate(Page.SEARCH) }
+                GlassAction(
+                    if (capabilities.canSearchVod) "搜索影片" else "暂无点播源",
+                    Modifier.focusProperties { down = belowFocus ?: FocusRequester.Default }
+                        .width(128.dp).height(45.dp),
+                    enabled = capabilities.canSearchVod
+                ) { model.navigate(Page.SEARCH) }
             }
         }
     }

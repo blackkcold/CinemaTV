@@ -389,10 +389,9 @@ class TvUiRegressionTest {
         screenshot("10-library")
         rule.onNodeWithContentDescription("打开设置").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        rule.onNodeWithText("连接与账户").assertIsFocused()
+        rule.onNodeWithText("连接服务").assertIsFocused()
         screenshot("11-settings")
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        repeat(3) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         rule.onNodeWithText("减少动态效果：开启").assertExists()
         screenshot("12-effects")

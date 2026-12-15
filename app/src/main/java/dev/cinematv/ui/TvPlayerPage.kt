@@ -50,6 +50,10 @@ import androidx.media3.ui.PlayerView
 import dev.cinematv.playback.NativePlaybackSession
 import dev.cinematv.playback.ObservePlaybackLifecycle
 import dev.cinematv.playback.PlaybackProgressWritePolicy
+import dev.cinematv.playback.PlaybackFailureClassifier
+import dev.cinematv.playback.PlaybackFailureKind
+import dev.cinematv.playback.PlaybackRecoveryStage
+import dev.cinematv.playback.PlaybackStallPolicy
 import dev.cinematv.playback.togglePlayPause
 import java.util.concurrent.atomic.AtomicLong
 import dev.cinematv.ui.tv.components.CinemaGlassSurface
@@ -61,6 +65,7 @@ import dev.cinematv.Page
 import dev.cinematv.CinemaViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 private enum class PlayerPanel { MORE, EPISODES, QUALITY, AUDIO, SUBTITLE, SPEED }
 
@@ -162,9 +167,11 @@ fun TvPlayerPage(model: CinemaViewModel) {
     var error by remember(session) { mutableStateOf("") }
     var renderedFirstFrame by remember(session) { mutableStateOf(session.hasRenderedFirstFrame) }
     var playerState by remember(session) { mutableIntStateOf(player.playbackState) }
+    var stallRecoveryTriggered by remember(session) { mutableStateOf(false) }
     var isPlaying by remember(session) { mutableStateOf(true) }
     var isCurrentMediaSeekable by remember(session) { mutableStateOf(player.isCurrentMediaItemSeekable) }
     val lastSavedPosition = remember(session) { AtomicLong(model.playbackPosition.coerceAtLeast(0L)) }
+    var recoveryPositionMs by remember(session) { mutableLongStateOf(model.playbackPosition.coerceAtLeast(0L)) }
     var loading by remember(session) { mutableStateOf(player.isLoading) }
     var playRequested by remember(session) { mutableStateOf(player.playWhenReady) }
     var controlsVisible by remember(session) { mutableStateOf(true) }
@@ -172,6 +179,7 @@ fun TvPlayerPage(model: CinemaViewModel) {
     var panel by remember(session) { mutableStateOf<PlayerPanel?>(null) }
     var tracksVersion by remember(session) { mutableIntStateOf(0) }
     var interaction by remember(session) { mutableIntStateOf(0) }
+    var seekActivityVersion by remember(session) { mutableIntStateOf(0) }
     val rootFocus = remember(session) { FocusRequester() }
     val playFocus = remember(session) { FocusRequester() }
     val panelFocus = remember(session) { FocusRequester() }
@@ -180,10 +188,30 @@ fun TvPlayerPage(model: CinemaViewModel) {
     val moreControlFocus = remember(session) { FocusRequester() }
     val retryFocus = remember(session) { FocusRequester() }
     val errorSourceFocus = remember(session) { FocusRequester() }
+    val recoveryFirstFocus = remember(session) { FocusRequester() }
+    val recoveryListState = rememberLazyListState()
+    val recoveryCandidateFocusers = remember(session) { mutableMapOf<Int, FocusRequester>() }
+    var recoveryReturnIndex by remember(session) { mutableIntStateOf(0) }
+    val recoveryFocusScope = rememberCoroutineScope()
     var returnFocus by remember(session) { mutableStateOf(playFocus) }
     val backPress = remember(session) { RemoteBackPress() }
     val composedAt = remember(session) { android.os.SystemClock.uptimeMillis() }
     val layout = LocalTvLayout.current
+    val beginRecovery: (String, PlaybackFailureKind) -> Unit = { copy, failure ->
+        val observed = player.currentPosition
+        val positionForRecovery = if (!session.hasRenderedFirstFrame && session.resumePositionLocked) {
+            session.initialPositionMs
+        } else observed.takeIf { it != C.TIME_UNSET }?.coerceAtLeast(0L) ?: model.playbackPosition
+        recoveryPositionMs = positionForRecovery
+        session.freezeForRecovery(playRequested,
+            player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE)
+        if (session.hasRenderedFirstFrame && positionForRecovery > 0L)
+            model.savePlaybackPosition(positionForRecovery, episodeAtCreation, player.duration.coerceAtLeast(0L), session)
+        model.recoverPlayback(copy, positionForRecovery, session, failure = failure,
+            durationMs = player.duration.coerceAtLeast(0L))
+        player.pause()
+        player.stop()
+    }
     val handleBack: () -> Unit = {
         when (playerBackStep(panel != null, controlsVisible, error.isNotBlank() || model.failoverBusy, exitArmed)) {
             PlayerBackStep.CLOSE_PANEL -> {
@@ -197,13 +225,18 @@ fun TvPlayerPage(model: CinemaViewModel) {
         }
     }
     BackHandler { backPress.reset(); handleBack() }
-    LaunchedEffect(error.isNotBlank(), model.failoverBusy) {
+    LaunchedEffect(error.isNotBlank(), model.failoverBusy, model.playbackRecovery.stage,
+        model.playbackRecovery.candidates.size) {
         // The error overlay sits above the player controls; without this request the OK key
         // would still act on the covered play button. It is composed in the same frame as the
         // error state, so retry briefly until its actionable target is attached. Stop as soon
         // as focus is accepted; a later key press then owns focus normally.
         if (error.isNotBlank()) {
-            val target = if (model.failoverBusy) errorSourceFocus else retryFocus
+            val target = when {
+                model.failoverBusy -> errorSourceFocus
+                model.playbackRecovery.candidates.isNotEmpty() -> recoveryFirstFocus
+                else -> retryFocus
+            }
             repeat(6) {
                 if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
                 withFrameNanos { }
@@ -223,7 +256,8 @@ fun TvPlayerPage(model: CinemaViewModel) {
         val listener = object : Player.Listener {
             override fun onPlayerError(exception: PlaybackException) {
                 error = PlaybackErrorCopy.text(exception.errorCode)
-                model.recoverPlayback(error, player.currentPosition, session)
+                stallRecoveryTriggered = true
+                beginRecovery(error, PlaybackFailureClassifier.classify(exception))
                 controlsVisible = true
             }
             override fun onPlaybackStateChanged(state: Int) {
@@ -241,8 +275,8 @@ fun TvPlayerPage(model: CinemaViewModel) {
                 }
             }
             override fun onRenderedFirstFrame() {
-                session.markRenderedFirstFrame()
-                renderedFirstFrame = true
+                val accepted = model.onPlaybackFirstFrame(session)
+                renderedFirstFrame = renderedFirstFrame || accepted || session.hasRenderedFirstFrame
             }
             override fun onIsLoadingChanged(isLoading: Boolean) { loading = isLoading }
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
@@ -259,7 +293,7 @@ fun TvPlayerPage(model: CinemaViewModel) {
         onDispose {
             val finalPosition = player.currentPosition
             val persistedPosition = finalPosition.coerceAtLeast(0L)
-            if (!ended && session.hasRenderedFirstFrame && finalPosition != C.TIME_UNSET &&
+            if (!ended && !session.isRecoveryIntentFrozen && session.hasRenderedFirstFrame && finalPosition != C.TIME_UNSET &&
                 PlaybackProgressWritePolicy.shouldPersistFinal(persistedPosition, lastSavedPosition.get())) {
                 model.savePlaybackPosition(persistedPosition, episodeAtCreation, player.duration.coerceAtLeast(0L), session)
                 lastSavedPosition.set(persistedPosition)
@@ -269,6 +303,31 @@ fun TvPlayerPage(model: CinemaViewModel) {
         }
     }
     ObservePlaybackLifecycle(playback)
+    LaunchedEffect(session, playerState, renderedFirstFrame, playRequested, error, seekActivityVersion) {
+        if (error.isNotBlank()) return@LaunchedEffect
+        val shouldWatch = PlaybackStallPolicy.shouldWatch(
+            state = playerState,
+            stateBuffering = Player.STATE_BUFFERING,
+            stateReady = Player.STATE_READY,
+            stateEnded = Player.STATE_ENDED,
+            wantsPlayback = playRequested,
+            hasRenderedFirstFrame = renderedFirstFrame,
+            outputSuppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+        )
+        if (!shouldWatch) {
+            stallRecoveryTriggered = false
+            return@LaunchedEffect
+        }
+        if (stallRecoveryTriggered) return@LaunchedEffect
+        delay(PlaybackStallPolicy.timeoutMs(renderedFirstFrame,
+            model.playbackRecoveryBudgetRemainingMs(session)))
+        if (!isActive || stallRecoveryTriggered || model.failoverBusy || !playRequested ||
+            player.playbackState != playerState || session.hasRenderedFirstFrame != renderedFirstFrame) return@LaunchedEffect
+        stallRecoveryTriggered = true
+        error = if (renderedFirstFrame) "播放暂时停住" else "等待画面时间较长"
+        controlsVisible = true
+        beginRecovery(error, PlaybackFailureKind.TRANSIENT_NETWORK)
+    }
     LaunchedEffect(player) {
         var ticks = 0
         while (isActive) {
@@ -315,6 +374,7 @@ fun TvPlayerPage(model: CinemaViewModel) {
     }
 
     val seek: (Long) -> Unit = { delta ->
+        seekActivityVersion++
         if (player.isCurrentMediaItemSeekable) {
             val next = (player.currentPosition + delta).coerceAtLeast(0L)
             val currentDuration = player.duration.coerceAtLeast(0L)
@@ -548,22 +608,125 @@ fun TvPlayerPage(model: CinemaViewModel) {
         if (error.isNotBlank() || model.failoverBusy) {
             Box(Modifier.fillMaxSize().align(Alignment.Center).background(Color(0x99000000)).focusGroup()) {
               Column(
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier.align(Alignment.Center).fillMaxWidth(.82f).heightIn(max = 700.dp)
                     .background(Color(0xF0292027), androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
                     .padding(25.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
                 Text(model.failoverMessage.ifBlank { error }, color = Ivory, fontSize = 18.sp)
+                if (!model.failoverBusy && model.playbackRecovery.candidates.isNotEmpty()) {
+                    LazyColumn(state = recoveryListState, modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        itemsIndexed(model.playbackRecovery.candidates,
+                            key = { _, candidate -> "${candidate.versionId}:${candidate.episodeKey}" }) { index, candidate ->
+                            val candidateFocusRequester = remember(index, candidate.versionId, candidate.episodeKey) {
+                                if (index == 0) recoveryFirstFocus else FocusRequester()
+                            }
+                            DisposableEffect(index, candidate.versionId, candidate.episodeKey, candidateFocusRequester) {
+                                recoveryCandidateFocusers[index] = candidateFocusRequester
+                                onDispose {
+                                    if (recoveryCandidateFocusers[index] === candidateFocusRequester)
+                                        recoveryCandidateFocusers.remove(index)
+                                }
+                            }
+                            val trackCandidateFocus = Modifier.onFocusChanged {
+                                if (it.isFocused) recoveryReturnIndex = index
+                            }
+                            Column(Modifier.fillMaxWidth().background(Color(0x663C333C),
+                                androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("${candidate.sourceName} · ${candidate.episodeLabel}", color = Ivory, fontSize = 16.sp)
+                                Text(when {
+                                    candidate.episodeIndex < 0 -> "只核对到同一作品 · 请打开详情核对剧集"
+                                    candidate.identityConfirmed -> "剧集对应已确认"
+                                    candidate.canConfirmEpisode -> "剧集名称可核对 · 确认后才会记住对应关系"
+                                    else -> "剧集身份未知 · 只能本次试播"
+                                }, color = Muted, fontSize = 13.sp)
+                                if (candidate.episodeIndex >= 0) Text(if (candidate.endpointAvailable)
+                                    "媒体地址有响应 · 解码仍由播放器确认"
+                                    else "媒体地址未能确认 · 可手动尝试", color = Muted, fontSize = 12.sp)
+                                if (candidate.episodeIndex < 0) {
+                                    GlassAction("查看剧集列表", Modifier.fillMaxWidth().height(43.dp)
+                                        .focusProperties { if (index == 0) up = FocusRequester.Cancel }
+                                        .focusRequester(candidateFocusRequester).then(trackCandidateFocus)
+                                        .testTag("recovery-open-detail-${candidate.versionId.takeLast(8)}")) {
+                                        model.openRecoveryCandidateDetails(candidate.versionId, candidate.episodeKey)
+                                    }
+                                } else {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        GlassAction("仅试播一次", Modifier.weight(1f).height(43.dp)
+                                            .focusProperties { if (index == 0) up = FocusRequester.Cancel }
+                                            .focusRequester(candidateFocusRequester).then(trackCandidateFocus)
+                                            .testTag("recovery-start-${candidate.episodeIndex}")) {
+                                            model.choosePlaybackAlternative(candidate.versionId, candidate.episodeIndex,
+                                                candidate.episodeKey, confirmSameEpisode = false,
+                                                sameTimelineConfirmed = false,
+                                                lastPositionMs = recoveryPositionMs,
+                                                durationMs = player.duration.coerceAtLeast(0L))
+                                        }
+                                        if (candidate.canConfirmEpisode) {
+                                            GlassAction("确认同集，从头切换", Modifier.weight(1f).height(43.dp)
+                                                .focusProperties { if (index == 0) up = FocusRequester.Cancel }
+                                                .then(trackCandidateFocus)
+                                                .testTag("recovery-confirm-${candidate.episodeIndex}")) {
+                                                model.choosePlaybackAlternative(candidate.versionId, candidate.episodeIndex,
+                                                    candidate.episodeKey, confirmSameEpisode = true,
+                                                    sameTimelineConfirmed = false,
+                                                    lastPositionMs = recoveryPositionMs,
+                                                    durationMs = player.duration.coerceAtLeast(0L))
+                                            }
+                                        }
+                                    }
+                                    if (candidate.canConfirmEpisode && candidate.endpointAvailable &&
+                                        (session.hasRenderedFirstFrame || session.resumePositionLocked)) {
+                                        GlassAction("确认同一集与时间轴并续播", Modifier.fillMaxWidth().height(43.dp)
+                                            .focusProperties { if (index == 0) up = FocusRequester.Cancel }
+                                            .then(trackCandidateFocus)
+                                            .testTag("recovery-resume-${candidate.episodeIndex}")) {
+                                            model.choosePlaybackAlternative(candidate.versionId, candidate.episodeIndex,
+                                                candidate.episodeKey, confirmSameEpisode = true,
+                                                sameTimelineConfirmed = true,
+                                                    lastPositionMs = recoveryPositionMs,
+                                                    durationMs = player.duration.coerceAtLeast(0L))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if (!model.failoverBusy) GlassAction("重试播放",
                     Modifier.width(145.dp).height(47.dp).focusRequester(retryFocus)
                         .focusProperties {
-                            up = FocusRequester.Cancel; down = errorSourceFocus
+                            up = FocusRequester.Cancel
+                            down = errorSourceFocus
                             left = FocusRequester.Cancel; right = FocusRequester.Cancel
+                        }.onPreviewKeyEvent { event ->
+                            val candidates = model.playbackRecovery.candidates
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp && candidates.isNotEmpty()) {
+                                val targetIndex = recoveryReturnIndex.coerceIn(0, candidates.lastIndex)
+                                recoveryFocusScope.launch {
+                                    runCatching { recoveryListState.animateScrollToItem(targetIndex) }
+                                    repeat(8) {
+                                        withFrameNanos { }
+                                        val target = recoveryCandidateFocusers[targetIndex]
+                                        if (target != null && runCatching { target.requestFocus() }.getOrDefault(false))
+                                            return@launch
+                                    }
+                                }
+                                true
+                            } else false
                         }) {
-                    error = ""; player.prepare(); player.play()
+                    if (model.beginExplicitPlaybackRetry(session)) {
+                        session.unfreezeRecoveryIntent()
+                        stallRecoveryTriggered = false
+                        player.seekTo(recoveryPositionMs)
+                        error = ""; player.prepare(); player.play()
+                    }
                 }
-                GlassAction("返回换源", Modifier.width(145.dp).height(47.dp).focusRequester(errorSourceFocus)
+                GlassAction(if (model.playerReturnPage == Page.DETAIL) "返回详情选片源" else "返回直播页",
+                    Modifier.width(180.dp).height(47.dp).focusRequester(errorSourceFocus)
                     .focusProperties {
                         up = if (model.failoverBusy) FocusRequester.Cancel else retryFocus
                         down = FocusRequester.Cancel; left = FocusRequester.Cancel; right = FocusRequester.Cancel

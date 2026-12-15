@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import dev.cinematv.ui.typography.CinemaTvText as Text
 import dev.cinematv.CinemaViewModel
 import dev.cinematv.Page
+import dev.cinematv.domain.navigation.SettingsReturnAnchor
 import dev.cinematv.perf.LocalPerfProbePage
 import dev.cinematv.perf.NativePerfProbe
 import dev.cinematv.ui.*
@@ -69,6 +71,15 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
             }
         }
         val savedPages = rememberSaveableStateHolder()
+        var recentDetailRouteStates by rememberSaveable { mutableStateOf(emptyList<String>()) }
+        LaunchedEffect(model.focusRoute, savedPages, model.focusCoordinator) {
+            val update = retainRecentDetailRoute(recentDetailRouteStates, model.focusRoute)
+            if (update.retained != recentDetailRouteStates) recentDetailRouteStates = update.retained
+            update.evicted.forEach { staleRoute ->
+                savedPages.removeState(staleRoute)
+                model.focusCoordinator.forget(staleRoute)
+            }
+        }
         val registry = remember { TvFocusRegistry() }
         val navigation = remember { FocusRequester() }
         val navigationDown = remember { TvNavigationDownRelay() }
@@ -104,7 +115,9 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
         // so a DETAIL opened from HOME never inherits a stale search state.
         LaunchedEffect(model.page, model.section) {
             val keepsSearchChrome = model.page == Page.SEARCH ||
-                (model.page in listOf(Page.DETAIL, Page.PLAYER) && model.section == Page.SEARCH)
+                (model.page in listOf(Page.DETAIL, Page.PLAYER) && model.section == Page.SEARCH) ||
+                (model.page == Page.SETTINGS &&
+                    model.settingsDestination.returnAnchor == SettingsReturnAnchor.SEARCH)
             if (!keepsSearchChrome) {
                 searchChrome.reset()
                 // Browsing intent and its focus bookmark are one visit's state: the page

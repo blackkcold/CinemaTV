@@ -4,6 +4,7 @@ import dev.cinematv.data.LibreTvHttpException
 import dev.cinematv.data.LibreTvProtocolException
 import dev.cinematv.data.LiveSource
 import dev.cinematv.data.ServerStatus
+import dev.cinematv.data.SourceCapabilities
 import dev.cinematv.data.TvSource
 import java.io.IOException
 import org.junit.Assert.assertEquals
@@ -102,6 +103,25 @@ class ConnectionStateTest {
                 action == ConnectionAction.SEARCH || action == ConnectionAction.EDIT_SOURCES
             )
         }
+    }
+
+
+    @Test fun nextStepUsesEnabledVodAndLiveCapabilities() {
+        val ready = ConnectionState.Ready(vodSources = 4, liveSources = 1)
+        val vod = SourceCapabilities(connected = true, authorized = true,
+            enabledVodCount = 2, enabledLiveCount = 0)
+        assertEquals(ConnectionAction.SEARCH, ConnectionCopy.action(ready, vod))
+        assertTrue(ConnectionCopy.summary(ready, vod).contains("点播源 2 个"))
+
+        val liveOnly = SourceCapabilities(connected = true, authorized = true,
+            enabledVodCount = 0, enabledLiveCount = 1)
+        assertEquals(ConnectionAction.OPEN_LIVE, ConnectionCopy.action(ready, liveOnly))
+        assertTrue(ConnectionCopy.summary(ready, liveOnly).contains("暂无点播源"))
+
+        val allDisabled = SourceCapabilities(connected = true, authorized = true,
+            enabledVodCount = 0, enabledLiveCount = 0)
+        assertEquals(ConnectionAction.EDIT_SOURCES, ConnectionCopy.action(ready, allDisabled))
+        assertTrue(ConnectionCopy.summary(ready, allDisabled).contains("没有启用的片源"))
     }
 
     @Test fun waitingStatesDoNotOfferAnActionThatCouldRaceTheAttempt() {

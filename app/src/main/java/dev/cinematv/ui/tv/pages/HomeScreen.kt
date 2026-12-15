@@ -27,10 +27,12 @@ import dev.cinematv.CinemaViewModel
 import dev.cinematv.FocusCoordinator
 import dev.cinematv.ui.shared.presentationKey
 import dev.cinematv.ui.shared.metadataLine
+import dev.cinematv.ui.shared.followConnectionAction
+import dev.cinematv.ui.shared.label
 import dev.cinematv.data.MediaItem
 import dev.cinematv.ui.tv.components.TvEmptyState
 import dev.cinematv.Page
-import dev.cinematv.isUsable
+import dev.cinematv.ConnectionAction
 import dev.cinematv.ConnectionCopy
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.tv.components.*
@@ -370,16 +372,35 @@ fun HomeScreen(
             }
             if (showsEmptyState) item(key = "home-empty") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
-                    val usable = model.connectionState.isUsable
+                    val connection = model.connectionState
+                    val capabilities = model.sourceCapabilities
+                    val action = ConnectionCopy.action(connection, capabilities)
+                    val title = when (action) {
+                        ConnectionAction.SEARCH -> "还没有可看的推荐"
+                        ConnectionAction.OPEN_LIVE -> "直播订阅已就绪"
+                        ConnectionAction.EDIT_SOURCES -> "先添加点播源"
+                        ConnectionAction.EDIT_CONNECTION -> "检查影视服务连接"
+                        ConnectionAction.WAIT -> "正在连接影视服务"
+                    }
+                    val detail = ConnectionCopy.summary(connection, capabilities) + when (action) {
+                        ConnectionAction.SEARCH -> " · 可搜索影片与剧集"
+                        ConnectionAction.OPEN_LIVE -> " · 可以先打开直播频道"
+                        ConnectionAction.EDIT_SOURCES -> " · 添加后可搜索和浏览"
+                        else -> ""
+                    }
                     TvEmptyState(
-                        title = if (usable) "还没有可看的推荐" else "先连接影视服务",
-                        detail = ConnectionCopy.summary(model.connectionState) + " · 搜索以发现内容",
+                        title = title,
+                        detail = detail,
                         modifier = Modifier.padding(horizontal = layout.gutter, vertical = 24.dp),
-                        action = {
-                            GlassAction(if (usable) "开始搜索" else "连接影视服务",
-                                Modifier.focusRequester(emptyTarget).width(150.dp).height(44.dp), prominent = true,
-                                onFocus = { model.focusCoordinator.remember(route, HomeRegions.EMPTY, "primary") }) {
-                                model.navigate(if (usable) Page.SEARCH else Page.SETTINGS)
+                        action = if (action == ConnectionAction.WAIT) null else {
+                            {
+                                GlassAction(action.label(),
+                                    Modifier.focusRequester(emptyTarget).width(174.dp).height(44.dp)
+                                        .testTag("home-empty-primary"),
+                                    prominent = true,
+                                    onFocus = { model.focusCoordinator.remember(route, HomeRegions.EMPTY, "primary") }) {
+                                    model.followConnectionAction(action)
+                                }
                             }
                         }
                     )

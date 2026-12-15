@@ -46,12 +46,11 @@ private fun recommendationDashboard(rule: ComposeContentTestRule, activity: Comp
                 model.page == Page.SETTINGS &&
                     rule.onAllNodesWithTag("tv-page-settings").fetchSemanticsNodes().isNotEmpty()
             }
-        }
+        } else rule.runOnIdle { model.navigate(Page.HOME) }
         val settled = rule.runOnIdle {
             model.repo.configureServer(server.base)
             model.repo.configureMetadata(server.base, "offline-fixture-token")
             model.refreshCatalog()
-            if (!tv) model.navigate(Page.SETTINGS)
             model.homeSettledGeneration
         }
         // loadHome() bumps this only after it has joined the asynchronous ranker and decided the
@@ -67,8 +66,16 @@ private fun recommendationDashboard(rule: ComposeContentTestRule, activity: Comp
         rule.waitUntil(15_000) {
             (model.recommendationSnapshots.firstOrNull()?.second?.ranking?.positiveWorkCount ?: 0) > 0
         }
-        // Native settings is sectioned: the dashboard entry lives under 本地推荐.
-        if (tv) rule.onNodeWithTag("settings-section:recommendations").performClick()
+        // Enter through the actual settings group and leaf target on both form factors.
+        if (tv) {
+            rule.onNodeWithTag("settings-group:library").performClick()
+            rule.onNodeWithTag("settings-section:recommendations").performClick()
+        } else {
+            rule.onNodeWithContentDescription("打开设置").performClick()
+            rule.onNodeWithTag("mobile-settings-group:library")
+                .performScrollTo().assertIsDisplayed().performClick()
+            rule.onNodeWithTag("mobile-settings-target:recommendations").performClick()
+        }
         val opener = rule.onNodeWithTag("recommendation-dashboard-open")
         if (tv) {
             opener.performSemanticsAction(SemanticsActions.RequestFocus) { it() }

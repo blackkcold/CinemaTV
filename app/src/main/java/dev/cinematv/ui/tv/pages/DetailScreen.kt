@@ -60,6 +60,7 @@ fun DetailScreen(model: CinemaViewModel) {
     }
     val resumeIndex = item.lastEpisode.coerceIn(0, (item.episodes.size - 1).coerceAtLeast(0))
     val resumeProgress = model.episodeProgress(resumeIndex)
+    val preflightFocus = rememberFocusTarget(model, "actions", "preflight")
     val layout = LocalTvLayout.current
     val entry = LocalContentFocus.current
     val primary = rememberFocusTarget(model, "actions", "play")
@@ -93,6 +94,17 @@ fun DetailScreen(model: CinemaViewModel) {
             }
         }
         onDispose { registry.detachLazyRegion(model.focusRoute, "episodes") }
+    }
+    LaunchedEffect(item.presentationKey, MediaDomainMapper.versionId(item), model.detailLoading,
+        item.episodes.size, resumeIndex, model.playbackPreflightEnabled) {
+        if (!model.detailLoading && item.episodes.isNotEmpty() && model.playbackPreflightEnabled) {
+            model.preflightEpisode(resumeIndex)
+        } else {
+            model.cancelPlaybackPreflight()
+        }
+    }
+    DisposableEffect(model, item.presentationKey) {
+        onDispose { model.cancelPlaybackPreflight() }
     }
     // A missing playlist waits for the request result before fallback focus is restored. Existing
     // bookmarks remain authoritative, so a late response never pulls focus away from the viewer.
@@ -266,6 +278,31 @@ fun DetailScreen(model: CinemaViewModel) {
                             model.focusCoordinator.remember(model.focusRoute, "actions", "more")
                         }) { moreOpenForSource = false; moreOpen = true }
                 }
+                if (item.episodes.isNotEmpty()) {
+                    val availability = model.playbackAvailability
+                    val matchesResume = availability.episodeIndex == resumeIndex
+                    Row(Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 2.dp)
+                        .testTag("detail-preflight-status"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            if (matchesResume && availability.label.isNotBlank())
+                                "${availability.sourceName.ifBlank { item.source?.name.orEmpty() }} · ${availability.label}"
+                            else "当前集可直接播放；检测只提供地址响应提示",
+                            Modifier.weight(1f), color = TvColors.Secondary, fontSize = 12.sp,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis
+                        )
+                        GlassAction(
+                            if (matchesResume && availability.isChecking) "取消检测" else "检测当前集",
+                            Modifier.width(106.dp).height(35.dp).focusRequester(preflightFocus)
+                                .testTag("detail-preflight-toggle"),
+                            onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "preflight") }
+                        ) {
+                            if (matchesResume && availability.isChecking) model.cancelPlaybackPreflight()
+                            else model.preflightEpisode(resumeIndex, userInitiated = true)
+                        }
+                    }
+                }
                 if (item.positionMs > 0) Text(
                     if (item.isTv) "上次观看至第 ${item.lastEpisode + 1} 集 · ${formatPlaybackPosition(item.positionMs)}"
                     else "上次观看 · ${formatPlaybackPosition(item.positionMs)}",
@@ -326,8 +363,8 @@ fun DetailScreen(model: CinemaViewModel) {
                         }
                         GlassAction(listOfNotNull(episodeName, episodeStatus).joinToString(" · "),
                             Modifier.weight(1f).height(43.dp).focusRequester(target)
-                                .then(if (index == 0) Modifier.focusRequester(firstEpisodeFocus)
-                                    .testTag("detail-episode-first") else Modifier),
+                                .testTag(if (index == 0) "detail-episode-first" else "detail-episode:$index")
+                                .then(if (index == 0) Modifier.focusRequester(firstEpisodeFocus) else Modifier),
                             selected = progress?.positionMs?.let { it > 0L && index == item.lastEpisode } == true,
                             onFocus = { model.focusCoordinator.remember(model.focusRoute, "episodes", index.toString(), index) }) { model.playEpisode(index) }
                     } else Spacer(Modifier.weight(1f))

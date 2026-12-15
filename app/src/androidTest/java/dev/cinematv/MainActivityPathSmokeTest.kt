@@ -89,4 +89,27 @@ class MainActivityPathSmokeTest {
             waitUntilAppLeavesForeground(rule.activity, 8_000),
         )
     }
+
+    @Test fun activityRecreationKeepsTheRetainedRouteInsteadOfApplyingStaleSavedState() {
+        val tv = (rule.activity.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_TYPE_MASK) ==
+            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+        org.junit.Assume.assumeTrue("Production TV entry is only asserted on a television UI", tv)
+        val routeTags = listOf("tv-page-home", "tv-page-explore", "tv-page-movies", "tv-page-series",
+            "tv-page-search", "tv-page-search-browsing", "tv-page-live", "tv-page-library", "tv-page-settings")
+        rule.waitUntil(25_000) {
+            rule.onAllNodesWithTag("tv-root").fetchSemanticsNodes().isNotEmpty() &&
+                routeTags.any { rule.onAllNodesWithTag(it).fetchSemanticsNodes().isNotEmpty() }
+        }
+        val routeBefore = routeTags.firstOrNull {
+            rule.onAllNodesWithTag(it).fetchSemanticsNodes().isNotEmpty()
+        } ?: throw AssertionError("No route surface was visible before Activity recreation")
+
+        rule.activityRule.scenario.recreate()
+        rule.waitUntil(25_000) {
+            rule.onAllNodesWithTag(routeBefore).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("tv-root").assertExists()
+        rule.onNodeWithTag(routeBefore).assertExists()
+    }
 }

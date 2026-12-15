@@ -31,6 +31,9 @@ import dev.cinematv.playback.NativePlaybackSession
 import dev.cinematv.playback.PlaybackErrorCopy
 import dev.cinematv.playback.ObservePlaybackLifecycle
 import dev.cinematv.playback.PlaybackProgressWritePolicy
+import dev.cinematv.playback.PlaybackFailureClassifier
+import dev.cinematv.playback.PlaybackFailureKind
+import dev.cinematv.playback.PlaybackStallPolicy
 import dev.cinematv.playback.togglePlayPause
 import java.util.concurrent.atomic.AtomicLong
 import dev.cinematv.ui.Ink
@@ -57,21 +60,49 @@ fun MobilePlayerPage(model: CinemaViewModel) {
     var error by remember(session) { mutableStateOf("") }
     var position by remember(session) { mutableLongStateOf(0L) }
     var playRequested by remember(session) { mutableStateOf(player.playWhenReady) }
+    var playerState by remember(session) { mutableIntStateOf(player.playbackState) }
+    var renderedFirstFrame by remember(session) { mutableStateOf(session.hasRenderedFirstFrame) }
+    var stallRecoveryTriggered by remember(session) { mutableStateOf(false) }
+    var seekActivityVersion by remember(session) { mutableIntStateOf(0) }
     val lastSavedPosition = remember(session) { AtomicLong(model.playbackPosition.coerceAtLeast(0L)) }
+    var recoveryPositionMs by remember(session) { mutableLongStateOf(model.playbackPosition.coerceAtLeast(0L)) }
+    val beginRecovery: (String, PlaybackFailureKind) -> Unit = { copy, failure ->
+        val observed = player.currentPosition
+        val positionForRecovery = if (!session.hasRenderedFirstFrame && session.resumePositionLocked) {
+            session.initialPositionMs
+        } else observed.takeIf { it != C.TIME_UNSET }?.coerceAtLeast(0L) ?: model.playbackPosition
+        recoveryPositionMs = positionForRecovery
+        session.freezeForRecovery(playRequested,
+            player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE)
+        if (session.hasRenderedFirstFrame && positionForRecovery > 0L)
+            model.savePlaybackPosition(positionForRecovery, episodeAtCreation, player.duration.coerceAtLeast(0L), session)
+        model.recoverPlayback(copy, positionForRecovery, session, failure = failure,
+            durationMs = player.duration.coerceAtLeast(0L))
+        player.pause()
+        player.stop()
+    }
     DisposableEffect(player) {
         var ended = false
         val listener = object : Player.Listener {
             override fun onPlayerError(exception: PlaybackException) {
                 error = PlaybackErrorCopy.text(exception.errorCode)
-                model.recoverPlayback(error, player.currentPosition, session)
+                stallRecoveryTriggered = true
+                beginRecovery(error, PlaybackFailureClassifier.classify(exception))
             }
             override fun onPlaybackStateChanged(state: Int) {
+                playerState = state
                 if (state == Player.STATE_ENDED) {
                     ended = true
                     model.playerEnded(player.currentPosition, player.duration.coerceAtLeast(0L), episodeAtCreation, session)
                 }
             }
-            override fun onRenderedFirstFrame() { session.markRenderedFirstFrame() }
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) seekActivityVersion++
+            }
+            override fun onRenderedFirstFrame() {
+                val accepted = model.onPlaybackFirstFrame(session)
+                renderedFirstFrame = renderedFirstFrame || accepted || session.hasRenderedFirstFrame
+            }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 playRequested = playWhenReady
                 session.recordPlayIntent(playWhenReady, player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE)
@@ -84,7 +115,7 @@ fun MobilePlayerPage(model: CinemaViewModel) {
         onDispose {
             val finalPosition = player.currentPosition
             val persistedPosition = finalPosition.coerceAtLeast(0L)
-            if (!ended && session.hasRenderedFirstFrame && finalPosition != C.TIME_UNSET &&
+            if (!ended && !session.isRecoveryIntentFrozen && session.hasRenderedFirstFrame && finalPosition != C.TIME_UNSET &&
                 PlaybackProgressWritePolicy.shouldPersistFinal(persistedPosition, lastSavedPosition.get())) {
                 model.savePlaybackPosition(persistedPosition, episodeAtCreation, player.duration.coerceAtLeast(0L), session)
                 lastSavedPosition.set(persistedPosition)
@@ -94,6 +125,30 @@ fun MobilePlayerPage(model: CinemaViewModel) {
         }
     }
     ObservePlaybackLifecycle(playback)
+    LaunchedEffect(session, playerState, renderedFirstFrame, playRequested, error, seekActivityVersion) {
+        if (error.isNotBlank()) return@LaunchedEffect
+        val shouldWatch = PlaybackStallPolicy.shouldWatch(
+            state = playerState,
+            stateBuffering = Player.STATE_BUFFERING,
+            stateReady = Player.STATE_READY,
+            stateEnded = Player.STATE_ENDED,
+            wantsPlayback = playRequested,
+            hasRenderedFirstFrame = renderedFirstFrame,
+            outputSuppressed = player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+        )
+        if (!shouldWatch) {
+            stallRecoveryTriggered = false
+            return@LaunchedEffect
+        }
+        if (stallRecoveryTriggered) return@LaunchedEffect
+        delay(PlaybackStallPolicy.timeoutMs(renderedFirstFrame,
+            model.playbackRecoveryBudgetRemainingMs(session)))
+        if (!isActive || stallRecoveryTriggered || model.failoverBusy || !playRequested ||
+            player.playbackState != playerState || session.hasRenderedFirstFrame != renderedFirstFrame) return@LaunchedEffect
+        stallRecoveryTriggered = true
+        error = if (renderedFirstFrame) "播放暂时停住" else "等待画面时间较长"
+        beginRecovery(error, PlaybackFailureKind.TRANSIENT_NETWORK)
+    }
     LaunchedEffect(player) {
         var seconds = 0
         while (isActive) {
@@ -125,7 +180,58 @@ fun MobilePlayerPage(model: CinemaViewModel) {
                 modifier = Modifier.align(Alignment.Center).padding(20.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(model.failoverMessage.ifBlank { error }, color = Ivory)
-                    if (!model.failoverBusy) MobileGlassButton(onClick = { error = ""; player.prepare(); player.play() }) { Text("重试") }
+                    if (!model.failoverBusy) MobileGlassButton(onClick = {
+                        if (model.beginExplicitPlaybackRetry(session)) {
+                            session.unfreezeRecoveryIntent()
+                            stallRecoveryTriggered = false
+                            player.seekTo(recoveryPositionMs)
+                            error = ""; player.prepare(); player.play()
+                        }
+                    }) { Text("重试") }
+                    if (!model.failoverBusy && model.playerReturnPage == Page.DETAIL) {
+                        model.playbackRecovery.candidates.forEach { candidate ->
+                            Text("${candidate.sourceName} · ${candidate.episodeLabel}", color = Ivory, fontSize = 13.sp)
+                            Text(when {
+                                candidate.episodeIndex < 0 -> "只核对到同一作品，请打开详情核对剧集"
+                                candidate.identityConfirmed -> "剧集对应已确认"
+                                candidate.canConfirmEpisode -> "剧集名称可核对，确认后才会记住对应关系"
+                                else -> "剧集身份未知，只能本次试播"
+                            }, color = Muted, fontSize = 12.sp)
+                            if (candidate.episodeIndex < 0) {
+                                MobileGlassButton(onClick = {
+                                    model.openRecoveryCandidateDetails(candidate.versionId, candidate.episodeKey)
+                                }) { Text("查看剧集列表") }
+                            } else {
+                                MobileGlassButton(onClick = {
+                                    model.choosePlaybackAlternative(candidate.versionId, candidate.episodeIndex,
+                                        candidate.episodeKey, confirmSameEpisode = false,
+                                        sameTimelineConfirmed = false,
+                                        lastPositionMs = recoveryPositionMs,
+                                        durationMs = player.duration.coerceAtLeast(0L))
+                                }) { Text("仅试播一次，不记忆") }
+                                if (candidate.canConfirmEpisode) MobileGlassOutlinedButton(onClick = {
+                                    model.choosePlaybackAlternative(candidate.versionId, candidate.episodeIndex,
+                                        candidate.episodeKey, confirmSameEpisode = true,
+                                        sameTimelineConfirmed = false, lastPositionMs = recoveryPositionMs,
+                                        durationMs = player.duration.coerceAtLeast(0L))
+                                }) { Text("确认同一集，从头切换") }
+                            }
+                            if (candidate.episodeIndex >= 0 &&
+                                (session.hasRenderedFirstFrame || session.resumePositionLocked) &&
+                                candidate.endpointAvailable && candidate.canConfirmEpisode) {
+                                MobileGlassOutlinedButton(onClick = {
+                                    model.choosePlaybackAlternative(candidate.versionId, candidate.episodeIndex,
+                                        candidate.episodeKey, confirmSameEpisode = true,
+                                        sameTimelineConfirmed = true,
+                                        lastPositionMs = recoveryPositionMs,
+                                        durationMs = player.duration.coerceAtLeast(0L))
+                                }) { Text("确认同一集与时间轴并续播") }
+                            }
+                        }
+                    }
+                    TextButton(onClick = { if (model.playerReturnPage == Page.DETAIL) model.returnPlayerToSources() else model.back() }) {
+                        Text(if (model.playerReturnPage == Page.DETAIL) "返回详情选片源" else "返回直播页", color = Ivory)
+                    }
                 }
             }
         }
@@ -177,8 +283,60 @@ fun MobilePlayerPage(model: CinemaViewModel) {
                     Text(model.failoverMessage.ifBlank { error }, color = Ivory, fontSize = 14.sp)
                     if (!model.failoverBusy) {
                         MobileGlassButton(onClick = {
-                            error = ""; player.prepare(); player.play()
+                            if (model.beginExplicitPlaybackRetry(session)) {
+                                session.unfreezeRecoveryIntent()
+                                stallRecoveryTriggered = false
+                                player.seekTo(recoveryPositionMs)
+                                error = ""; player.prepare(); player.play()
+                            }
                         }) { Text("重试") }
+                        if (model.playerReturnPage == Page.DETAIL) {
+                            model.playbackRecovery.candidates.forEach { candidate ->
+                                Text("${candidate.sourceName} · ${candidate.episodeLabel}", color = Ivory, fontSize = 13.sp)
+                                Text(when {
+                                    candidate.episodeIndex < 0 -> "只核对到同一作品，请打开详情核对剧集"
+                                    candidate.identityConfirmed -> "剧集对应已确认"
+                                    candidate.canConfirmEpisode -> "剧集名称可核对，确认后才会记住对应关系"
+                                    else -> "剧集身份未知，只能本次试播"
+                                }, color = Muted, fontSize = 12.sp)
+                                Text(if (candidate.endpointAvailable) "媒体地址有响应，可尝试播放"
+                                    else "媒体地址未能确认，可手动尝试", color = Muted, fontSize = 12.sp)
+                                if (candidate.episodeIndex < 0) {
+                                    MobileGlassButton(onClick = {
+                                        model.openRecoveryCandidateDetails(candidate.versionId, candidate.episodeKey)
+                                    }) { Text("查看剧集列表") }
+                                } else {
+                                    MobileGlassButton(onClick = {
+                                        model.choosePlaybackAlternative(candidate.versionId, candidate.episodeIndex,
+                                            candidate.episodeKey, confirmSameEpisode = false,
+                                            sameTimelineConfirmed = false,
+                                            lastPositionMs = recoveryPositionMs,
+                                                durationMs = player.duration.coerceAtLeast(0L))
+                                    }) { Text("仅试播一次，不记忆") }
+                                    if (candidate.canConfirmEpisode) MobileGlassOutlinedButton(onClick = {
+                                        model.choosePlaybackAlternative(candidate.versionId, candidate.episodeIndex,
+                                            candidate.episodeKey, confirmSameEpisode = true,
+                                            sameTimelineConfirmed = false,
+                                            lastPositionMs = recoveryPositionMs,
+                                            durationMs = player.duration.coerceAtLeast(0L))
+                                    }) { Text("确认同一集，从头切换") }
+                                }
+                                if (candidate.episodeIndex >= 0 &&
+                                    (session.hasRenderedFirstFrame || session.resumePositionLocked) &&
+                                    candidate.endpointAvailable && candidate.canConfirmEpisode) {
+                                    MobileGlassOutlinedButton(onClick = {
+                                        model.choosePlaybackAlternative(candidate.versionId, candidate.episodeIndex,
+                                            candidate.episodeKey, confirmSameEpisode = true,
+                                            sameTimelineConfirmed = true,
+                                            lastPositionMs = recoveryPositionMs,
+                                            durationMs = player.duration.coerceAtLeast(0L))
+                                    }) { Text("确认同一集与时间轴并续播") }
+                                }
+                            }
+                        }
+                        TextButton(onClick = { if (model.playerReturnPage == Page.DETAIL) model.returnPlayerToSources() else model.back() }) {
+                            Text(if (model.playerReturnPage == Page.DETAIL) "返回详情选片源" else "返回直播页", color = Ivory)
+                        }
                     }
                 }
             }

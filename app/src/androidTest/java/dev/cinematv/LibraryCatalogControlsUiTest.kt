@@ -103,11 +103,22 @@ private fun catalogControls(rule: ComposeContentTestRule, activity: ComponentAct
             rule.runOnIdle { assertEquals(4, model.browseMovies.size); assertFalse(model.movieBrowse.canLoadMore) }
             if (tv) rule.onNodeWithText("本次加载结束").assertIsFocused()
             rule.runOnIdle { model.navigate(Page.SEARCH); model.query = "Paging fixture"; model.search() }
-            rule.waitUntil(15000) { !model.busy && model.movieSearchBrowse.pages == 1 && model.seriesSearchBrowse.pages == 1 }
+            rule.waitUntil(15000) {
+                !model.busy && !model.searchLoading && !model.searchCatalogLoading &&
+                    model.movieSearchBrowse.pages == 1 && model.seriesSearchBrowse.pages == 1
+            }
             val before = model.results.size
             activate(rule.onNodeWithText("加载更多目录"), tv)
-            rule.waitUntil(15000) { !model.searchCatalogLoading && model.movieSearchBrowse.pages == 2 && model.seriesSearchBrowse.pages == 2 }
-            rule.runOnIdle { assertTrue(model.results.size > before); assertFalse(model.canLoadSearchCatalog) }
+            rule.waitUntil(15000) {
+                !model.busy && !model.searchLoading && !model.searchCatalogLoading &&
+                    model.movieSearchBrowse.pages == 2 && model.seriesSearchBrowse.pages == 2 &&
+                    model.results.size > before && model.results.any { it.title == "Paging fixture series 3" }
+            }
+            rule.runOnIdle {
+                assertTrue("The second catalog page must reach visible search results", model.results.size > before)
+                assertTrue("New series page content must be searchable", model.results.any { it.title == "Paging fixture series 3" })
+                assertFalse(model.canLoadSearchCatalog)
+            }
             if (tv) rule.onNodeWithText("本次加载结束").assertIsFocused()
             assertTrue(server.catalogRequests.any { it.contains("offset=2") && it.contains("query=Paging") })
         }

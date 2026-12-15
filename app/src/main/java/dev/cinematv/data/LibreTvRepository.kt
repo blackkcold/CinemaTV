@@ -28,6 +28,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.CookieJar
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.sync.Mutex
@@ -47,6 +48,9 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
     @Volatile var persistenceWarning: String = ""
         private set
     private val prefs = context.getSharedPreferences("cinema_settings", Context.MODE_PRIVATE)
+    private val playbackMappingLock = Any()
+    @Volatile private var playbackMappingsRaw: String? = null
+    private var playbackMappingsCache: List<ConfirmedEpisodeMapping> = emptyList()
     private val connections = LibreTvConnectionSession(
         resolveServer(prefs.getString("server", ""), BuildConfig.LIBRETV_DEFAULT_SERVER)
     )
@@ -62,10 +66,23 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
         .callTimeout(75, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .build()
+    /** No cookies, auth headers, redirects, cache or automatic retries for the media-byte probe. */
+    private val mediaProbeClient = OkHttpClient.Builder()
+        .connectTimeout(2500, TimeUnit.MILLISECONDS)
+        .readTimeout(2500, TimeUnit.MILLISECONDS)
+        .callTimeout(5, TimeUnit.SECONDS)
+        .cookieJar(CookieJar.NO_COOKIES)
+        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+        .cache(null)
+        .build()
+    private val mediaProbeCache = MediaEndpointProbeCache()
     val server: String get() = connections.context().server
     fun connectionContext(): LibreTvConnection = connections.context()
     fun isCurrentConnection(context: LibreTvConnection): Boolean = connections.isCurrent(context)
-    fun beginAuthentication(): LibreTvConnection = connections.replace(server, clearSession = true)
+    fun beginAuthentication(): LibreTvConnection {
+        mediaProbeCache.clear()
+        return connections.replace(server, clearSession = true)
+    }
     fun isCurrentStatus(status: ServerStatus, context: LibreTvConnection): Boolean =
         status.connection == context && status.sessionRevision?.let { connections.isCurrent(context, it) } == true
     fun isCurrentConnectionError(error: Throwable, context: LibreTvConnection): Boolean {
@@ -81,11 +98,66 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
     val visualTheme get() = prefs.getString("visual_theme", "AUTO") ?: "AUTO"
     /** Empty means automatic order; otherwise douban or tmdb. Display-only, never written back. */
     val primaryRatingSource get() = prefs.getString("primary_rating_source", "") ?: ""
+    /** Safe source-switch preference. Unknown persisted values fall back in the ViewModel. */
+    val smartPlaybackPreference get() = prefs.getString("smart_playback_preference_v1", "AUTO") ?: "AUTO"
+    val playbackPreflightEnabled get() = prefs.getBoolean("playback_preflight_enabled_v1", true)
 
     fun setReducedMotion(enabled: Boolean) { prefs.edit().putBoolean("reduced_motion", enabled).apply() }
     fun setGlassQuality(quality: String) { prefs.edit().putString("glass_quality", quality).apply() }
     fun setVisualTheme(theme: String) { prefs.edit().putString("visual_theme", theme).apply() }
     fun setPrimaryRatingSource(source: String) { prefs.edit().putString("primary_rating_source", source).apply() }
+    fun setSmartPlaybackPreference(value: String) {
+        require(value in setOf("AUTO", "ASK", "MANUAL"))
+        prefs.edit().putString("smart_playback_preference_v1", value).apply()
+    }
+    fun setPlaybackPreflightEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("playback_preflight_enabled_v1", enabled).apply()
+    }
+
+    private fun playbackMappings(): List<ConfirmedEpisodeMapping> = synchronized(playbackMappingLock) {
+        val raw = prefs.getString("confirmed_playback_mappings_v1", null)
+        if (raw != playbackMappingsRaw) {
+            playbackMappingsCache = PlaybackEpisodeMappingStore.decode(raw).orEmpty()
+            playbackMappingsRaw = raw
+        }
+        playbackMappingsCache
+    }
+
+    fun confirmedPlaybackEpisodeMapping(
+        current: MediaItem, currentEpisode: Int, candidate: MediaItem, candidateEpisode: Int
+    ): ConfirmedEpisodeMapping? {
+        val currentKey = PlaybackIdentityPolicy.persistentEpisodeKey(current, currentEpisode) ?: return null
+        val candidateKey = PlaybackIdentityPolicy.persistentEpisodeKey(candidate, candidateEpisode) ?: return null
+        return confirmedPlaybackEpisodeMapping(currentKey, candidateKey)
+    }
+
+    internal fun confirmedPlaybackEpisodeMapping(currentKey: String?, candidateKey: String?): ConfirmedEpisodeMapping? {
+        if (currentKey.isNullOrBlank() || candidateKey.isNullOrBlank()) return null
+        return PlaybackEpisodeMappingStore.find(playbackMappings(), currentKey, candidateKey)
+    }
+
+    /** Persist an explicit source/episode pair; callers must invoke this only after user confirmation. */
+    fun confirmPlaybackEpisodeMapping(
+        current: MediaItem,
+        currentEpisode: Int,
+        candidate: MediaItem,
+        candidateEpisode: Int,
+        sameTimelineConfirmed: Boolean
+    ): Boolean {
+        if (current.source == null || candidate.source == null || current.source.url == candidate.source.url ||
+            PlaybackIdentityPolicy.workEvidence(current, candidate) == WorkIdentityEvidence.CONFLICT) return false
+        val currentKey = PlaybackIdentityPolicy.persistentEpisodeKey(current, currentEpisode) ?: return false
+        val candidateKey = PlaybackIdentityPolicy.persistentEpisodeKey(candidate, candidateEpisode) ?: return false
+        val mapping = ConfirmedEpisodeMapping(currentKey, candidateKey, sameTimelineConfirmed, System.currentTimeMillis())
+        return synchronized(playbackMappingLock) {
+            val raw = prefs.getString("confirmed_playback_mappings_v1", null)
+            val encoded = PlaybackEpisodeMappingStore.upsert(raw, mapping) ?: return@synchronized false
+            prefs.edit().putString("confirmed_playback_mappings_v1", encoded).apply()
+            playbackMappingsRaw = encoded
+            playbackMappingsCache = PlaybackEpisodeMappingStore.decode(encoded).orEmpty()
+            true
+        }
+    }
 
     fun setOpticalGlass(enabled: Boolean) {
         prefs.edit().putBoolean("optical_glass", enabled).apply()
@@ -301,6 +373,7 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
             defaultSources = emptyList()
             defaultLiveSources = emptyList()
             defaultSubscriptions = emptyList()
+            mediaProbeCache.clear()
         }
     }
 
@@ -386,6 +459,7 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
         val updated = disabledSourceUrls().toMutableSet()
         if (enabled) updated.remove(url) else updated.add(url)
         prefs.edit().putStringSet("disabled_sources", updated).apply()
+        mediaProbeCache.clear()
     }
 
     suspend fun probeSource(source: TvSource): SourceProbe = withContext(Dispatchers.IO) {
@@ -406,6 +480,92 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
                 if (status in 200..299 && isJson) "正常"
                 else "HTTP $status / 非 JSON 接口")
         } finally { conn.disconnect() }
+    }
+
+    /**
+     * Read a small unauthenticated byte range from a user-selected episode URL. This is a
+     * reachability hint only, never a decoder/playability claim. Redirects are not followed and
+     * no LibreTV cookies or credentials are forwarded to the media host.
+     */
+    suspend fun probeMediaEndpoint(url: String): MediaEndpointProbe = withContext(Dispatchers.IO) {
+        if (!SourceResolutionPolicy.usableUrl(url)) {
+            return@withContext MediaEndpointProbe(MediaEndpointDisposition.UNKNOWN, "媒体地址格式不受支持")
+        }
+        mediaProbeCache.get(url)?.let { return@withContext it }
+        val first = fetchMediaProbe(url)
+        val result = if (first.result.disposition != MediaEndpointDisposition.HLS_PLAYLIST_AVAILABLE) {
+            first.result
+        } else {
+            val childUrl = MediaEndpointProbePolicy.firstHlsEntry(url, first.body)
+                ?.takeIf { MediaEndpointProbePolicy.sameOrigin(url, it) }
+            if (childUrl == null) {
+                MediaEndpointProbe(MediaEndpointDisposition.UNKNOWN, "清单条目无法安全确认")
+            } else {
+                val child = fetchMediaProbe(childUrl)
+                when (child.result.disposition) {
+                    MediaEndpointDisposition.MEDIA_BYTES_AVAILABLE -> first.result
+                    MediaEndpointDisposition.HLS_PLAYLIST_AVAILABLE -> {
+                        val segmentUrl = MediaEndpointProbePolicy.firstHlsEntry(childUrl, child.body)
+                            ?.takeIf { MediaEndpointProbePolicy.sameOrigin(url, it) }
+                        if (segmentUrl == null) {
+                            MediaEndpointProbe(MediaEndpointDisposition.UNKNOWN, "清单媒体条目无法确认")
+                        } else {
+                            val segment = fetchMediaProbe(segmentUrl)
+                            if (segment.result.disposition == MediaEndpointDisposition.MEDIA_BYTES_AVAILABLE) first.result
+                            else segment.result.takeIf { it.disposition == MediaEndpointDisposition.AUTH_RESTRICTED }
+                                ?: MediaEndpointProbe(MediaEndpointDisposition.UNKNOWN, "清单中的媒体条目无法读取")
+                        }
+                    }
+                    MediaEndpointDisposition.AUTH_RESTRICTED -> child.result
+                    else -> MediaEndpointProbe(MediaEndpointDisposition.UNKNOWN, "清单中的媒体条目无法读取")
+                }
+            }
+        }
+        mediaProbeCache.record(url, result)
+        result
+    }
+
+    /** Recent successful byte checks may order already discovered candidates; this is not a playability claim. */
+    internal fun cachedMediaProbeAt(url: String): Long? = mediaProbeCache.successfulAt(url)
+
+    internal fun clearMediaProbeCache() = mediaProbeCache.clear()
+
+    internal fun invalidateMediaProbe(url: String) = mediaProbeCache.invalidate(url)
+
+    private data class MediaProbePayload(val result: MediaEndpointProbe, val body: ByteArray)
+
+    private suspend fun fetchMediaProbe(url: String): MediaProbePayload {
+        if (!SourceResolutionPolicy.usableUrl(url)) return MediaProbePayload(
+            MediaEndpointProbe(MediaEndpointDisposition.UNKNOWN, "媒体地址格式不受支持"), ByteArray(0))
+        val request = Request.Builder().url(url)
+            .header("Range", "bytes=0-${MediaEndpointProbePolicy.MAX_RANGE_BYTES - 1}")
+            .header("Accept", "video/*, application/vnd.apple.mpegurl, application/x-mpegURL, */*")
+            .get().build()
+        val call = mediaProbeClient.newCall(request)
+        return withCancellableCall(call) { response ->
+            currentCoroutineContext().ensureActive()
+            if (response.code !in 200..299) {
+                return@withCancellableCall MediaProbePayload(MediaEndpointProbePolicy.classify(
+                    response.code, response.header("Content-Type").orEmpty(), url, ByteArray(0)), ByteArray(0))
+            }
+            val contentType = response.header("Content-Type").orEmpty()
+            val hlsHint = MediaEndpointProbePolicy.looksLikeHlsPath(url) ||
+                contentType.contains("mpegurl", ignoreCase = true)
+            val limit = if (hlsHint) MediaEndpointProbePolicy.MAX_PLAYLIST_BYTES
+                else MediaEndpointProbePolicy.MAX_RANGE_BYTES
+            val bytes = response.body?.byteStream()?.use { input ->
+                val output = ByteArrayOutputStream(minOf(limit, 8192))
+                val buffer = ByteArray(8192)
+                while (output.size() < limit) {
+                    currentCoroutineContext().ensureActive()
+                    val count = input.read(buffer, 0, minOf(buffer.size, limit - output.size()))
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } ?: ByteArray(0)
+            MediaProbePayload(MediaEndpointProbePolicy.classify(response.code, contentType, url, bytes), bytes)
+        }
     }
     fun liveSources(): List<LiveSource> = synchronized(subscriptionLock) {
         (storedLiveSources() + importedSubscriptions.flatMap { it.snapshot.liveSources } + defaultLiveSources).distinctBy { it.url }
@@ -456,6 +616,7 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
                     "订阅保存失败，原有片源未改变"
                 }
                 importedSubscriptions = next
+                mediaProbeCache.clear()
                 record
             }
         }
@@ -484,6 +645,7 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
                     JSONObject().put("key", it.key).put("name", it.name).put("url", it.url).put("epg", it.epg)
                 }).toString()).commit()) { "停止订阅未能保存，原有资料未改变" }
             importedSubscriptions = next
+            mediaProbeCache.clear()
         }
     }
 
@@ -492,6 +654,7 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
         require(SourceResolutionPolicy.usableUrl(item.url)) { "点播源地址必须为有效的 HTTP(S) URL，且不能包含账户密码" }
         val stored = storedSources().filterNot { it.url == item.url } + item
         prefs.edit().putString("sources", JSONArray(stored.map { sourceJson(it) }).toString()).apply()
+        mediaProbeCache.clear()
     }
 
     fun addLiveSource(name: String, url: String, epg: String = "") = synchronized(subscriptionLock) {
@@ -512,6 +675,7 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
             prefs.edit().putString("live_sources", arr.toString()).apply()
         } else {
             prefs.edit().putString("sources", JSONArray(storedSources().filterNot { it.url == url }.map(::sourceJson)).toString()).apply()
+            mediaProbeCache.clear()
         }
     }
 
@@ -525,6 +689,8 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
         val live = parseArray(root.optJSONArray("defaultLiveSources"), ::liveSourceFrom)
         val subscriptions = SourceSubscriptionContract.advertised(root.optJSONArray("defaultSubscriptions"))
         connections.withCurrent(response.session) {
+            if (defaultSources.map { it.url to it.enabled } != vod.map { it.url to it.enabled })
+                mediaProbeCache.clear()
             defaultSources = vod
             defaultLiveSources = live
             defaultSubscriptions = subscriptions
@@ -609,6 +775,33 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
         SearchSnapshot(decodeSearchList(response.optJSONArray("list"), active),
             outcomes(response.optJSONArray("failures")), complete = true)
     }
+
+    /**
+     * Recovery-only lookup. The request itself is limited to at most two enabled sources and
+     * excludes the active/already-attempted origins before network I/O; ordinary search is unchanged.
+     */
+    suspend fun searchSnapshotForPlayback(
+        keyword: String,
+        excludedSourceUrls: Set<String>,
+        connection: LibreTvConnection = connectionContext()
+    ): SearchSnapshot = withContext(Dispatchers.IO) {
+        connections.check(connection)
+        val active = sources().asSequence()
+            .filter { it.enabled && it.url !in excludedSourceUrls }
+            .distinctBy { it.url }
+            .take(MAX_PLAYBACK_SEARCH_SOURCES)
+            .toList()
+        if (active.isEmpty()) return@withContext SearchSnapshot(complete = true)
+        val query = keyword.trim().take(100)
+        if (query.isBlank()) return@withContext SearchSnapshot(complete = true)
+        val response = request("/api/search", "POST", searchPayload(query, active), connection).body
+        if (response.optJSONArray("list") == null) throw LibreTvProtocolException("LibreTV 搜索响应缺少列表")
+        connections.check(connection)
+        SearchSnapshot(decodeSearchList(response.optJSONArray("list"), active),
+            outcomes(response.optJSONArray("failures")), complete = true)
+    }
+
+    private companion object { const val MAX_PLAYBACK_SEARCH_SOURCES = 2 }
 
     suspend fun search(keyword: String): List<MediaItem> = searchSnapshot(keyword).items
 
@@ -721,19 +914,22 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
         awaitClose { call.cancel(); network.cancel() }
     }.flowOn(Dispatchers.IO)
 
+    /**
+     * Fetch the selected listing's detail without caching it, applying history, or changing any
+     * library state. Call only after the user has entered DETAIL and selected an episode/source.
+     */
+    suspend fun detailReadOnly(requested: MediaItem,
+        onProgress: (ResolutionProgress) -> Unit = {}): MediaItem {
+        val connection = connectionContext()
+        return withContext(Dispatchers.IO) {
+            resolveDetailReadOnly(requested, connection, onProgress).also { connections.check(connection) }
+        }
+    }
+
     suspend fun detail(requested: MediaItem, onProgress: (ResolutionProgress) -> Unit = {}): MediaItem {
       val connection = connectionContext()
       return withContext(Dispatchers.IO) {
-        connections.check(connection)
-        val item = requireNotNull(requested.usableMetadata()) { "目录授权已过期，请刷新后重试；本地记录仍保留。" }
-        val detailed = if (item.source == null) {
-            CatalogSourceResolver({ query -> searchSnapshot(query, connection) }) { entry ->
-                fetchDetail(entry, item, connection)
-            }.resolve(item) { progress -> connections.check(connection); onProgress(progress) }
-        } else fetchDetail(item, item, connection).also {
-            require(SourceResolutionPolicy.matches(item, it)) { "播放详情与所选作品不匹配" }
-            require(it.episodes.all(SourceResolutionPolicy::usableUrl)) { "未找到可用的 HTTP(S) 播放地址" }
-        }
+        val detailed = resolveDetailReadOnly(requested, connection, onProgress)
         try {
             currentCoroutineContext().ensureActive()
             connections.check(connection)
@@ -744,6 +940,26 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
         connections.check(connection)
         library.snapshot.applyProgress(detailed)
       }
+    }
+
+    private suspend fun resolveDetailReadOnly(
+        requested: MediaItem,
+        connection: LibreTvConnection,
+        onProgress: (ResolutionProgress) -> Unit
+    ): MediaItem {
+        connections.check(connection)
+        val item = requireNotNull(requested.usableMetadata()) { "目录授权已过期，请刷新后重试；本地记录仍保留。" }
+        val detailed = if (item.source == null) {
+            CatalogSourceResolver({ query -> searchSnapshot(query, connection) }) { entry ->
+                fetchDetail(entry, item, connection)
+            }.resolve(item) { progress -> connections.check(connection); onProgress(progress) }
+        } else fetchDetail(item, item, connection).also {
+            require(SourceResolutionPolicy.matches(item, it)) { "播放详情与所选作品不匹配" }
+            require(it.episodes.all(SourceResolutionPolicy::usableUrl)) { "未找到可用的 HTTP(S) 播放地址" }
+        }
+        currentCoroutineContext().ensureActive()
+        connections.check(connection)
+        return detailed
     }
 
     private suspend fun fetchDetail(entry: MediaItem, item: MediaItem, connection: LibreTvConnection): MediaItem {
@@ -816,6 +1032,12 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
 
     suspend fun saveProgress(item: MediaItem, positionMs: Long, episodeIndex: Int = 0, durationMs: Long = 0L) =
         library.saveProgress(item, positionMs, episodeIndex, durationMs)
+
+    /** Called only after Media3 renders the first frame, never merely when play is requested. */
+    suspend fun markPlaybackStarted(item: MediaItem) {
+        library.cacheItem(item)
+        library.markWatchingIfUnclassified(item)
+    }
 
     fun searchHistory(): List<String> = runCatching {
         val data = JSONArray(prefs.getString("search_history", "[]") ?: "[]")

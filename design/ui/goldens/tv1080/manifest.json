@@ -28,17 +28,17 @@
     {
       "file": "03-detail.png",
       "masks": [],
-      "sourceCommit": "a7afd12e4efe0fe628d44badc2af3f9833269552",
-      "workflowRun": 49297029293,
-      "artifactId": 16757502115,
+      "sourceCommit": "d3f788942c3c2a6fb895697a0862fedfde5fc94d",
+      "workflowRun": 49465993926,
+      "artifactId": 16847240069,
       "rawCaptureSize": [
         1920,
         1080
       ],
-      "rawCaptureSha256": "5d225b89c031e00244e8d9d2397e9981a6fe90c9696bc44e7c8033482ba11aa4",
-      "baselineSha256": "1c6c15534399cb33f123ee427d19d541746c62db011679a5fcc8e4ed530fd479",
-      "reviewedDate": "2026-12-14",
-      "reviewReason": "代理复核本屏：片名、返回、立即播放和首屏剧集同屏可辨，主操作与集数层级清楚；掩码为空。基线记录详情首屏和 D-pad 可见性的已接受改动。本图按原始来源校验并保留在对应视口清单中，可按记录复核字节和来源。"
+      "rawCaptureSha256": "91c0a65c8d35ed207eb421d7dd596815185b3d8d582fd6869ca59dd11a778f38",
+      "baselineSha256": "84adffa6560721b78b54e30c2be24f9ee87d07d094be2b0eba14fa9f39ab2f37",
+      "reviewedDate": "2026-12-15",
+      "reviewReason": "Codex 主代理于 2026-12-15 逐屏目视复核 CI 新截图：详情页预检状态与“检测当前集”操作加入后，标题、播放、换源、收藏和剧集入口的层级仍清楚；文字与焦点无截断或遮挡。按当前认可界面刷新基线；不加掩码。"
     },
     {
       "file": "05-movies.png",
@@ -122,18 +122,18 @@
           254
         ]
       ],
-      "sourceCommit": "a7afd12e4efe0fe628d44badc2af3f9833269552",
-      "workflowRun": 49297029293,
-      "artifactId": 16757502115,
+      "sourceCommit": "d3f788942c3c2a6fb895697a0862fedfde5fc94d",
+      "workflowRun": 49465993926,
+      "artifactId": 16847240069,
       "rawCaptureSize": [
         1920,
         1080
       ],
-      "rawCaptureSha256": "e2658eaf39d9ab240b28a8dfd641a2184758e08b456153ff67d0d824e203aad2",
-      "baselineSha256": "05fa222d3a48eec20b86c136872733b81e2191f13ebc325a2a6852b36a7998d1",
-      "reviewedDate": "2026-12-14",
-      "reviewReason": "代理复核本屏：设置页导航与当前选择状态清晰。本次画面与既有基线一致；保留原有提示和临时端口掩码，掩码尺寸及位置不变。跟随本次双视口刷新统一来源。本图按原始来源校验并保留在对应视口清单中，可按记录复核字节和来源。"
+      "rawCaptureSha256": "dcb83ee2f66e7407eb93a59de4ea1d64e855fdc4abc898ac86abdd93899a7614",
+      "baselineSha256": "fa73c8b8f7f583a0d7619f578698714874f54ccf99b65f02f7eb6349c5e5ac36",
+      "reviewedDate": "2026-12-15",
+      "reviewReason": "Codex 主代理于 2026-12-15 逐屏目视复核 CI 新截图：六组设置导航、连接服务面板和状态摘要层级清楚，未见焦点异常或截字。按当前设置布局刷新基线，沿用现有两个掩码原坐标和大小，掩码不烘焙进 PNG。"
     }
   ],
-  "provenanceNotes": "Per-screen sourceCommit/workflowRun override the original manifest defaults. See ../REVIEW.md; refreshed 2026-12-14 from the individually reviewed CI artifact, with masks and comparison thresholds unchanged."
+  "provenanceNotes": "2026-12-15 only 03-detail.png and 11-settings.png are refreshed from workflow run 49465993926 (source d3f788942c3c2a6fb895697a0862fedfde5fc94d); the other four rows retain their 2026-12-14 provenance. Top-level defaults remain the 2026-12-14 source for unchanged screens. See ../REVIEW.md; masks, normalized size and thresholds are unchanged."
 }

@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.coroutineScope
 import dev.cinematv.ui.tv.design.GlassQuality
 import dev.cinematv.ui.tv.design.VisualTheme
@@ -30,6 +31,32 @@ import dev.cinematv.ui.shared.formatPlaybackPosition
 import dev.cinematv.playback.PlaybackSession
 import dev.cinematv.playback.PlaybackRecoveryPolicy
 import dev.cinematv.playback.PlaybackSessionGuard
+import dev.cinematv.playback.PlaybackPreflightCoordinator
+import dev.cinematv.playback.PlaybackAvailabilityUiState
+import dev.cinematv.playback.PlaybackAvailabilityStage
+import dev.cinematv.playback.PlaybackRecoveryUiState
+import dev.cinematv.playback.PlaybackRecoveryStage
+import dev.cinematv.playback.PlaybackAlternativeUi
+import dev.cinematv.playback.PlaybackAlternativeResolver
+import dev.cinematv.playback.ResolvedPlaybackAlternative
+import dev.cinematv.playback.ResolvedPlaybackSourceCandidate
+import dev.cinematv.playback.PlaybackAlternativeResolution
+import dev.cinematv.playback.PlaybackRecoveryCoordinator
+import dev.cinematv.playback.PlaybackRecoveryProgress
+import dev.cinematv.playback.PlaybackRecoveryResult
+import dev.cinematv.playback.PlaybackFailureKind
+import dev.cinematv.playback.PlaybackFailureClassifier
+import dev.cinematv.playback.PlaybackAvailabilityAlternativeUi
+import dev.cinematv.playback.PlaybackMatchConfidence
+import dev.cinematv.data.MediaEndpointDisposition
+import dev.cinematv.playback.SmartPlaybackPreference
+import dev.cinematv.domain.navigation.SettingsDestination
+import dev.cinematv.domain.navigation.SettingsSection
+import dev.cinematv.domain.navigation.SettingsTarget
+import dev.cinematv.domain.navigation.SettingsReturnAnchor
+import dev.cinematv.domain.navigation.RestorableRoute
+import dev.cinematv.domain.navigation.RouteRestorationPolicy
+import dev.cinematv.domain.navigation.RouteRestorationState
 
 enum class Page { HOME, EXPLORE, MOVIES, SERIES, SEARCH, LIVE, LIBRARY, SETTINGS, DETAIL, PLAYER }
 
@@ -48,10 +75,26 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         private set
     var primaryRatingSource by mutableStateOf(repo.primaryRatingSource)
         private set
+    var smartPlaybackPreference by mutableStateOf(
+        runCatching { SmartPlaybackPreference.valueOf(repo.smartPlaybackPreference) }
+            .getOrDefault(SmartPlaybackPreference.AUTO)
+    )
+        private set
+    var playbackPreflightEnabled by mutableStateOf(repo.playbackPreflightEnabled)
+        private set
 
     fun updateReducedMotion(enabled: Boolean) { repo.setReducedMotion(enabled); reducedMotion = enabled }
     fun updateVisualTheme(theme: VisualTheme) { repo.setVisualTheme(theme.name); visualTheme = theme }
     fun updatePrimaryRatingSource(source: String) { repo.setPrimaryRatingSource(source); primaryRatingSource = source }
+    fun updateSmartPlaybackPreference(value: SmartPlaybackPreference) {
+        repo.setSmartPlaybackPreference(value.name)
+        smartPlaybackPreference = value
+    }
+    fun updatePlaybackPreflightEnabled(enabled: Boolean) {
+        repo.setPlaybackPreflightEnabled(enabled)
+        playbackPreflightEnabled = enabled
+        if (!enabled) resetPlaybackPreflight()
+    }
     fun updateGlassQuality(quality: GlassQuality) {
         repo.setGlassQuality(quality.name)
         glassQuality = quality
@@ -66,6 +109,14 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     }
     var page by mutableStateOf(if (repo.isConnected) Page.HOME else Page.SETTINGS)
         private set
+    private var settingsDestinationState by mutableStateOf(
+        SettingsDestination(SettingsSection.CONNECTION, SettingsTarget.SERVER_CONNECTION)
+    )
+    val settingsDestination: SettingsDestination get() = settingsDestinationState
+    private var activityRouteStateConsumed = false
+    private var pendingRouteRestoration: RouteRestorationState? = null
+    private var routeMutationGeneration = 0L
+    private var pendingRouteMutationGeneration = 0L
     var section by mutableStateOf(Page.HOME)
         private set
     private var detailSessionKey by mutableStateOf("")
@@ -74,6 +125,8 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
      * showing a member of that group, so switching sources does not erase the list.
      */
     private var detailSourceSeed by mutableStateOf<List<MediaItem>>(emptyList())
+    /** A deliberate source choice applies only while DETAIL stays on that same source. */
+    private var manuallySelectedDetailSourceUrl: String? = null
     val focusRoute: String get() = if (page == Page.DETAIL) "DETAIL:$detailSessionKey" else page.name
     var featured by mutableStateOf<List<MediaItem>>(emptyList())
         private set
@@ -94,6 +147,11 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         private set
     var playbackPosition by mutableStateOf(0L)
         private set
+    var playbackAvailability by mutableStateOf(PlaybackAvailabilityUiState())
+        private set
+    var playbackRecovery by mutableStateOf(PlaybackRecoveryUiState())
+        private set
+    private val playbackPreflightCoordinator = PlaybackPreflightCoordinator(viewModelScope)
     var playerReturnPage by mutableStateOf(Page.DETAIL)
         private set
     var query by mutableStateOf("")
@@ -112,6 +170,14 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         if (repo.isConnected) ConnectionState.Connecting else ConnectionState.Unconfigured
     )
         private set
+    /** Bounded source capability projection; no URL or provider response crosses the UI boundary. */
+    val sourceCapabilities: SourceCapabilities
+        get() = SourceCapabilities(
+            connected = connectionState.isUsable,
+            authorized = authorized,
+            enabledVodCount = if (authorized) sources.count { it.enabled } else 0,
+            enabledLiveCount = if (authorized) liveSources.size else 0
+        )
     var busy by mutableStateOf(false)
         private set
     private var connectionLoading = false
@@ -141,6 +207,8 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         private set
     var sourceProbes by mutableStateOf<Map<String, SourceProbe>>(emptyMap())
         private set
+    private val sourceProbeJobs = mutableMapOf<String, Job>()
+    private val sourceProbeRequestGate = SourceProbeRequestGate()
     var liveSources by mutableStateOf<List<LiveSource>>(emptyList())
         private set
     var defaultSourceSubscriptions by mutableStateOf<List<SourceSubscription>>(emptyList())
@@ -430,6 +498,20 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         private set
     private val playbackSessions = PlaybackSessionGuard()
     private var playbackRecoveryJob: Job? = null
+    private var recoveryOwnerSession: PlaybackSession? = null
+    private var recoveryAlternatives: List<ResolvedPlaybackAlternative> = emptyList()
+    private var recoverySources: List<ResolvedPlaybackSourceCandidate> = emptyList()
+    private val playbackAlternativeResolver by lazy { PlaybackAlternativeResolver(repo) }
+    private val playbackRecoveryCoordinator by lazy {
+        PlaybackRecoveryCoordinator(
+            sessions = playbackSessions,
+            refreshCurrent = repo::detailReadOnly,
+            probe = repo::probeMediaEndpoint,
+            resolveAlternatives = { item, index, excluded, progress ->
+                playbackAlternativeResolver.resolve(item, index, excluded, progress)
+            }
+        )
+    }
     var playbackSession by mutableStateOf<PlaybackSession?>(null)
         private set
     var playingEpisode by mutableStateOf(0)
@@ -448,6 +530,11 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         viewModelScope.launch {
             runCatching { repo.library.initialize() }
                 .onFailure { message = "片库迁移未完成，旧记录已保留：${it.message}" }
+            pendingRouteRestoration?.let { pending ->
+                pendingRouteRestoration = null
+                if (pendingRouteMutationGeneration == routeMutationGeneration)
+                    applyRestoredRoute(pending, localLibraryReady = repo.library.snapshot.ready)
+            }
             if (repo.isConnected) refreshConnection() else rebuildRecommendations()
         }
         viewModelScope.launch {
@@ -515,6 +602,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         passwordRequired = status.passwordRequired
         authorized = status.verified
         connectionState = connectionStateFor(repo.server, status)
+        if (sources != status.sources) invalidateAllSourceProbes()
         sources = status.sources
         liveSources = status.liveSources
         defaultSourceSubscriptions = status.defaultSubscriptions
@@ -542,6 +630,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
 
     /** Replacing a server cannot retain any in-flight response's UI ownership. Local library stays intact. */
     private fun cancelConnectionWork() {
+        resetPlaybackPreflight()
         connectionAttempt++
         connectionJob?.cancel()
         cancelSearchRequests()
@@ -576,6 +665,9 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         epgLoading = false
         epgError = ""
         epgRequestedAt = 0L
+        sourceProbeJobs.values.forEach { it.cancel() }
+        sourceProbeJobs.clear()
+        sourceProbeRequestGate.clear()
         sourceProbes = emptyMap()
         defaultSourceSubscriptions = emptyList()
         sourceSubscriptionPreview = null
@@ -622,6 +714,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     }
 
     fun login() {
+        resetPlaybackPreflight()
         connectionJob?.cancel()
         cancelSearchRequests()
         detailGeneration++; detailRequestGeneration++; alternativesGeneration++
@@ -668,6 +761,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                 repo.addLiveSource(liveName.ifBlank { "自定义直播" }, liveAddress, liveEpg)
                 liveName = ""; liveAddress = ""; liveEpg = ""
             } else {
+                invalidateSourceProbe(sourceAddress.trim())
                 repo.addSource(sourceName.ifBlank { "自定义片源" }, sourceAddress)
                 sourceName = ""; sourceAddress = ""
             }
@@ -678,30 +772,67 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     }
 
     fun toggleSource(source: TvSource) {
+        invalidateSourceProbe(source.url)
         repo.setSourceEnabled(source.url, !source.enabled)
         sources = repo.sources()
     }
 
     fun probeSource(source: TvSource) {
+        val currentSource = repo.sources().firstOrNull { it.url == source.url && it.key == source.key }
+        if (currentSource?.enabled != true) {
+            invalidateSourceProbe(source.url)
+            return
+        }
         val connection = repo.connectionContext()
-        viewModelScope.launch {
-            sourceProbes = sourceProbes + (source.url to SourceProbe(false, 0, "检测中…"))
+        val generation = sourceProbeRequestGate.begin(source.url)
+        sourceProbeJobs.remove(source.url)?.cancel()
+        sourceProbes = sourceProbes + (source.url to SourceProbe(false, 0, "检测中…"))
+        val job = viewModelScope.launch {
             try {
-                val result = repo.probeSource(source)
+                val result = repo.probeSource(currentSource)
                 ensureActive()
-                if (repo.isCurrentConnection(connection)) sourceProbes = sourceProbes + (source.url to result)
+                if (isCurrentSourceProbe(source, generation, connection))
+                    sourceProbes = sourceProbes + (source.url to result)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
-                if (repo.isCurrentConnection(connection)) sourceProbes = sourceProbes +
-                    (source.url to SourceProbe(false, 0, error.message ?: "无法连接"))
+                if (isCurrentSourceProbe(source, generation, connection))
+                    sourceProbes = sourceProbes + (source.url to SourceProbe(false, 0, "检测失败，请稍后重试"))
+            } finally {
+                if (sourceProbeRequestGate.isCurrent(source.url, generation)) {
+                    sourceProbeJobs.remove(source.url)
+                    sourceProbeRequestGate.finish(source.url, generation)
+                }
             }
         }
+        sourceProbeJobs[source.url] = job
+    }
+
+    private fun isCurrentSourceProbe(
+        source: TvSource,
+        generation: Long,
+        connection: LibreTvConnection
+    ): Boolean = sourceProbeRequestGate.isCurrent(source.url, generation) &&
+        repo.isCurrentConnection(connection) &&
+        repo.sources().any { it.url == source.url && it.key == source.key && it.enabled }
+
+    private fun invalidateSourceProbe(url: String) {
+        sourceProbeJobs.remove(url)?.cancel()
+        sourceProbeRequestGate.invalidate(url)
+        if (url in sourceProbes) sourceProbes = sourceProbes - url
+    }
+
+    private fun invalidateAllSourceProbes() {
+        sourceProbeJobs.values.forEach { it.cancel() }
+        sourceProbeJobs.clear()
+        sourceProbeRequestGate.clear()
+        sourceProbes = emptyMap()
     }
 
     fun removeSource(url: String, live: Boolean = false) {
         if (!repo.isManualSource(url, live)) { message = "此来源由订阅或服务器提供，请在相应设置中管理。"; return }
         val fallbackRemains = repo.hasSourceFallback(url, live)
         repo.removeSource(url, live)
+        if (!live) invalidateSourceProbe(url)
         sources = repo.sources()
         liveSources = repo.liveSources()
         message = if (fallbackRemains) "已移除手动来源；同地址仍由订阅或服务器提供。" else "已移除手动来源；收藏与观看进度已保留。"
@@ -767,6 +898,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                     sourceSubscriptions = repo.sourceSubscriptions()
                     sources = repo.sources()
                     liveSources = repo.liveSources()
+                    invalidateAllSourceProbes()
                     sourceSubscriptionPreview = null
                     sourceSubscriptionAddress = ""
                     sourceSubscriptionName = ""
@@ -800,6 +932,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                     sourceSubscriptions = repo.sourceSubscriptions()
                     sources = repo.sources()
                     liveSources = repo.liveSources()
+                    invalidateAllSourceProbes()
                     sourceSubscriptionPreview = null
                     sourceSubscriptionNotice = "已停止订阅；当前片源已保留为手动源，收藏和进度保持不变。"
                 }
@@ -968,8 +1101,215 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         }
     }
 
+    private fun Page.toRestorableRoute(): RestorableRoute = when (this) {
+        Page.EXPLORE -> RestorableRoute.EXPLORE
+        Page.MOVIES -> RestorableRoute.MOVIES
+        Page.SERIES -> RestorableRoute.SERIES
+        Page.SEARCH -> RestorableRoute.SEARCH
+        Page.LIVE -> RestorableRoute.LIVE
+        Page.LIBRARY -> RestorableRoute.LIBRARY
+        Page.SETTINGS -> RestorableRoute.SETTINGS
+        Page.DETAIL -> RestorableRoute.DETAIL
+        Page.HOME, Page.PLAYER -> RestorableRoute.HOME
+    }
+
+    private fun RestorableRoute.toPage(): Page = when (this) {
+        RestorableRoute.HOME -> Page.HOME
+        RestorableRoute.EXPLORE -> Page.EXPLORE
+        RestorableRoute.MOVIES -> Page.MOVIES
+        RestorableRoute.SERIES -> Page.SERIES
+        RestorableRoute.SEARCH -> Page.SEARCH
+        RestorableRoute.LIVE -> Page.LIVE
+        RestorableRoute.LIBRARY -> Page.LIBRARY
+        RestorableRoute.SETTINGS -> Page.SETTINGS
+        RestorableRoute.DETAIL -> Page.DETAIL
+    }
+
+    /** Captures only a whitelisted route and, when needed, a local library key. */
+    fun routeRestorationState(): RouteRestorationState {
+        val destination = settingsDestination
+        val detailReturn = section.toRestorableRoute()
+        val detailEntry = when (page) {
+            Page.DETAIL -> selected
+            Page.PLAYER -> playbackSession?.item
+            Page.SETTINGS -> selected.takeIf {
+                destination.returnAnchor == SettingsReturnAnchor.DETAIL ||
+                    destination.returnAnchor == SettingsReturnAnchor.PLAYER
+            }
+            else -> null
+        }
+        val candidateEntryId = detailEntry?.let(MediaDomainMapper::entryId)
+        val hasLocalEntry = candidateEntryId != null && repo.library.snapshot.records.any {
+            MediaDomainMapper.entryId(it.item) == candidateEntryId && it.item.usableMetadata() != null
+        }
+        val safeEntryId = candidateEntryId.takeIf { hasLocalEntry }
+        val request = when (page) {
+            Page.DETAIL -> if (safeEntryId != null) RouteRestorationState(
+                route = RestorableRoute.DETAIL, entryId = safeEntryId, detailReturnRoute = detailReturn
+            ) else RouteRestorationState(RestorableRoute.HOME)
+            Page.PLAYER -> if (safeEntryId != null) RouteRestorationState(
+                route = RestorableRoute.DETAIL, entryId = safeEntryId, detailReturnRoute = detailReturn
+            ) else RouteRestorationState(RestorableRoute.HOME)
+            Page.SETTINGS -> RouteRestorationState(
+                route = RestorableRoute.SETTINGS,
+                entryId = safeEntryId,
+                detailReturnRoute = detailReturn,
+                settingsSection = destination.section,
+                settingsTarget = destination.target,
+                settingsReturnAnchor = destination.returnAnchor
+            )
+            else -> RouteRestorationState(page.toRestorableRoute())
+        }
+        return RouteRestorationPolicy.normalize(request, hasLocalEntry)
+            ?: RouteRestorationState(RestorableRoute.HOME)
+    }
+
+    /**
+     * Applies a saved route once per ViewModel lifetime. A retained ViewModel therefore wins over
+     * stale Activity state on rotation. Detail restoration waits for the local library and never
+     * calls `openDetail`, resolves a source, or starts the player.
+     */
+    fun restoreRouteState(state: RouteRestorationState?) {
+        if (activityRouteStateConsumed) return
+        activityRouteStateConsumed = true
+        state ?: return
+        val needsLocalEntry = state.route == RestorableRoute.DETAIL ||
+            (state.route == RestorableRoute.SETTINGS && state.settingsReturnAnchor in setOf(
+                SettingsReturnAnchor.DETAIL, SettingsReturnAnchor.PLAYER
+            ))
+        if (needsLocalEntry && !repo.library.snapshot.ready) {
+            pendingRouteRestoration = state
+            pendingRouteMutationGeneration = routeMutationGeneration
+            return
+        }
+        applyRestoredRoute(state, localLibraryReady = repo.library.snapshot.ready)
+    }
+
+    private fun applyRestoredRoute(state: RouteRestorationState, localLibraryReady: Boolean) {
+        val localEntry = state.entryId?.takeIf(RouteRestorationPolicy::isSafeEntryId)
+            ?.takeIf { localLibraryReady }
+            ?.let { id -> repo.library.snapshot.records.firstOrNull { MediaDomainMapper.entryId(it.item) == id }?.item }
+            ?.usableMetadata()
+        val normalized = RouteRestorationPolicy.normalize(state, hasLocalEntry = localEntry != null)
+            ?: RouteRestorationState(RestorableRoute.HOME)
+        val restoreDetail = normalized.route == RestorableRoute.DETAIL ||
+            (normalized.route == RestorableRoute.SETTINGS &&
+                normalized.settingsReturnAnchor == SettingsReturnAnchor.DETAIL)
+        val selectedLocal = localEntry?.takeIf { restoreDetail && normalized.entryId == MediaDomainMapper.entryId(it) }
+            ?.let(repo.library.snapshot::applyProgress)
+        val restoredRoute = if (normalized.route == RestorableRoute.DETAIL && selectedLocal == null)
+            RestorableRoute.HOME else normalized.route
+        val detailOrigin = normalized.detailReturnRoute?.toPage() ?: Page.HOME
+        val destination = if (restoredRoute == RestorableRoute.SETTINGS) SettingsDestination(
+            section = normalized.settingsSection ?: SettingsSection.CONNECTION,
+            target = normalized.settingsTarget ?: SettingsTarget.SERVER_CONNECTION,
+            returnAnchor = normalized.settingsReturnAnchor ?: SettingsReturnAnchor.HOME
+        ) else SettingsDestination(SettingsSection.CONNECTION, SettingsTarget.SERVER_CONNECTION)
+
+        resetPlaybackPreflight()
+        invalidateDetailRequests()
+        invalidatePlayback()
+        page = restoredRoute.toPage()
+        section = when {
+            restoredRoute == RestorableRoute.DETAIL -> detailOrigin
+            restoredRoute == RestorableRoute.SETTINGS && destination.returnAnchor == SettingsReturnAnchor.DETAIL -> detailOrigin
+            else -> restoredRoute.toPage()
+        }
+        settingsDestinationState = destination
+        selected = selectedLocal
+        detailSessionKey = selectedLocal?.presentationKey.orEmpty()
+        detailSourceSeed = emptyList()
+        manuallySelectedDetailSourceUrl = null
+        alternatives = emptyList()
+        alternativesLoading = false
+        alternativesError = ""
+        detailLoading = false
+        detailError = ""
+        resolutionStatus = ""
+        resumeCheckpointNotice = ""
+        playbackSession = null
+        playbackUrl = ""
+        playbackTitle = ""
+        playbackPosition = 0L
+        playingEpisode = 0
+        playerReturnPage = Page.DETAIL
+        focused = null
+        query = ""
+        updateBusy()
+    }
+
+    /** User input always outranks a saved detail route waiting for library initialization. */
+    private fun cancelPendingRouteRestoration() {
+        if (pendingRouteRestoration != null) {
+            routeMutationGeneration++
+            pendingRouteRestoration = null
+        }
+    }
+
+    private fun settingsAnchorFor(route: Page): SettingsReturnAnchor = when (route) {
+        Page.EXPLORE -> SettingsReturnAnchor.EXPLORE
+        Page.MOVIES -> SettingsReturnAnchor.MOVIES
+        Page.SERIES -> SettingsReturnAnchor.SERIES
+        Page.SEARCH -> SettingsReturnAnchor.SEARCH
+        Page.LIVE -> SettingsReturnAnchor.LIVE
+        Page.LIBRARY -> SettingsReturnAnchor.LIBRARY
+        Page.DETAIL -> SettingsReturnAnchor.DETAIL
+        Page.PLAYER -> settingsAnchorFor(playerReturnPage)
+        else -> SettingsReturnAnchor.HOME
+    }
+
+    private fun pageForSettingsAnchor(anchor: SettingsReturnAnchor): Page = when (anchor) {
+        SettingsReturnAnchor.EXPLORE -> Page.EXPLORE
+        SettingsReturnAnchor.MOVIES -> Page.MOVIES
+        SettingsReturnAnchor.SERIES -> Page.SERIES
+        SettingsReturnAnchor.SEARCH -> Page.SEARCH
+        SettingsReturnAnchor.LIVE -> Page.LIVE
+        SettingsReturnAnchor.LIBRARY -> Page.LIBRARY
+        SettingsReturnAnchor.DETAIL -> Page.DETAIL
+        SettingsReturnAnchor.PLAYER -> playerReturnPage
+        SettingsReturnAnchor.HOME -> Page.HOME
+    }
+
+    /** Enter a concrete settings task while retaining the route that owns the Back return. */
+    fun openSettings(destination: SettingsDestination) {
+        cancelPendingRouteRestoration()
+        val returnAnchor = if (page == Page.SETTINGS) settingsDestination.returnAnchor else settingsAnchorFor(page)
+        settingsDestinationState = destination.copy(returnAnchor = returnAnchor)
+        if (page == Page.SETTINGS) return
+        resetPlaybackPreflight()
+        if (page == Page.DETAIL) invalidateDetailRequests()
+        invalidatePlayback()
+        page = Page.SETTINGS
+    }
+
+    /** Change only the settings leaf; the original return route and focus ownership remain intact. */
+    fun setSettingsDestination(destination: SettingsDestination) {
+        cancelPendingRouteRestoration()
+        val anchor = settingsDestination.returnAnchor
+        settingsDestinationState = destination.copy(returnAnchor = anchor)
+    }
+
+    fun closeSettings() {
+        if (page != Page.SETTINGS) return
+        cancelPendingRouteRestoration()
+        val destination = pageForSettingsAnchor(settingsDestination.returnAnchor)
+        if (destination == Page.DETAIL && selected != null) {
+            page = Page.DETAIL
+            updateBusy()
+        } else {
+            navigate(destination.takeUnless { it == Page.DETAIL } ?: Page.HOME)
+        }
+    }
+
     fun navigate(destination: Page) {
+        cancelPendingRouteRestoration()
+        if (destination == Page.SETTINGS) {
+            openSettings(SettingsDestination(SettingsSection.CONNECTION, SettingsTarget.SERVER_CONNECTION))
+            return
+        }
         if (destination == Page.PLAYER || destination == Page.DETAIL) return
+        resetPlaybackPreflight()
+        if (page == Page.DETAIL || page == Page.PLAYER) manuallySelectedDetailSourceUrl = null
         val refreshHome = destination == Page.HOME && page != Page.HOME && refreshHomeOnNextEntry
         if (destination != Page.HOME && (page == Page.DETAIL || page == Page.PLAYER)) {
             homeDetailReturnFeatured = null
@@ -1061,7 +1401,8 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val navigation = workNavigation?.takeIf { it.workId == workId } ?: return
         val item = navigation.source(seasonId, sourceId) ?: return
         if (MediaDomainMapper.entryId(item) == selected?.let(MediaDomainMapper::entryId)) return
-        openDetail(item, preserveWorkRoute = true)
+        openDetail(item, preserveWorkRoute = true,
+            manuallySelectedSource = sourceId != null)
     }
 
     fun open(item: MediaItem) = openDetail(item, preserveWorkRoute = false)
@@ -1088,7 +1429,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val seed = mergeSourceVersions(
             (detailSourceSeed + alternatives + current)
                 .filter { CatalogLicensePolicy.isAvailable(it) })
-        openDetail(candidate, preserveWorkRoute = true, seedAlternatives = seed)
+        openDetail(candidate, preserveWorkRoute = true, seedAlternatives = seed, manuallySelectedSource = true)
     }
 
     /** Return from playback with the active episode focused in the owning detail route. */
@@ -1151,6 +1492,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     /** Stop an in-flight detail lookup while keeping the selected work available to review. */
     fun cancelDetailLoad() {
         if (page != Page.DETAIL || !detailLoading) return
+        resetPlaybackPreflight()
         detailGeneration++
         detailRequestGeneration++
         detailJob?.cancel()
@@ -1160,8 +1502,121 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         updateBusy()
     }
 
+    /**
+     * Read-only address check for an explicitly selected episode in DETAIL. It never runs from
+     * poster focus, never holds up playEpisode(), and never forwards LibreTV credentials to the
+     * media host. Automatic preflight is controlled independently from recovery preference.
+     */
+    fun preflightEpisode(index: Int, userInitiated: Boolean = false) {
+        val item = selected ?: return
+        if (page != Page.DETAIL) return
+        if (!userInitiated && !playbackPreflightEnabled) {
+            playbackAvailability = PlaybackAvailabilityUiState(index, PlaybackAvailabilityStage.IDLE,
+                "自动检测已关闭 · 可直接播放或手动检测",
+                isChecking = false, sourceName = item.source?.name.orEmpty())
+            return
+        }
+        if (detailLoading || item.source == null || index !in item.episodes.indices) {
+            playbackAvailability = PlaybackAvailabilityUiState(index, PlaybackAvailabilityStage.UNKNOWN,
+                "选集详情尚未就绪，可直接播放或稍后检查", isChecking = false, sourceName = item.source?.name.orEmpty())
+            return
+        }
+        val detailRequest = detailRequestGeneration
+        val detailOwner = detailGeneration
+        val connection = repo.connectionContext()
+        val versionId = MediaDomainMapper.versionId(item)
+        val presentationKey = item.presentationKey
+        val sourceName = item.source.name
+        val url = item.episodes[index]
+        if (userInitiated) repo.clearMediaProbeCache()
+        val episodeKey = MediaDomainMapper.episodeIdentity(item, index)
+        fun isOwner() = page == Page.DETAIL && detailGeneration == detailOwner && detailRequestGeneration == detailRequest &&
+            selected?.presentationKey == presentationKey && selected?.let(MediaDomainMapper::versionId) == versionId &&
+            selected?.let { MediaDomainMapper.episodeIdentity(it, index) } == episodeKey &&
+            repo.isCurrentConnection(connection)
+        playbackPreflightCoordinator.start(
+            episodeIndex = index,
+            sourceName = sourceName,
+            isStillOwner = ::isOwner,
+            inspect = { publishPartial ->
+                    val currentProbe = repo.probeMediaEndpoint(url)
+                    if (!isOwner()) throw CancellationException("episode preflight owner changed")
+                    val currentLabel = when (currentProbe.disposition) {
+                        MediaEndpointDisposition.MEDIA_BYTES_AVAILABLE -> "当前集有媒体响应"
+                        MediaEndpointDisposition.HLS_PLAYLIST_AVAILABLE -> "当前集播放清单与条目有响应"
+                        MediaEndpointDisposition.AUTH_RESTRICTED -> "当前来源访问受限"
+                        MediaEndpointDisposition.TEMPORARY_FAILURE -> "当前集暂时无响应"
+                        MediaEndpointDisposition.UNKNOWN -> "当前集状态暂时无法确认"
+                    }
+                    val partialStage = when (currentProbe.disposition) {
+                        MediaEndpointDisposition.MEDIA_BYTES_AVAILABLE,
+                        MediaEndpointDisposition.HLS_PLAYLIST_AVAILABLE -> PlaybackAvailabilityStage.READY
+                        MediaEndpointDisposition.TEMPORARY_FAILURE -> PlaybackAvailabilityStage.UNAVAILABLE
+                        else -> PlaybackAvailabilityStage.UNKNOWN
+                    }
+                    publishPartial(PlaybackAvailabilityUiState(index, partialStage,
+                        "$currentLabel · 正在核对最多两个备用来源", sourceName = sourceName))
+                    val resolution = if (currentProbe.disposition == MediaEndpointDisposition.AUTH_RESTRICTED) {
+                        PlaybackAlternativeResolution(emptyList(), emptyList())
+                    } else try {
+                        playbackAlternativeResolver.resolve(item, index,
+                            excludedSourceUrls = setOfNotNull(item.source?.url)) { attempt, name ->
+                            publishPartial(PlaybackAvailabilityUiState(index, partialStage,
+                                "$currentLabel · 正在核对来源 $attempt · $name", sourceName = sourceName))
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        PlaybackAlternativeResolution(emptyList(), emptyList())
+                    }
+                    if (!isOwner()) throw CancellationException("episode preflight owner changed")
+                    val choicesBySource = resolution.episodeChoices
+                        .distinctBy { it.versionId to it.episodeKey }
+                    val versionsWithEpisodeChoice = choicesBySource.mapTo(hashSetOf()) { it.versionId }
+                    val sourceOnly = resolution.sourceCandidates
+                        .filterNot { it.versionId in versionsWithEpisodeChoice }
+                        .distinctBy { it.versionId }
+                    val alternativesUi = choicesBySource.take(PlaybackSessionGuard.MAX_ALTERNATIVES *
+                        PlaybackAlternativeResolver.MAX_EPISODE_CHOICES_PER_SOURCE).map { it.toAvailabilityUi() } +
+                        sourceOnly.take(PlaybackSessionGuard.MAX_ALTERNATIVES).map { it.toAvailabilityUi() }
+                    val alternateSummary = alternativesUi.takeIf { it.isNotEmpty() }?.let { choices ->
+                        val sourceCount = choices.map { it.versionId }.distinct().size
+                        val ready = choices.count { it.endpointAvailable }
+                        " · 另有 $sourceCount 个可核对来源，其中 $ready 个媒体地址有响应"
+                    }.orEmpty()
+                    PlaybackAvailabilityUiState(
+                        episodeIndex = index,
+                        stage = when (currentProbe.disposition) {
+                            MediaEndpointDisposition.MEDIA_BYTES_AVAILABLE,
+                            MediaEndpointDisposition.HLS_PLAYLIST_AVAILABLE -> PlaybackAvailabilityStage.READY
+                            MediaEndpointDisposition.TEMPORARY_FAILURE -> PlaybackAvailabilityStage.UNAVAILABLE
+                            else -> PlaybackAvailabilityStage.UNKNOWN
+                        },
+                        label = currentLabel + alternateSummary + " · 响应不代表已能解码播放",
+                        sourceName = sourceName,
+                        alternatives = alternativesUi
+                    )
+            },
+            publish = { playbackAvailability = it }
+        )
+    }
+
+    fun cancelPlaybackPreflight() {
+        val current = playbackAvailability
+        if (!current.isChecking) return
+        playbackPreflightCoordinator.cancel()
+        playbackAvailability = current.copy(stage = PlaybackAvailabilityStage.UNKNOWN,
+            label = "检查已取消 · 可直接播放", isChecking = false)
+    }
+
+    private fun resetPlaybackPreflight() {
+        playbackPreflightCoordinator.cancel()
+        playbackAvailability = PlaybackAvailabilityUiState()
+    }
+
     /** Stop work owned by the detail route and invalidate every callback before it leaves. */
     private fun invalidateDetailRequests() {
+        resetPlaybackPreflight()
         detailGeneration++
         detailRequestGeneration++
         alternativesGeneration++
@@ -1179,7 +1634,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         item: MediaItem,
         preserveWorkRoute: Boolean,
         seedAlternatives: List<MediaItem> = emptyList(),
+        manuallySelectedSource: Boolean = false,
     ) {
+        cancelPendingRouteRestoration()
+        resetPlaybackPreflight()
         captureHomeOrderForDetail()
         invalidatePlayback()
         backdropJob?.cancel()
@@ -1193,7 +1651,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         if (!preserveWorkRoute) {
             focusCoordinator.forget("DETAIL:${item.presentationKey}")
             detailSessionKey = item.presentationKey
+            manuallySelectedDetailSourceUrl = null
         }
+        if (manuallySelectedSource) manuallySelectedDetailSourceUrl = item.source?.url
+        else if (manuallySelectedDetailSourceUrl != item.source?.url) manuallySelectedDetailSourceUrl = null
         // Switching to another member of the same displayed group must not hide its other
         // sources. A fresh entry from any other surface starts empty unless the caller seeded it.
         val pool = when {
@@ -1764,10 +2225,14 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     private fun invalidatePlayback(returningToDetail: Boolean = false) {
         playbackRecoveryJob?.cancel()
         playbackRecoveryJob = null
+        recoveryOwnerSession = null
+        recoveryAlternatives = emptyList()
+        recoverySources = emptyList()
         playbackSessions.invalidate(returningToDetail)
         playbackSession = null
         failoverBusy = false
         failoverMessage = ""
+        playbackRecovery = PlaybackRecoveryUiState()
     }
 
     private fun isCurrentPlayback(session: PlaybackSession): Boolean =
@@ -1777,7 +2242,14 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                 playerReturnPage == Page.DETAIL && selected?.presentationKey == session.mediaKey
             } else playerReturnPage == Page.LIVE
 
+    /** Read the active recovery chain's clock for the stall watchdog without arming a new one. */
+    fun playbackRecoveryBudgetRemainingMs(session: PlaybackSession): Long? =
+        if (isCurrentPlayback(session)) playbackSessions.existingRecoveryBudgetMs(session) else null
+
     fun playEpisode(index: Int = 0, action: EpisodePlaybackAction = EpisodePlaybackAction.RESUME) {
+        cancelPendingRouteRestoration()
+        // Playback remains an immediate user action; a probe is never a prerequisite.
+        resetPlaybackPreflight()
         val item = selected ?: return
         val url = item.episodes.getOrNull(index)
         if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) {
@@ -1785,26 +2257,39 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
             return
         }
         invalidatePlayback()
-        val session = playbackSessions.start(item, url, index)
+        val progress = repo.library.snapshot.progress(item, index)
+        val startPosition = EpisodePlaybackPolicy.startPosition(progress, action)
+        val session = playbackSessions.start(item, url, index, initialPositionMs = startPosition,
+            sourceSelectionLocked = manuallySelectedDetailSourceUrl == item.source?.url)
         playbackSession = session
         playerReturnPage = Page.DETAIL
         playbackUrl = url
         playbackTitle = item.title + if (item.episodes.size > 1) " · 第${index + 1}集" else ""
-        val progress = repo.library.snapshot.progress(item, index)
-        playbackPosition = EpisodePlaybackPolicy.startPosition(progress, action)
+        playbackPosition = startPosition
         playingEpisode = index
         page = Page.PLAYER
-        if (repo.libraryStatus(item) == null) viewModelScope.launch {
+    }
+
+    /** Persist viewing state only after Media3 has rendered a real frame for this session. */
+    fun onPlaybackFirstFrame(session: PlaybackSession): Boolean {
+        if (!isCurrentPlayback(session) || !playbackSessions.onRenderedFirstFrame(session)) return false
+        val item = session.item ?: return true
+        viewModelScope.launch {
             try {
-                repo.setLibraryStatus(item, LibraryStatus.WATCHING)
+                // A rendered frame is the first point at which a playback attempt counts as
+                // watching. A fast open-and-exit before this callback leaves the old history intact.
+                repo.markPlaybackStarted(item)
+                libraryVersion++
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 if (isCurrentPlayback(session)) message = "片库保存失败：${error.message}"
             }
         }
+        return true
     }
 
     fun playChannel(channel: TvChannel) {
+        cancelPendingRouteRestoration()
         invalidatePlayback()
         playbackSession = playbackSessions.start(null, channel.url)
         playerReturnPage = Page.LIVE
@@ -1815,56 +2300,369 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         page = Page.PLAYER
     }
 
-    /** Refresh only a verified episode in its own source namespace. Other sources require a choice. */
-    fun recoverPlayback(cause: String, lastPosition: Long, session: PlaybackSession? = playbackSession) {
+    /** Refresh a verified same-source episode, then offer at most two bounded alternate origins. */
+    fun recoverPlayback(
+        cause: String,
+        lastPosition: Long,
+        session: PlaybackSession? = playbackSession,
+        failure: PlaybackFailureKind = PlaybackFailureKind.UNKNOWN,
+        durationMs: Long = 0L
+    ) {
         session ?: return
         if (!isCurrentPlayback(session) || failoverBusy) return
-        val current = session.item
-        val choiceMessage = "无法确认同一集的备用链接。请选择“返回换源”，确认片源和剧集；仅续播所选片源的已存进度，无记录则从头播放。"
-        if (current == null) {
-            failoverMessage = cause
+        val recoveryBudgetMs = playbackSessions.remainingRecoveryBudgetMs(session)
+            ?: return
+        if (recoveryBudgetMs <= 0L) {
+            recoveryOwnerSession = session
+            recoveryAlternatives = emptyList()
+            recoverySources = emptyList()
+            failoverBusy = false
+            failoverMessage = "本轮自动恢复时间已用完。原来源与进度已保留，可点重试重新检查。"
+            playbackRecovery = PlaybackRecoveryUiState(stage = PlaybackRecoveryStage.FAILED,
+                message = failoverMessage)
             return
         }
-        if (!playbackSessions.tryRefresh(session)) {
-            failoverMessage = choiceMessage
-            return
-        }
+        // A playback error invalidates any optimistic Range result for this URL before recovery.
+        repo.invalidateMediaProbe(session.url)
+        recoveryOwnerSession = session
+        recoveryAlternatives = emptyList()
+        recoverySources = emptyList()
+        playbackRecovery = PlaybackRecoveryUiState(
+            stage = PlaybackRecoveryStage.CHECKING_CURRENT,
+            attempt = 0,
+            limit = PlaybackSessionGuard.MAX_ALTERNATIVES,
+            message = "正在确认当前集"
+        )
+        failoverMessage = cause.ifBlank { "播放遇到问题，正在检查当前集..." }
         failoverBusy = true
-        failoverMessage = "播放失败，正在验证当前片源的同一集链接..."
         playbackRecoveryJob = viewModelScope.launch {
             try {
-                val detailed = PlaybackRecoveryPolicy.refreshCurrent(session, playbackSessions) {
-                    repo.detail(it)
-                } ?: return@launch
-                ensureActive()
-                if (!isCurrentPlayback(session)) return@launch
-                val episode = session.episodeIndex
-                if (!PlaybackRecoveryPolicy.canRetainPosition(current, episode, detailed, episode)) {
-                    failoverMessage = choiceMessage
-                    return@launch
+                val result = playbackRecoveryCoordinator.recover(
+                    session = session,
+                    failure = failure,
+                    preference = smartPlaybackPreference,
+                    lastPositionMs = lastPosition,
+                    durationMs = durationMs,
+                    recoveryBudgetMs = recoveryBudgetMs,
+                    isStillOwner = { isCurrentPlayback(session) && recoveryOwnerSession === session },
+                    persistCheckpoint = ::persistRecoveryCheckpoint,
+                    onProgress = { stage, attempt, sourceName ->
+                        if (isCurrentPlayback(session) && recoveryOwnerSession === session) {
+                            val recoveryStage = when (stage) {
+                                PlaybackRecoveryProgress.CHECKING_CURRENT -> PlaybackRecoveryStage.CHECKING_CURRENT
+                                PlaybackRecoveryProgress.CHECKING_ALTERNATIVES -> PlaybackRecoveryStage.CHECKING_ALTERNATIVES
+                                PlaybackRecoveryProgress.SWITCHING -> PlaybackRecoveryStage.SWITCHING
+                            }
+                            val label = when (stage) {
+                                PlaybackRecoveryProgress.CHECKING_CURRENT -> "正在确认当前集"
+                                PlaybackRecoveryProgress.CHECKING_ALTERNATIVES -> if (sourceName.isBlank())
+                                    "正在查找最多两个可选来源" else "正在核对第 $attempt 个来源 · $sourceName"
+                                PlaybackRecoveryProgress.SWITCHING -> "正在切换到已确认来源"
+                            }
+                            playbackRecovery = playbackRecovery.copy(stage = recoveryStage,
+                                attempt = attempt.coerceAtMost(PlaybackSessionGuard.MAX_ALTERNATIVES),
+                                limit = PlaybackSessionGuard.MAX_ALTERNATIVES, sourceName = sourceName, message = label)
+                            failoverMessage = label
+                        }
+                    }
+                )
+                when (result) {
+                    PlaybackRecoveryResult.Stale -> return@launch
+                    is PlaybackRecoveryResult.Switched -> {
+                        if (page != Page.PLAYER || playbackSession !== result.previous ||
+                            !playbackSessions.isCurrent(result.replacement)) return@launch
+                        publishReplacement(result.previous, result.replacement, result.item, result.url,
+                            result.episodeIndex, result.positionMs)
+                        failoverMessage = "已切到 ${result.sourceName} · ${result.episodeLabel}"
+                        playbackRecovery = PlaybackRecoveryUiState(stage = PlaybackRecoveryStage.IDLE,
+                            message = failoverMessage)
+                    }
+                    is PlaybackRecoveryResult.Choices -> {
+                        if (!isCurrentPlayback(session) || recoveryOwnerSession !== session) return@launch
+                        recoveryAlternatives = result.alternatives
+                        recoverySources = result.sources
+                        val currentItem = selected ?: return@launch
+                        val sourcePool = mergeSourceVersions(detailSourceSeed + alternatives + currentItem +
+                            result.sources.map { it.item } + result.alternatives.map { it.item })
+                        detailSourceSeed = sourcePool
+                        alternatives = sourcePool.filterNot {
+                            MediaDomainMapper.versionId(it) == MediaDomainMapper.versionId(currentItem)
+                        }
+                        val exactSourceVersions = result.alternatives.mapTo(hashSetOf()) { it.versionId }
+                        val sourceRows = result.sources.filterNot { it.versionId in exactSourceVersions }
+                        val choices = result.alternatives.map { it.toUi() } + sourceRows.map { it.toSourceUi() }
+                        failoverMessage = result.message
+                        playbackRecovery = PlaybackRecoveryUiState(
+                            stage = if (choices.isEmpty()) PlaybackRecoveryStage.FAILED else PlaybackRecoveryStage.AWAITING_CHOICE,
+                            attempt = result.sources.size.coerceAtMost(PlaybackSessionGuard.MAX_ALTERNATIVES),
+                            limit = PlaybackSessionGuard.MAX_ALTERNATIVES,
+                            message = failoverMessage,
+                            canCancel = true,
+                            needsChoice = choices.isNotEmpty(),
+                            candidates = choices
+                        )
+                    }
+                    is PlaybackRecoveryResult.Stopped -> {
+                        if (!isCurrentPlayback(session) || recoveryOwnerSession !== session) return@launch
+                        failoverMessage = result.message
+                        playbackRecovery = PlaybackRecoveryUiState(stage = PlaybackRecoveryStage.FAILED,
+                            message = failoverMessage)
+                    }
                 }
-                val newUrl = detailed.episodes[episode]
-                if (!SourceResolutionPolicy.usableUrl(newUrl) || newUrl == session.url) {
-                    failoverMessage = choiceMessage
-                    return@launch
-                }
-                val recoveredSession = playbackSessions.switchSource(session, detailed, newUrl) ?: return@launch
-                // No suspension between ownership validation and publishing a replacement player.
-                selected = detailed
-                playbackPosition = lastPosition.coerceAtLeast(0)
-                playbackUrl = newUrl
-                playbackSession = recoveredSession
-                failoverMessage = "已刷新当前片源的同一集链接"
-                failoverBusy = false
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
-                if (isCurrentPlayback(session)) failoverMessage = choiceMessage
+                if (isCurrentPlayback(session) && recoveryOwnerSession === session) {
+                    failoverMessage = "当前集检查未完成。当前来源与进度已保留，可重试或返回详情手动选择。"
+                    playbackRecovery = PlaybackRecoveryUiState(stage = PlaybackRecoveryStage.FAILED,
+                        message = failoverMessage)
+                }
             } finally {
                 // A cancelled older job must never clear a newer recovery's loading state.
-                if (isCurrentPlayback(session)) failoverBusy = false
+                if (playbackSession === session && recoveryOwnerSession === session && playbackSessions.isCurrent(session))
+                    failoverBusy = false
             }
         }
     }
+
+    /** Begins a fresh bounded recovery only after a deliberate user Retry action. */
+    fun beginExplicitPlaybackRetry(session: PlaybackSession): Boolean {
+        if (!isCurrentPlayback(session) || failoverBusy ||
+            !playbackSessions.beginExplicitRecoveryRetry(session)) return false
+        playbackRecoveryJob?.cancel()
+        playbackRecoveryJob = null
+        recoveryOwnerSession = null
+        recoveryAlternatives = emptyList()
+        recoverySources = emptyList()
+        failoverMessage = ""
+        playbackRecovery = PlaybackRecoveryUiState()
+        return true
+    }
+
+    /** User confirms a specific source episode. Timeline resume is a separate explicit choice. */
+    fun choosePlaybackAlternative(
+        versionId: String,
+        episodeIndex: Int,
+        episodeKey: String,
+        confirmSameEpisode: Boolean,
+        sameTimelineConfirmed: Boolean,
+        lastPositionMs: Long = playbackPosition,
+        durationMs: Long = 0L
+    ) {
+        val session = playbackSession ?: return
+        if (!isCurrentPlayback(session) || recoveryOwnerSession !== session ||
+            playbackRecovery.stage != PlaybackRecoveryStage.AWAITING_CHOICE) return
+        val alternative = recoveryAlternatives.firstOrNull {
+            it.versionId == versionId && it.episodeIndex == episodeIndex && it.episodeKey == episodeKey
+        } ?: return
+        val original = session.item ?: return
+        val workCanBeConfirmed = alternative.match.work in setOf(
+            WorkIdentityEvidence.TRUSTED_METADATA, WorkIdentityEvidence.STRICT_CATALOG_CANDIDATE)
+        val episodeCanBeConfirmed = when (alternative.match.episode) {
+            EpisodeIdentityEvidence.USER_CONFIRMED, EpisodeIdentityEvidence.TRUSTED_LABEL -> true
+            EpisodeIdentityEvidence.CANDIDATE_ONLY -> PlaybackIdentityPolicy.canOfferForUserConfirmation(
+                original, session.episodeIndex, alternative.item, alternative.episodeIndex)
+            EpisodeIdentityEvidence.CONFLICT, EpisodeIdentityEvidence.UNKNOWN -> false
+        }
+        if (confirmSameEpisode && (!workCanBeConfirmed || !episodeCanBeConfirmed)) return
+        if (sameTimelineConfirmed && (!confirmSameEpisode || !workCanBeConfirmed || !episodeCanBeConfirmed ||
+                !alternative.endpointAvailable || !(session.hasRenderedFirstFrame || session.resumePositionLocked))) return
+        val item = alternative.item
+        val sourceUrl = item.source?.url?.takeIf(SourceResolutionPolicy::usableUrl) ?: return
+        val episodeUrl = alternative.episodeUrl.takeIf(SourceResolutionPolicy::usableUrl) ?: return
+        if (!playbackSessions.beginExplicitRecoveryRetry(session)) return
+        if (!playbackSessions.trySource(session, sourceUrl)) return
+        playbackRecovery = playbackRecovery.copy(stage = PlaybackRecoveryStage.SWITCHING,
+            message = "正在切换到已选择的来源")
+        failoverBusy = true
+        playbackRecoveryJob?.cancel()
+        playbackRecoveryJob = viewModelScope.launch {
+            try {
+                // A one-time trial does not persist pairing. Only the explicit confirmation
+                // action may teach the store that these two source episodes correspond.
+                val mappingSaved = confirmSameEpisode && repo.confirmPlaybackEpisodeMapping(
+                    original, session.episodeIndex, item, episodeIndex,
+                    sameTimelineConfirmed = sameTimelineConfirmed)
+                if (session.hasRenderedFirstFrame) persistRecoveryCheckpoint(session, lastPositionMs, durationMs)
+                ensureActive()
+                if (!isCurrentPlayback(session) || recoveryOwnerSession !== session) return@launch
+                val resumeAt = if (sameTimelineConfirmed) effectiveRecoveryPosition(session, lastPositionMs) else 0L
+                val replacement = playbackSessions.switchSource(session, item, episodeUrl, episodeIndex,
+                    initialPositionMs = resumeAt, preserveResumePosition = sameTimelineConfirmed && resumeAt > 0L,
+                    sourceSelectionLocked = true)
+                if (replacement == null) {
+                    if (isCurrentPlayback(session) && recoveryOwnerSession === session) {
+                        failoverMessage = "所选来源已变化，当前播放与片库进度已保留。"
+                        playbackRecovery = PlaybackRecoveryUiState(stage = PlaybackRecoveryStage.FAILED,
+                            message = failoverMessage)
+                    }
+                    return@launch
+                }
+                publishReplacement(session, replacement, item, episodeUrl, episodeIndex, resumeAt)
+                failoverMessage = when {
+                    sameTimelineConfirmed && resumeAt > 0L -> "已切到 ${item.source?.name.orEmpty()} · ${episodeLabelFor(alternative)}，按本次确认的时间轴续播"
+                    confirmSameEpisode && mappingSaved -> "已切到 ${item.source?.name.orEmpty()} · ${episodeLabelFor(alternative)}，已记住同集对应关系"
+                    confirmSameEpisode -> "已切到 ${item.source?.name.orEmpty()} · ${episodeLabelFor(alternative)}，本次确认有效，未保存为后续自动匹配"
+                    else -> "已切到 ${item.source?.name.orEmpty()} · ${episodeLabelFor(alternative)}，仅本次试播，未保存对应关系"
+                }
+                playbackRecovery = PlaybackRecoveryUiState(stage = PlaybackRecoveryStage.IDLE,
+                    message = failoverMessage)
+                recoveryOwnerSession = null
+                recoveryAlternatives = emptyList()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (isCurrentPlayback(session)) {
+                    failoverMessage = "切换失败。当前播放与片库记录已保留，可重试或返回详情。"
+                    playbackRecovery = PlaybackRecoveryUiState(stage = PlaybackRecoveryStage.FAILED,
+                        message = failoverMessage)
+                }
+            } finally {
+                if (playbackSession === session && recoveryOwnerSession === session &&
+                    playbackSessions.isCurrent(session)) failoverBusy = false
+            }
+        }
+    }
+
+    fun cancelPlaybackRecovery() {
+        val owner = recoveryOwnerSession ?: return
+        if (!isCurrentPlayback(owner)) return
+        playbackRecoveryJob?.cancel()
+        playbackRecoveryJob = null
+        failoverBusy = false
+        recoveryAlternatives = emptyList()
+        recoverySources = emptyList()
+        recoveryOwnerSession = null
+        playbackRecovery = PlaybackRecoveryUiState(stage = PlaybackRecoveryStage.FAILED,
+            message = "已停止查找；当前来源与进度仍保留。")
+        failoverMessage = playbackRecovery.message
+    }
+
+    /** Open an unresolved same-work candidate in DETAIL so the user can inspect its episode list. */
+    fun openRecoveryCandidateDetails(versionId: String, sourceKey: String) {
+        val session = playbackSession ?: return
+        if (!isCurrentPlayback(session) || recoveryOwnerSession !== session ||
+            playbackRecovery.stage != PlaybackRecoveryStage.AWAITING_CHOICE) return
+        val candidate = recoverySources.firstOrNull {
+            it.versionId == versionId && it.sourceKey == sourceKey
+        } ?: return
+        val current = session.item ?: return
+        val pool = mergeSourceVersions(detailSourceSeed + alternatives + current +
+            recoverySources.map { it.item } + recoveryAlternatives.map { it.item })
+        back()
+        invalidateDetailRequests()
+        resetPlaybackPreflight()
+        detailGeneration++
+        detailRequestGeneration++
+        detailSessionKey = candidate.item.presentationKey
+        detailSourceSeed = pool
+        manuallySelectedDetailSourceUrl = candidate.item.source?.url
+        page = Page.DETAIL
+        selected = repo.library.snapshot.applyProgress(candidate.item)
+        detailLoading = false
+        detailError = ""
+        resolutionStatus = "已读取候选来源详情，请核对剧集后再播放"
+        alternativesError = ""
+        alternativesLoading = false
+        alternatives = usableSeedAlternatives(candidate.item, pool + candidate.item)
+        resumeCheckpointNotice = ""
+        updateBusy()
+    }
+
+    private suspend fun persistRecoveryCheckpoint(session: PlaybackSession, position: Long, durationMs: Long) {
+        val item = session.item ?: return
+        if (position <= 0L || !session.hasRenderedFirstFrame ||
+            !playbackSessions.canPersistStartedCheckpoint(session)) return
+        repo.saveProgress(item, position.coerceAtLeast(0L), session.episodeIndex, durationMs.coerceAtLeast(0L))
+        currentCoroutineContext().ensureActive()
+    }
+
+    private fun effectiveRecoveryPosition(session: PlaybackSession, lastPosition: Long): Long =
+        if (session.hasRenderedFirstFrame) lastPosition.coerceAtLeast(0L)
+        else session.initialPositionMs.coerceAtLeast(0L)
+
+    private fun publishReplacement(
+        oldSession: PlaybackSession,
+        replacement: PlaybackSession,
+        item: MediaItem,
+        url: String,
+        episodeIndex: Int,
+        position: Long
+    ) {
+        if (!playbackSessions.isCurrent(replacement) || playbackSession !== oldSession ||
+            page != Page.PLAYER || playbackUrl != oldSession.url) return
+        val pool = mergeSourceVersions(detailSourceSeed + alternatives + requireNotNull(oldSession.item) + item)
+        manuallySelectedDetailSourceUrl = item.source?.url.takeIf { replacement.sourceSelectionLocked }
+        detailSourceSeed = pool
+        alternatives = pool.filterNot { MediaDomainMapper.versionId(it) == MediaDomainMapper.versionId(item) }
+        detailSessionKey = item.presentationKey
+        selected = repo.library.snapshot.applyProgress(item)
+        playingEpisode = episodeIndex
+        playbackUrl = url
+        playbackTitle = item.title + if (item.episodes.size > 1) " · ${episodeLabelFor(item, episodeIndex)}" else ""
+        playbackPosition = position.coerceAtLeast(0L)
+        focusCoordinator.remember("DETAIL:$detailSessionKey", "episodes", episodeIndex.toString(), episodeIndex)
+        playbackSession = replacement
+        recoveryOwnerSession = replacement
+        recoveryAlternatives = emptyList()
+        failoverBusy = false
+    }
+
+    private fun episodeLabelFor(alternative: ResolvedPlaybackAlternative): String =
+        episodeLabelFor(alternative.item, alternative.episodeIndex)
+
+    private fun episodeLabelFor(item: MediaItem, index: Int): String =
+        item.episodeNames.getOrNull(index)?.takeIf(String::isNotBlank)
+            ?: if (item.episodes.size > 1) "第 ${index + 1} 集" else "播放"
+
+    private fun ResolvedPlaybackAlternative.toUi() = PlaybackAlternativeUi(
+        versionId = versionId,
+        episodeKey = episodeKey,
+        sourceName = item.source?.name.orEmpty(),
+        episodeLabel = episodeLabelFor(item, episodeIndex),
+        episodeIndex = episodeIndex,
+        identityConfirmed = match.episode == EpisodeIdentityEvidence.USER_CONFIRMED ||
+            match.episode == EpisodeIdentityEvidence.TRUSTED_LABEL,
+        canConfirmEpisode = match.episode in setOf(EpisodeIdentityEvidence.USER_CONFIRMED,
+            EpisodeIdentityEvidence.TRUSTED_LABEL, EpisodeIdentityEvidence.CANDIDATE_ONLY),
+        sameTimelineConfirmed = confirmedMapping?.sameTimelineConfirmed == true,
+        endpointAvailable = this.endpointAvailable
+    )
+
+    private fun ResolvedPlaybackSourceCandidate.toSourceUi() = PlaybackAlternativeUi(
+        versionId = versionId,
+        episodeKey = sourceKey,
+        sourceName = item.source?.name.orEmpty(),
+        episodeLabel = "剧集对应关系未知 · 查看剧集列表",
+        episodeIndex = -1,
+        identityConfirmed = false,
+        canConfirmEpisode = false,
+        sameTimelineConfirmed = false,
+        endpointAvailable = false
+    )
+
+    private fun ResolvedPlaybackAlternative.toAvailabilityUi() = PlaybackAvailabilityAlternativeUi(
+        versionId = versionId,
+        episodeKey = episodeKey,
+        sourceName = item.source?.name.orEmpty(),
+        episodeLabel = episodeLabelFor(item, episodeIndex),
+        confidence = when {
+            match.episode == EpisodeIdentityEvidence.USER_CONFIRMED -> PlaybackMatchConfidence.CONFIRMED
+            match.episode == EpisodeIdentityEvidence.TRUSTED_LABEL -> PlaybackMatchConfidence.CONFIRMED
+            match.episode == EpisodeIdentityEvidence.CANDIDATE_ONLY -> PlaybackMatchConfidence.NEEDS_CONFIRMATION
+            else -> PlaybackMatchConfidence.UNKNOWN
+        },
+        endpointAvailable = endpointAvailable,
+        endpointUnknown = probe.disposition == MediaEndpointDisposition.UNKNOWN
+    )
+
+    private fun ResolvedPlaybackSourceCandidate.toAvailabilityUi() = PlaybackAvailabilityAlternativeUi(
+        versionId = versionId,
+        episodeKey = "source:$sourceKey",
+        sourceName = item.source?.name.orEmpty(),
+        episodeLabel = "剧集对应关系未知 · 可打开详情核对",
+        confidence = PlaybackMatchConfidence.UNKNOWN,
+        endpointAvailable = false,
+        endpointUnknown = true
+    )
 
     fun savePlaybackPosition(
         position: Long,
@@ -2044,6 +2842,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val checkpoint = verifiedContinueCheckpoint(item) ?: return false
         invalidateDetailRequests()
         captureHomeOrderForDetail()
+        manuallySelectedDetailSourceUrl = null
         if (page != Page.DETAIL && page != Page.PLAYER) section = page
         focusCoordinator.forget("DETAIL:${checkpoint.item.presentationKey}")
         detailSessionKey = checkpoint.item.presentationKey
@@ -2104,6 +2903,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     }
 
     fun back() {
+        cancelPendingRouteRestoration()
         val target = when (page) {
             Page.PLAYER -> playerReturnPage
             Page.DETAIL -> section
@@ -2118,6 +2918,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
             Page.DETAIL -> {
                 invalidateDetailRequests()
                 invalidatePlayback()
+                manuallySelectedDetailSourceUrl = null
                 page = section
                 if (section == Page.HOME && homeDetailReturnFeatured != null) {
                     homeOrderPinFeatured = homeDetailReturnFeatured.orEmpty()
@@ -2133,6 +2934,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                 }
             }
             Page.HOME -> Unit
+            Page.SETTINGS -> closeSettings()
             else -> navigate(Page.HOME)
         }
     }
