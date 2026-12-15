@@ -1,6 +1,7 @@
 name: Update channel safety
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'app/src/**/update/**'
       - 'app/src/androidTest/**/UpdateSettingsUiTest.kt'
@@ -12,6 +13,7 @@ on:
       - 'scripts/tests/test_update_channels.py'
       - 'scripts/tests/test_update_pipeline.py'
       - 'scripts/tests/test_unsigned_candidates.py'
+      - 'scripts/tests/test_release_docs.py'
       - 'release/signing-identity.json'
       - 'docs/UPDATE_CHANNELS.md'
       - '.github/workflows/update-channels.yml'
@@ -19,18 +21,49 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  pull-requests: read
 concurrency:
   group: update-channels-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   scope:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     outputs:
       personal: ${{ steps.classify.outputs.personal }}
+      full: ${{ steps.change-scope.outputs.full }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Classify whether full update-channel gates are needed
+        id: change-scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed="$RUNNER_TEMP/update-channel-files.txt"
+          : > "$changed"
+          full=true
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            if gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --paginate --jq '.[].filename' > "$changed" && [[ -s "$changed" ]]; then
+              docs_only=$(python3 scripts/docs-only-change.py --update-channels < "$changed")
+              if [[ "$docs_only" == "true" ]]; then full=false; fi
+            fi
+          elif [[ "$EVENT_NAME" == "push" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            if git diff --name-only "$BEFORE_SHA" "$HEAD_SHA" > "$changed" && [[ -s "$changed" ]]; then
+              docs_only=$(python3 scripts/docs-only-change.py --update-channels < "$changed")
+              if [[ "$docs_only" == "true" ]]; then full=false; fi
+            fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "Full update-channel CI required: $full" >> "$GITHUB_STEP_SUMMARY"
       - id: classify
         run: |
           if find app/src/main/java/dev/cinematv/data/douban app/src/main/java/dev/cinematv/ui/douban -name '*.kt' -print -quit 2>/dev/null | grep -q .; then
@@ -38,8 +71,27 @@ jobs:
           else
             echo 'personal=false' >> "$GITHUB_OUTPUT"
           fi
+  docs-contracts:
+    name: Update-channel documentation contracts
+    needs: scope
+    if: needs.scope.outputs.full != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Run update and release policy contracts
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_release_docs.py' -v
+          python3 -m unittest discover -s scripts/tests -p 'test_update_channels.py' -v
+          python3 -m unittest discover -s scripts/tests -p 'test_update_pipeline.py' -v
+          python3 -m unittest discover -s scripts/tests -p 'test_unsigned_candidates.py' -v
+          python3 -m unittest discover -s scripts/tests -p 'test_docs_only_change.py' -v
+          python3 -m unittest discover -s scripts/tests -p 'test_pr_workflow_gating.py' -v
   safety:
     needs: scope
+    if: needs.scope.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -173,7 +225,7 @@ jobs:
 
   installer-fixtures:
     needs: scope
-    if: needs.scope.outputs.personal != 'true'
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.personal != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -277,7 +329,7 @@ jobs:
 
   unsigned-stable-candidate:
     needs: scope
-    if: needs.scope.outputs.personal != 'true'
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.personal != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -311,7 +363,7 @@ jobs:
 
   unsigned-dev-candidate:
     needs: scope
-    if: needs.scope.outputs.personal != 'true'
+    if: needs.scope.outputs.full == 'true' && needs.scope.outputs.personal != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
