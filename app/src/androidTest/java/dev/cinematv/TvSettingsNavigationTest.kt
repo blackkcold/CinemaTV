@@ -235,6 +235,7 @@ class TvSettingsNavigationTest {
         rule.onNodeWithText("连接后，就能在这里找片、选集和继续观看。").assertIsDisplayed()
         rule.onNodeWithText("在「设置 → 连接服务」填写你的 LibreTV 服务地址，再选择「连接 / 刷新」。")
             .assertIsDisplayed()
+        captureIfRequested("home-unconfigured-first-run")
     }
 
     @Test fun firstConnectionTaskStartsWithoutAStoredServer() {
