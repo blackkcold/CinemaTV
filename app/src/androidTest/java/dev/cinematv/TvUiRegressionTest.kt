@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.*
 import org.junit.Assert.*
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import java.io.File
 import java.util.Collections
@@ -28,7 +29,10 @@ import java.util.Collections
 @RunWith(AndroidJUnit4::class)
 @OptIn(ExperimentalTestApi::class)
 class TvUiRegressionTest {
-    @get:Rule val rule = createAndroidComposeRule<TvTestActivity>()
+    private val composeRule = createAndroidComposeRule<TvTestActivity>()
+    private val libraryIsolation = TvTestLibraryIsolationRule()
+    @get:Rule val activityRules: RuleChain = RuleChain.outerRule(libraryIsolation).around(composeRule)
+    private val rule get() = composeRule
     private lateinit var server: UiFixtureServer
     private val model get() = rule.activity.model
     private val directory get() = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
@@ -189,11 +193,11 @@ class TvUiRegressionTest {
     @Before fun connectFixture() {
         awaitBundledFonts()
         rule.waitUntil(10000) { rule.activity.hasWindowFocus() }
-        // Other tests in this shared AVD can leave synthetic continuation entries.
-        // This regression specifically checks the first featured rail after the hero.
-        runBlocking {
-            model.repo.library.initialize()
-            model.repo.library.clearHistory()
+        // Keep this route regression independent from the shared AVD Room database while still
+        // using a real Room implementation for its synthetic playback history.
+        runBlocking { model.repo.library.initialize() }
+        rule.waitUntil(10_000) {
+            model.repo.library.snapshot.ready && model.repo.library.snapshot.records.isEmpty()
         }
         server = UiFixtureServer(InstrumentationRegistry.getInstrumentation().context).apply { homeCatalog = true }
         rule.runOnIdle {

@@ -1,5 +1,6 @@
 package dev.cinematv
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
@@ -29,14 +30,16 @@ import org.junit.rules.RuleChain
 @OptIn(ExperimentalTestApi::class)
 class TvSettingsNavigationTest {
     private val composeRule = createAndroidComposeRule<TvTestActivity>()
+    private val libraryIsolation = TvTestLibraryIsolationRule()
     private val isolatedPreferences = object : ExternalResource() {
         override fun before() {
-            val settings = InstrumentationRegistry.getInstrumentation().targetContext
-                .getSharedPreferences("cinema_settings", 0)
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val settings = context.getSharedPreferences("cinema_settings", Context.MODE_PRIVATE)
             check(settings.edit().clear().commit())
         }
     }
-    @get:Rule val activityRules: RuleChain = RuleChain.outerRule(isolatedPreferences).around(composeRule)
+    @get:Rule val activityRules: RuleChain = RuleChain.outerRule(isolatedPreferences)
+        .around(libraryIsolation).around(composeRule)
     private val rule get() = composeRule
     private val model get() = rule.activity.model
 
@@ -216,6 +219,13 @@ class TvSettingsNavigationTest {
     }
 
     @Test fun unconfiguredHomeHasOneConnectionActionAndHelpfulNonFocusableGuidance() {
+        // This opted-in UI test uses its own empty in-memory Room database, independent of other
+        // test classes' synthetic history and cached library items.
+        rule.waitUntil(10_000) {
+            val snapshot = model.repo.library.snapshot
+            snapshot.ready && snapshot.records.isEmpty() && snapshot.history().isEmpty() &&
+                model.history().isEmpty() && model.continueWatching().isEmpty()
+        }
         rule.runOnUiThread {
             model.serverAddress = ""
             model.navigate(Page.HOME)
@@ -225,6 +235,11 @@ class TvSettingsNavigationTest {
                 model.connectionState == ConnectionState.Unconfigured &&
                 rule.onAllNodesWithTag("home-hero-primary-action").fetchSemanticsNodes().isNotEmpty()
         }
+        rule.waitForIdle()
+        assertTrue(model.repo.library.snapshot.ready)
+        assertTrue(model.repo.library.snapshot.records.isEmpty())
+        assertTrue(model.history().isEmpty())
+        assertTrue(model.continueWatching().isEmpty())
 
         rule.onAllNodesWithText("打开连接设置").assertCountEquals(1)
         rule.onNodeWithTag("home-hero-primary-action").assertTextContains("打开连接设置")
