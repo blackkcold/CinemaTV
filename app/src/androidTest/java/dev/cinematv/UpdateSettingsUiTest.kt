@@ -18,18 +18,29 @@ import android.content.Context
 
 class MobileUpdateSettingsTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-    @Test fun switchesSubscriptionPersistsAndNeverOffersDebugInstall() {
+
+    private fun openUpdateSettings() {
         val navigation = ViewModelProvider(rule.activity)[CinemaViewModel::class.java]
+        rule.runOnIdle { navigation.navigate(Page.HOME) }
+        rule.onNodeWithContentDescription("打开设置").performClick()
+        rule.onNodeWithTag("mobile-settings-group:help").performScrollTo().assertIsDisplayed().performClick()
+        rule.onNodeWithTag("mobile-settings-target:updates").performClick()
+        rule.onNodeWithTag("update-settings").assertIsDisplayed()
+    }
+
+    @Test fun switchesSubscriptionPersistsAndNeverOffersDebugInstall() {
         val updates = ViewModelProvider(rule.activity)[UpdateViewModel::class.java]
-        rule.runOnIdle { navigation.navigate(Page.SETTINGS); updates.select(UpdateChannel.DEV) }
+        openUpdateSettings()
+        // Start from a known value through the same control a user can reach.
+        rule.onNodeWithTag("update-channel-dev").performClick()
         rule.onNodeWithTag("update-channel-stable").performClick()
         rule.onNodeWithTag("update-status").assertTextContains("不会降级", substring = true)
         rule.onNodeWithTag("update-check").assertDoesNotExist()
         rule.onNodeWithTag("update-install").assertDoesNotExist()
         rule.onNodeWithTag("update-unavailable").assertIsDisplayed()
-        rule.runOnIdle { navigation.navigate(Page.HOME) }
+        rule.onNodeWithContentDescription("打开精选").performClick()
         rule.onNodeWithTag("update-settings").assertDoesNotExist()
-        rule.runOnIdle { navigation.navigate(Page.SETTINGS) }
+        openUpdateSettings()
         // The mobile glass wrapper owns the test tag; its child button owns text semantics.
         rule.onNodeWithText("✓ 稳定版", useUnmergedTree = true).assertIsDisplayed()
         rule.runOnIdle {
@@ -56,8 +67,9 @@ class TvUpdateSettingsTest {
     @Test fun channelControlsAcceptDpadAndPreserveFocus() {
         val navigation = ViewModelProvider(rule.activity)[CinemaViewModel::class.java]
         val updates = ViewModelProvider(rule.activity)[UpdateViewModel::class.java]
-        rule.runOnIdle { navigation.navigate(Page.SETTINGS); updates.select(UpdateChannel.DEV) }
-        rule.onNodeWithText("更新与帮助").performClick()
+        rule.runOnIdle { navigation.navigate(Page.SETTINGS) }
+        rule.onNodeWithTag("settings-group:help").performClick()
+        rule.onNodeWithTag("settings-section:updates").performClick()
         val stable = rule.onNodeWithTag("update-channel-stable")
         stable.performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus) { it() }
         stable.performKeyInput { pressKey(Key.DirectionCenter) }

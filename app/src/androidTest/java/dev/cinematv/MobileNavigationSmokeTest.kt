@@ -72,6 +72,11 @@ class MobileNavigationSmokeTest {
     @Test fun portraitPhoneOpensAndNavigatesViaTouch() {
         assertEquals(Configuration.ORIENTATION_PORTRAIT,
             rule.activity.resources.configuration.orientation)
+        rule.onNodeWithText("CinemaTV 设置").assertExists()
+        rule.onNodeWithText("尚未配置影视服务").assertExists()
+        captureIfRequested("00-mobile-first-run-connection")
+        rule.onNodeWithContentDescription("打开精选").performClick()
+        rule.onNodeWithText("开始使用 CinemaTV").assertExists()
         captureIfRequested("01-mobile-home")
         rule.onNodeWithContentDescription("打开搜索").performClick()
         rule.onNodeWithText("搜索影视").assertExists()

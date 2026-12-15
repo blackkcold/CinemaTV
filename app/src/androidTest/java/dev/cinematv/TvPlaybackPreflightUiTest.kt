@@ -12,6 +12,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.cinematv.playback.SmartPlaybackPreference
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
@@ -50,6 +51,7 @@ class TvPlaybackPreflightUiTest {
         }
         rule.runOnUiThread {
             model.updateReducedMotion(true)
+            model.updateSmartPlaybackPreference(SmartPlaybackPreference.AUTO)
             model.updatePlaybackPreflightEnabled(true)
             model.repo.configureMetadata(fixture.base, "offline-fixture-token")
             model.serverAddress = fixture.base
@@ -119,5 +121,49 @@ class TvPlaybackPreflightUiTest {
         }
         assertEquals("Moving focus must not issue another media-address request", requestsBeforeFocus,
             fixture.requests.count { it.contains("/stream.mp4") })
+    }
+
+    @Test fun manualSwitchPreferenceDoesNotDisableEnabledReadOnlyPreflight() {
+        fixture.streamDelayMs = 1_200L
+        val item = rule.runOnIdle { model.selected!! }
+        rule.runOnUiThread { model.back() }
+        rule.waitUntil(10_000) { model.page != Page.DETAIL }
+        rule.runOnUiThread {
+            model.updateSmartPlaybackPreference(SmartPlaybackPreference.MANUAL)
+            model.updatePlaybackPreflightEnabled(true)
+            model.open(item)
+        }
+        rule.waitUntil(15_000) {
+            model.page == Page.DETAIL && !model.detailLoading && model.selected?.episodes?.isNotEmpty() == true
+        }
+        rule.waitUntil(10_000) { model.playbackAvailability.isChecking }
+        rule.waitUntil(5_000) { fixture.requests.any { it.contains("/stream.mp4") } }
+        assertTrue("An enabled read-only check still probes the selected episode in manual switch mode",
+            fixture.requests.any { it.contains("/stream.mp4") })
+    }
+
+    @Test fun disablingAutomaticPreflightStillAllowsExplicitCheck() {
+        fixture.streamDelayMs = 1_200L
+        val item = rule.runOnIdle { model.selected!! }
+        rule.runOnUiThread { model.back() }
+        rule.waitUntil(10_000) { model.page != Page.DETAIL }
+        rule.runOnUiThread {
+            model.updateSmartPlaybackPreference(SmartPlaybackPreference.MANUAL)
+            model.updatePlaybackPreflightEnabled(false)
+            fixture.requests.clear()
+            model.open(item)
+        }
+        rule.waitUntil(15_000) {
+            model.page == Page.DETAIL && !model.detailLoading && model.selected?.episodes?.isNotEmpty() == true
+        }
+        rule.waitUntil(5_000) { !model.playbackAvailability.isChecking }
+        assertTrue("Disabled automatic preflight must not send a media request",
+            fixture.requests.none { it.contains("/stream.mp4") })
+
+        rule.onNodeWithTag("detail-preflight-toggle").assertIsDisplayed().performClick()
+        rule.waitUntil(5_000) { model.playbackAvailability.isChecking }
+        rule.waitUntil(5_000) { fixture.requests.any { it.contains("/stream.mp4") } }
+        assertTrue("The explicit check must send a media request",
+            fixture.requests.any { it.contains("/stream.mp4") })
     }
 }

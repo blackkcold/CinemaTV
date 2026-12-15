@@ -31,7 +31,6 @@ import dev.cinematv.CinemaViewModel
 import dev.cinematv.data.LibraryStatus
 import dev.cinematv.data.EpisodePlaybackAction
 import dev.cinematv.data.MediaDomainMapper
-import dev.cinematv.playback.SmartPlaybackPreference
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.shared.*
 import dev.cinematv.ui.tv.components.CinemaGlassSurface
@@ -97,9 +96,8 @@ fun DetailScreen(model: CinemaViewModel) {
         onDispose { registry.detachLazyRegion(model.focusRoute, "episodes") }
     }
     LaunchedEffect(item.presentationKey, MediaDomainMapper.versionId(item), model.detailLoading,
-        item.episodes.size, resumeIndex, model.playbackPreflightEnabled, model.smartPlaybackPreference) {
-        if (!model.detailLoading && item.episodes.isNotEmpty() && model.playbackPreflightEnabled &&
-            model.smartPlaybackPreference != SmartPlaybackPreference.MANUAL) {
+        item.episodes.size, resumeIndex, model.playbackPreflightEnabled) {
+        if (!model.detailLoading && item.episodes.isNotEmpty() && model.playbackPreflightEnabled) {
             model.preflightEpisode(resumeIndex)
         } else {
             model.cancelPlaybackPreflight()

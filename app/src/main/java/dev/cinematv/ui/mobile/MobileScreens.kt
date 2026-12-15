@@ -450,9 +450,8 @@ private fun MobileDetail(model: CinemaViewModel) {
     val resumeEpisode = item.lastEpisode.coerceIn(0, (item.episodes.size - 1).coerceAtLeast(0))
     val resumeProgress = model.episodeProgress(resumeEpisode)
     LaunchedEffect(item.presentationKey, MediaDomainMapper.versionId(item), model.detailLoading,
-        item.episodes.size, resumeEpisode, model.playbackPreflightEnabled, model.smartPlaybackPreference) {
-        if (!model.detailLoading && item.episodes.isNotEmpty() && model.playbackPreflightEnabled &&
-            model.smartPlaybackPreference != SmartPlaybackPreference.MANUAL) {
+        item.episodes.size, resumeEpisode, model.playbackPreflightEnabled) {
+        if (!model.detailLoading && item.episodes.isNotEmpty() && model.playbackPreflightEnabled) {
             model.preflightEpisode(resumeEpisode)
         } else {
             model.cancelPlaybackPreflight()

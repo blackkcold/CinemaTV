@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -80,12 +81,21 @@ private fun <R : TestRule, A : ComponentActivity> AndroidComposeTestRule<R, A>.f
         .any { it.config.getOrNull(SemanticsProperties.Focused) == true }
 
 private fun <R : TestRule, A : ComponentActivity> AndroidComposeTestRule<R, A>.settingsPage() {
-    runOnIdle { ViewModelProvider(activity)[CinemaViewModel::class.java].navigate(Page.SETTINGS) }
-    // The phone settings render the diagnostics entry inline; the TV settings keep it in the
-    // developer section behind the section rail.
-    if (present("settings-group:help")) onNodeWithTag("settings-group:help").performClick()
-    waitUntil(WAIT_MS) { present("diagnostics-entry") || present("settings-section:developer") }
-    if (!present("diagnostics-entry")) onNodeWithTag("settings-section:developer").performClick()
+    if (activity is MainActivity) {
+        // Use the visible toolbar entry, then follow the phone's Help group and Diagnostics
+        // target. Navigating to SETTINGS alone now intentionally opens the connection task.
+        runOnIdle { ViewModelProvider(activity)[CinemaViewModel::class.java].navigate(Page.HOME) }
+        onNodeWithContentDescription("打开设置").performClick()
+        onNodeWithTag("mobile-settings-group:help")
+            .performScrollTo().assertIsDisplayed().performClick()
+        onNodeWithTag("mobile-settings-target:diagnostics").performClick()
+    } else {
+        runOnIdle { ViewModelProvider(activity)[CinemaViewModel::class.java].navigate(Page.SETTINGS) }
+        waitUntil(WAIT_MS) { present("tv-page-settings") }
+        onNodeWithTag("settings-group:help").performClick()
+        waitUntil(WAIT_MS) { present("settings-section:developer") }
+        onNodeWithTag("settings-section:developer").performClick()
+    }
     waitForTag("diagnostics-entry")
 }
 
