@@ -24,6 +24,8 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
 /**
@@ -34,7 +36,16 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @OptIn(ExperimentalTestApi::class)
 class TvPlayerBackLadderTest {
-    @get:Rule val rule = createAndroidComposeRule<TvTestActivity>()
+    private val composeRule = createAndroidComposeRule<TvTestActivity>()
+    private val isolatedPreferences = object : ExternalResource() {
+        override fun before() {
+            val settings = InstrumentationRegistry.getInstrumentation().targetContext
+                .getSharedPreferences("cinema_settings", 0)
+            check(settings.edit().clear().commit())
+        }
+    }
+    @get:Rule val activityRules: RuleChain = RuleChain.outerRule(isolatedPreferences).around(composeRule)
+    private val rule get() = composeRule
     private lateinit var server: UiFixtureServer
     private val model get() = rule.activity.model
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
@@ -43,6 +54,9 @@ class TvPlayerBackLadderTest {
         rule.waitUntil(10_000) { rule.activity.hasWindowFocus() }
         server = UiFixtureServer(InstrumentationRegistry.getInstrumentation().context).apply { homeCatalog = true }
         rule.runOnIdle {
+            // The preflight UI suite deliberately exercises MANUAL mode. Each player fixture
+            // starts with an explicit recovery preference instead of inheriting that suite's state.
+            model.updateSmartPlaybackPreference(dev.cinematv.playback.SmartPlaybackPreference.AUTO)
             model.updateReducedMotion(true)
             model.repo.configureMetadata(server.base, "offline-fixture-token")
             model.serverAddress = server.base
@@ -340,6 +354,17 @@ class TvPlayerBackLadderTest {
         val alternateUrl = "${server.base}/alternate-provider/$token"
         model.repo.addSource("Synthetic alternate", alternateUrl)
         val alternateSource = model.repo.sources().first { it.url == alternateUrl }
+        val boundedPlaybackSources = model.repo.sources().asSequence()
+            .filter { it.enabled && it.url != primary.url }
+            .distinctBy { it.url }
+            .take(2)
+            .map { it.url }
+            .toList()
+        assertTrue(
+            "Synthetic backup must be among the first two enabled sources after excluding the active source. " +
+                "Selected sources were $boundedPlaybackSources",
+            alternateUrl in boundedPlaybackSources
+        )
         val alternate = broken.copy(id = "recovery-alternate-$token", source = alternateSource,
             episodes = listOf("${server.base}/stream.mp4?recovery=$token"),
             episodeIds = listOf("alternate-pilot-$token"))
