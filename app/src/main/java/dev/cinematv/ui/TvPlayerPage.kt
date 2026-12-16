@@ -149,8 +149,8 @@ fun TvPlayerPage(model: CinemaViewModel) {
             autoPlay = session.autoPlay)
     }
     val player = playback.player
-    var position by remember(session) { mutableLongStateOf(0L) }
-    var duration by remember(session) { mutableLongStateOf(0L) }
+    val position = remember(session) { mutableLongStateOf(0L) }
+    val duration = remember(session) { mutableLongStateOf(0L) }
     var error by remember(session) { mutableStateOf("") }
     var isPlaying by remember(session) { mutableStateOf(true) }
     val lastSavedPosition = remember(session) { AtomicLong(model.playbackPosition.coerceAtLeast(0L)) }
@@ -243,8 +243,8 @@ fun TvPlayerPage(model: CinemaViewModel) {
         var ticks = 0
         while (isActive) {
             val currentPosition = player.currentPosition
-            position = currentPosition.coerceAtLeast(0L)
-            duration = player.duration.coerceAtLeast(0L)
+            position.longValue = currentPosition.coerceAtLeast(0L)
+            duration.longValue = player.duration.coerceAtLeast(0L)
             if (++ticks % 5 == 0 && currentPosition != C.TIME_UNSET &&
                 PlaybackProgressWritePolicy.shouldPersistWhilePlaying(
                     currentPosition, lastSavedPosition.get(), player.isPlaying,
@@ -280,7 +280,8 @@ fun TvPlayerPage(model: CinemaViewModel) {
     val seek: (Long) -> Unit = { delta ->
         if (player.isCurrentMediaItemSeekable) {
             val next = (player.currentPosition + delta).coerceAtLeast(0L)
-            player.seekTo(if (duration > 0L) next.coerceAtMost(duration) else next)
+            val currentDuration = player.duration.coerceAtLeast(0L)
+            player.seekTo(if (currentDuration > 0L) next.coerceAtMost(currentDuration) else next)
         }
         controlsVisible = true
         interaction++
@@ -353,31 +354,14 @@ fun TvPlayerPage(model: CinemaViewModel) {
                 Spacer(Modifier.width(24.dp))
                 Text(model.playbackTitle, color = Ivory, fontSize = 21.sp, maxLines = 1, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(20.dp))
-                Text(
-                    if (duration > 0L) "${formatTime(position)} / ${formatTime(duration)}"
-                    else formatTime(position),
-                    color = Muted, fontSize = 16.sp
-                )
+                PlaybackTimeReadout(position, duration)
             }
             CinemaGlassSurface(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(horizontal = layout.gutter, vertical = 25.dp), radius = 22.dp
             ) {
                 Column(Modifier.padding(horizontal = 21.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-                    Box(Modifier.fillMaxWidth().height(10.dp)
-                        .semantics { contentDescription = "播放进度"; stateDescription = "${formatTime(position)} / ${formatTime(duration)}" }
-                        .onPreviewKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown) false else when (event.key) {
-                                Key.DirectionLeft -> { seek(-10000); true }
-                                Key.DirectionRight -> { seek(10000); true }
-                                else -> false
-                            }
-                        }.trackTvContentFocus().focusable(), contentAlignment = Alignment.CenterStart) {
-                        TvProgressBar(
-                            progress = if (duration > 0) (position.toDouble() / duration).toFloat() else 0f,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    PlaybackProgressControl(position, duration, seek)
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                         GlassAction("−10s", Modifier.width(62.dp).height(41.dp), onFocus = { interaction++ }) { seek(-10000) }
                         GlassAction(if (playRequested) "暂停" else "播放", Modifier.focusRequester(playFocus).width(80.dp).height(41.dp),
@@ -471,6 +455,47 @@ fun TvPlayerPage(model: CinemaViewModel) {
                 GlassAction("返回换源", Modifier.width(145.dp).height(47.dp)) { model.back() }
             }
         }
+    }
+}
+
+/** The one-second playback ticker is observed only by the compact time readout. */
+@Composable
+internal fun PlaybackTimeReadout(position: State<Long>, duration: State<Long>) {
+    val currentPosition by position
+    val currentDuration by duration
+    Text(
+        if (currentDuration > 0L) "${formatTime(currentPosition)} / ${formatTime(currentDuration)}"
+        else formatTime(currentPosition),
+        color = Muted, fontSize = 16.sp
+    )
+}
+
+/** Keeps progress drawing and its accessibility state out of the player-page composition. */
+@Composable
+internal fun PlaybackProgressControl(
+    position: State<Long>,
+    duration: State<Long>,
+    onSeek: (Long) -> Unit,
+) {
+    val currentPosition by position
+    val currentDuration by duration
+    Box(Modifier.fillMaxWidth().height(10.dp)
+        .semantics {
+            contentDescription = "播放进度"
+            stateDescription = "${formatTime(currentPosition)} / ${formatTime(currentDuration)}"
+        }
+        .onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) false else when (event.key) {
+                Key.DirectionLeft -> { onSeek(-10000L); true }
+                Key.DirectionRight -> { onSeek(10000L); true }
+                else -> false
+            }
+        }.trackTvContentFocus().focusable(), contentAlignment = Alignment.CenterStart) {
+        TvProgressBar(
+            progress = if (currentDuration > 0L)
+                (currentPosition.toDouble() / currentDuration).toFloat() else 0f,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

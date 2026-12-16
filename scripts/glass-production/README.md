@@ -25,14 +25,14 @@ supplies immersive window chrome and passive observers. It is not in release.
   ten `FocusMediaCardMotionTest` cases, and eleven `InterruptedFocusRestorationTest`
   cases, plus six `GlassActionLayoutTest` cases for intrinsic/fixed sizing,
   complete accessibility labels and stable native focus/press/click geometry.
-  Seven `ContentRailTraversalTest` cases cover synchronous visible focus, smooth
+  Nine `ContentRailTraversalTest` cases cover synchronous visible focus, smooth
   viewport crossings, rapid reversal and interrupted/reordered lazy moves.
   Four `ContentRailVisibilityTest` cases cover focused caption safety across
   Reduced Motion changes, native cancellation, route return and oversized rows.
   Six `FocusBoundRelocationTest` cases verify per-card in-flight cancellation,
   native Back disposal, non-focused request forwarding and actual accessibility
   ShowOnScreen, plus ungated same-APK proxy-on/off protocol controls. Exact
-  execution is required: 48 tests per TV SDK and three on phone.
+  execution is required: 50 tests per TV SDK and three on phone.
   Interrupted restoration tests pause entry/lazy frame work and inject native
   D-pad events; newer navigation/content wins, cancellation never falls back,
   and ordinary saved-target/fallback behavior remains covered. Native default

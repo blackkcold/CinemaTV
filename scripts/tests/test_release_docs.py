@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 STABLE_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0'
-DEV_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0-dev.1'
+DEV_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2'
 
 
 class ReleaseDocsTest(unittest.TestCase):
@@ -38,7 +38,8 @@ class ReleaseDocsTest(unittest.TestCase):
         install = self.read('docs/INSTALL.md')
         self.assertIn(DEV_RELEASE, install)
         self.assertIn('code 21', install)
-        self.assertIn('code 20', install)
+        self.assertIn('code 24', install)
+        self.assertIn('0.11.1 / code 25', install)
         self.assertIn('都不包含豆瓣个人账号模块', install)
 
     def test_account_experiment_is_not_advertised_in_stable_docs(self):
@@ -48,11 +49,33 @@ class ReleaseDocsTest(unittest.TestCase):
                 for advertised in ('开发者选项 · Dev', '开启豆瓣账号实验', '关闭并清理豆瓣账号'):
                     self.assertNotIn(advertised, text)
 
+    def test_stable_candidate_reserves_code25_without_claiming_publication(self):
+        checklist = self.read('docs/RELEASE_CHECKLIST.md')
+        for value in ('0.11.1', 'code `25`', '0.13.0-dev.2', 'code `24`',
+                      'code `21`', 'codes 22 and 23',
+                      'e3a6f905d86e75a8ef9472b160658ef7a6f3205ad20a07ca71cf0e6d8d5f055e'):
+            self.assertIn(value, checklist)
+        readme = self.read('README.md')
+        self.assertIn(STABLE_RELEASE, readme)
+        self.assertIn(DEV_RELEASE, readme)
+        self.assertIn('0.11.1/code25', readme)
+        self.assertNotIn('releases/tag/v0.11.1)', readme)
+
+    def test_stable_0_11_1_note_and_evidence_keep_pending_scope_explicit(self):
+        notes = self.read('docs/releases/v0.11.1.md')
+        for value in ('0.11.1', 'code 25', '0.11.0', 'code 21', '0.13.0-dev.2',
+                      'dev-compose', '0.11.1-code25-stable.apk', '60 FPS'):
+            self.assertIn(value, notes)
+        evidence = self.read('docs/evidence/2026-12-16-release-v0.11.1.md')
+        for value in ('candidate preparation', '0.11.1', 'code `25`', 'v0.11.0',
+                      'channel-stable', 'channel-dev', 'update.json', 'Pending'):
+            self.assertIn(value, evidence)
+
     def test_upgrade_preference_and_downgrade_limits_remain_explicit(self):
         install = self.read('docs/INSTALL.md')
-        for value in ('Stable 未明确保存渠道选择时', '当前 Stable code 21 高于 Dev code 20',
-                      '反向从 Stable 21 降回 Dev 20 需要等待更高的 Dev code', '卸载',
-                      '升级前明确渠道偏好', 'code 20'):
+        for value in ('Stable 未明确保存渠道选择时', 'Dev code 24', 'Stable code 21',
+                      '不能直接降回', '0.11.1 / code 25', '卸载',
+                      '升级前明确渠道偏好', 'code 24'):
             self.assertIn(value, install)
         channels = self.read('docs/UPDATE_CHANNELS.md')
         self.assertNotIn('Updates retain Room data and preferences.', channels)
@@ -64,10 +87,15 @@ class ReleaseDocsTest(unittest.TestCase):
         self.assertNotIn('2026-11-12 14:40:12 UTC', channels)
         self.assertIn('1,933 bytes', channels)
         self.assertIn('02cd42989fe1af76db03cec2b6abf5bc78c682bf57c7f901fac6806d831b53a4', channels)
-        self.assertIn('channel-dev has not been published', channels)
-        self.assertIn('reserved, not an active feed', channels)
+        self.assertIn('The Dev feed is public', channels)
+        self.assertIn('2026-12-23 02:08:45 UTC', channels)
+        self.assertIn('0.11.1 / code 25', channels)
+        self.assertIn('v0.12.0-dev.1', channels)
+        self.assertIn('v0.13.0-dev.1', channels)
+        self.assertIn('unpublished Dev candidates', channels)
         self.assertIn('one increasing versionCode ledger across both channels', channels)
-        self.assertIn('Dev 暂需手动下载，channel-dev 尚未公开', install)
+        self.assertIn('channel-dev', install)
+        self.assertIn('2026年12月23日10:08:45', install)
 
     def test_stable_0_11_0_record_is_complete_and_scoped(self):
         checklist = self.read('docs/RELEASE_CHECKLIST.md')

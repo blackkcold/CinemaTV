@@ -191,6 +191,10 @@ class TvUiRegressionTest {
         screenshot("01-home")
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         rule.onNodeWithContentDescription(server.title(0)).assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        rule.onNodeWithText("观看详情").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithContentDescription(server.title(0)).assertIsFocused()
         repeat(9) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
         val selected = server.title(9)
         rule.onNodeWithContentDescription(selected).assertIsFocused()
