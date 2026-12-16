@@ -9,7 +9,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 STABLE_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0'
-DEV_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0-dev.1'
+DEV_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2'
+DEV_APK = 'https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.2/CinemaTV-0.13.0-dev.2-code24-dev.apk'
+DEV_FEED = 'https://github.com/blackkcold/CinemaTV/releases/download/channel-dev/update.json'
 
 
 class ReleaseDocsTest(unittest.TestCase):
@@ -38,11 +40,13 @@ class ReleaseDocsTest(unittest.TestCase):
         readme = self.read('README.md')
         self.assertIn(STABLE_RELEASE, readme)
         self.assertIn(DEV_RELEASE, readme)
+        self.assertIn(DEV_APK, readme)
         self.assertIn('dev-compose', readme)
         self.assertIn('archive/tv-web-5c24360', readme)
         self.assertIn('都不包含豆瓣个人账号模块', readme)
         install = self.read('docs/INSTALL.md')
         self.assertIn(DEV_RELEASE, install)
+        self.assertIn(DEV_APK, install)
         self.assertIn('code 21', install)
         self.assertIn('code 20', install)
         self.assertIn('都不包含豆瓣个人账号模块', install)
@@ -59,8 +63,9 @@ class ReleaseDocsTest(unittest.TestCase):
         for value in ('Stable 未明确保存渠道选择时',
                       '可从已发布 Dev code 20 覆盖升级到 Stable code 21',
                       '不能从 Stable code 21 反向覆盖安装 Dev code 20',
-                      '安装 code 24 后不能直接退回 Stable code 21', '卸载',
-                      '升级前明确渠道偏好', 'code 20'):
+                      '安装 code 24 后不能直接退回 Stable code 21',
+                      'Dev code 22 与 code 23 已消费但未发布', '0.13.0-dev.2',
+                      '卸载', '升级前明确渠道偏好', 'code 20'):
             self.assertIn(value, install)
         channels = self.read('docs/UPDATE_CHANNELS.md')
         self.assertNotIn('Updates retain Room data and preferences.', channels)
@@ -69,10 +74,9 @@ class ReleaseDocsTest(unittest.TestCase):
         self.assertIn('wait for a higher-code stable APK, without uninstalling', channels)
         self.assertIn('2026-12-10 06:43:54 UTC', channels)
         self.assertNotIn('2026-11-12 14:40:12 UTC', channels)
-        self.assertIn('channel-dev has not been published', channels)
-        self.assertIn('reserved, not an active feed', channels)
+        self.assertIn(DEV_FEED, channels)
         self.assertIn('one increasing versionCode ledger across both channels', channels)
-        self.assertIn('Dev 暂需手动下载，channel-dev 尚未公开', install)
+        self.assertIn('0.13.0-dev.2 / code 24', install)
 
     def test_next_dev_release_note_records_plan_and_download_source(self):
         text = self.read('docs/releases/v0.12.0-dev.1.md')
@@ -84,25 +88,34 @@ class ReleaseDocsTest(unittest.TestCase):
                       '测试前置数据依赖', '清理合成数据后同包重测通过'):
             self.assertIn(value, text)
 
-    def test_code23_is_consumed_and_code24_is_next_candidate(self):
+    def test_code23_is_consumed_and_code24_is_latest_dev(self):
         channels = self.read('docs/UPDATE_CHANNELS.md')
         self.assertIn('0.12.0-dev.1 / code 22', channels)
         self.assertIn('0.13.0-dev.1 / code 23', channels)
-        self.assertIn('0.13.0-dev.2 / code 24', channels)
-        self.assertIn('code 23 candidate was signed; fresh install and in-place', channels)
+        self.assertIn('latest published Dev is\n0.13.0-dev.2 / code 24', channels)
         self.assertIn('Code 22 was consumed by the unpublished 0.12.0-dev.1 unsigned', channels)
-        self.assertIn('not published', channels)
+        self.assertIn('code 23 was consumed by the rejected unpublished 0.13.0-dev.1 candidate', channels)
         old = self.read('docs/releases/v0.13.0-dev.1.md')
         for value in ('0.13.0-dev.1', 'code `23`', '签名 APK SHA-256', '未发布',
                       '新装与覆盖升级本身通过', '焦点恢复错位', '终止发布',
                       '7c33de107f824c9bc638bfa345abdc2bbda8938c',
-                      'b7a6146088461e2c62dea58e8d997e7442e762eeded6d381baa16f876366b757', 'code `24`'):
+                      'b7a6146088461e2c62dea58e8d997e7442e762eeded6d381baa16f876366b757'):
             self.assertIn(value, old)
         current = self.read('docs/releases/v0.13.0-dev.2.md')
-        for value in ('0.13.0-dev.2', 'code `24`', '候选准备说明',
-                      '0.12.0-dev.1` / code `22`', '0.13.0-dev.1` / code `23`',
-                      '尚未记录', 'GitHub Pre-release'):
+        for value in ('0.13.0-dev.2', 'code `24`', DEV_RELEASE, DEV_APK,
+                      '自动、询问和手动', '不能直接覆盖降级到 code 21'):
             self.assertIn(value, current)
+
+    def test_release_evidence_has_no_unfilled_tokens(self):
+        paths = ('README.md', 'docs/INSTALL.md', 'docs/UPDATE_CHANNELS.md',
+                 'docs/RELEASE_CHECKLIST.md', 'docs/releases/v0.13.0-dev.2.md',
+                 'docs/evidence/2026-12-15-release-v0.13.0-dev.2.md')
+        for path in paths:
+            with self.subTest(document=path):
+                self.assertNotIn('{{CODE24_', self.read(path))
+        evidence = self.read('docs/evidence/2026-12-15-release-v0.13.0-dev.2.md')
+        for value in ('code 24', DEV_APK, DEV_FEED, 'SHA-256', '未在小米电视', '60 FPS'):
+            self.assertIn(value, evidence)
 
     def test_dev_identity_and_acceptance_are_scoped(self):
         text = self.read('docs/RELEASE_CHECKLIST.md')

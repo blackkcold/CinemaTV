@@ -2,16 +2,16 @@
 
 ## 下载与兼容性
 
-- 下载 [v0.11.0 Stable](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0)（code 21），或选择 [v0.11.0-dev.1 Dev](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0-dev.1)（code 20）。核对对应 Release 的 APK SHA-256 与生产证书指纹。历史 v0.7 预览和截图仍保留原版本归属。
+- 下载 [v0.11.0 Stable](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0)（code 21），或选择最新 [v0.13.0-dev.2 Dev](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2)（code 24，[下载 APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.2/CinemaTV-0.13.0-dev.2-code24-dev.apk)）。Dev APK SHA-256 为 `26d864760cd20295ab1649930856032d732a0ad03fcc5d5391735d5d4c94ec2a`。核对 Release 中的 SHA-256 与生产证书指纹。历史 v0.7 预览和截图仍保留原版本归属。
 - 同一 APK 支持 Android TV / Google TV 和 Android 手机；最低 Android 8.0（API 26），包名 `dev.cinematv`。
-- 本次stable APK使用固定生产签名。旧调试预览的签名可能不同，不能保证从旧预览覆盖安装到正式包。
+- Stable 与 Dev APK 使用同一固定生产签名。旧调试预览的签名可能不同，不能保证从旧预览覆盖安装到正式包。
 - 出现 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 时请停止安装，不要为了消除报错直接卸载。卸载会删除本地设置、收藏、片库和观看进度；当前没有通用导出恢复或跨设备同步。
 
 ### 发布通道与升级边界
 
-已公开 Stable `0.11.0 / code 21` 与 Dev `0.11.0-dev.1 / code 20` APK。Stable 更新清单已公开，但 2026年12月10日06:43:54 UTC 的清单已到期；过期仅阻止获取更新，不影响已安装 APK 使用，下一次 Stable 发布同时刷新清单。Dev 暂需手动下载，channel-dev 尚未公开。两者包含订阅设置与显式检查/下载更新功能，但 APK 或 feed 发布不代表生产安装全链路通过。两条线（`dev-compose` 与 `main`）都不包含豆瓣个人账号模块（已移除）。
+已公开 Stable `0.11.0 / code 21` 与最新 Dev `0.13.0-dev.2 / code 24` APK。Stable 更新清单仍记录于 2026年12月10日06:43:54 UTC 到期；过期仅阻止获取更新，不影响已安装 APK 使用。Dev 的 `channel-dev/update.json` 清单现已公开，有效至 `2026-12-23 02:08:45 UTC`。Dev APK 也可从上述 GitHub Release 下载。APK 或 feed 发布不代表所有设备和网络场景都经过测试。两条线（`dev-compose` 与 `main`）都不包含豆瓣个人账号模块（已移除）。
 
-两通道同包名、同证书，不能并排安装。订阅选择不等于已安装通道，只有实际升级后才改变安装版本及图标。只接受更大的 versionCode：当前可从已发布 Dev code 20 覆盖升级到 Stable code 21；不能从 Stable code 21 反向覆盖安装 Dev code 20。Dev code 22 与 code 23 均已消费但未发布，不能复用。当前准备的是 Dev `0.13.0-dev.2` / code 24；只有相同生产签名的最终包实际发布后，才可从 Stable code 21 覆盖升级。安装 code 24 后不能直接退回 Stable code 21，需等待更高 code 的 Stable 版本。不要为切换渠道先卸载。
+两通道同包名、同证书，不能并排安装。订阅选择不等于已安装通道，只有实际升级后才改变安装版本及图标。只接受更大的 versionCode。可从已发布 Dev code 20 覆盖升级到 Stable code 21；不能从 Stable code 21 反向覆盖安装 Dev code 20。当前 Stable code 21 可升级到 Dev code 24。安装 code 24 后不能直接退回 Stable code 21，需等待更高 code 的 Stable 版本。Dev code 22 与 code 23 已消费但未发布。不要为切换渠道先卸载。
 
 Stable 未明确保存渠道选择时，升级 Dev 后默认渠道变为 Dev。已验证的是在 Dev 内明确选择 Stable 后重启保留，不是升级前明确偏好的迁移，也不代表所有设置或数据兼容。
 

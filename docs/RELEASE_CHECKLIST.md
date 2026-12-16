@@ -1,12 +1,26 @@
 # CinemaTV release acceptance scope
 
-Status: **v0.8.0 stable released with the evidence and limits below.**
-Dev **0.8.0-dev.2 / code12** is a separate published prerelease with its scoped
-acceptance below. The stable feed is public; Dev12 requires manual APK download
-while channel-dev remains unpublished. Dev11 remains unpublished. Stable and main
-exclude the account module.
+Status: historical Stable **v0.8.0** record followed by the current Dev **0.13.0-dev.2 / code24** release record below.
+Dev **0.8.0-dev.2 / code12** remains a separate historical prerelease with its scoped
+acceptance later in this file. The current Dev24 APK and channel-dev feed are public;
+Dev11 remains unpublished. Codes 22 and 23 remain consumed and unpublished. Stable and main exclude the account module.
 This is not physical Android TV, codec/HDR or hardware-performance certification.
 A stable channel label does not mean every possible device or workflow was tested.
+
+## Current Dev24 release record
+
+| Field | Value |
+|---|---|
+| Version | `0.13.0-dev.2`, code `24` |
+| Release URL | https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2 |
+| APK URL | https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.2/CinemaTV-0.13.0-dev.2-code24-dev.apk |
+| Source SHA | `3330f1859e497ca0a75ff0575739ed81286f6037` |
+| APK SHA-256 / bytes | `26d864760cd20295ab1649930856032d732a0ad03fcc5d5391735d5d4c94ec2a` / `63178387` |
+| Update feed expiry | `2026-12-23 02:08:45 UTC` |
+| CI and signed-install acceptance | See `docs/evidence/2026-12-15-release-v0.13.0-dev.2.md` |
+
+The code22 candidate was unpublished and consumed. Code23 was signed but not released after post-sign remote-control re-entry testing found the Settings focus error; its source and artifact hashes remain in `docs/releases/v0.13.0-dev.1.md`. Do not reuse either version code.
+
 
 ## Stable release identity and source
 
