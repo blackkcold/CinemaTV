@@ -11,7 +11,7 @@ Android TV · Google TV · Android 手机
 Native Compose TV, native playback and a separate touch interface.
 
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](docs/INSTALL.md)
-[![Stable](https://img.shields.io/github/v/release/blackkcold/CinemaTV?label=stable)](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.1)
+[![Stable](https://img.shields.io/github/v/release/blackkcold/CinemaTV?label=stable)](https://github.com/blackkcold/CinemaTV/releases/tag/v0.12.0)
 [![Build](https://github.com/blackkcold/CinemaTV/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/blackkcold/CinemaTV/actions/workflows/android.yml)
 [![License: MIT](https://img.shields.io/badge/project%20license-MIT-blue.svg)](LICENSE)
 
@@ -21,7 +21,7 @@ Native Compose TV, native playback and a separate touch interface.
 
 CinemaTV 连接你自建的 [LibreTV](https://github.com/LibreSpark/LibreTV)，把浏览、搜索、选集、播放和本地片库放在同一个应用里。电视与手机各自使用原生 Kotlin 与 Jetpack Compose 界面，Media3 负责播放；两者共享同一套业务状态、片源身份与本地片库。
 
-**当前公开 Stable：[v0.11.1](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.1)（code 25）；最新 Dev：[v0.13.0-dev.2](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2)（code 24）。** [下载 Stable APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.11.1/CinemaTV-0.11.1-code25-stable.apk)，SHA-256：`97a9f1af0076cf4141722587643c28d0dcb22c421a185287225637f497fb9067`。[下载 Dev APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.2/CinemaTV-0.13.0-dev.2-code24-dev.apk)，SHA-256：`26d864760cd20295ab1649930856032d732a0ad03fcc5d5391735d5d4c94ec2a`。两者同包名、同一生产签名。`main` 是 Stable 发布线，`dev-compose` 是唯一长期开发主线并直接产出 Dev 通道；旧版 Hybrid TV Web 层已在 G4 删除，归档于 `archive/tv-web-5c24360`。两条线都不包含豆瓣个人账号模块（已移除），只保留匿名公开榜单与本地诊断日志。下方主画廊是 v0.7.0-preview 的旧原生界面截图，不代表当前电视界面。
+**当前公开 Stable：[v0.12.0](https://github.com/blackkcold/CinemaTV/releases/tag/v0.12.0)（code 26）；最新 Dev：[v0.13.0-dev.2](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2)（code 24）。** [下载 Stable APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.12.0/CinemaTV-0.12.0-code26-stable.apk)，SHA-256：`7d5a19843e3801aebb1c1e377e63d796fa21806e9b36bad58a809f8605da737a`（63,178,387 bytes）。[下载 Dev APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.2/CinemaTV-0.13.0-dev.2-code24-dev.apk)，SHA-256：`26d864760cd20295ab1649930856032d732a0ad03fcc5d5391735d5d4c94ec2a`。两者同包名、同一生产签名。`main` 是 Stable 发布线，`dev-compose` 是唯一长期开发主线并直接产出 Dev 通道；旧版 Hybrid TV Web 层已在 G4 删除，归档于 `archive/tv-web-5c24360`。两条线都不包含豆瓣个人账号模块（已移除），只保留匿名公开榜单与本地诊断日志。下方主画廊是 v0.7.0-preview 的旧原生界面截图，不代表当前电视界面。
 
 应用不附带公共片源、账号或影视内容。使用前需要配置自己的服务和有权访问的内容来源。本项目与 LibreTV、DpadTV 及下列第三方服务均无隶属关系。
 
