@@ -1,15 +1,16 @@
 # Stable / dev updates
 
-The latest public APKs are [Stable **0.11.0 / code 21**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0)
+The latest public APKs are [Stable **0.11.1 / code 25**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.1)
 and [Dev **0.13.0-dev.2 / code 24**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2).
 The Dev APK is [available here](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.2/CinemaTV-0.13.0-dev.2-code24-dev.apk),
 63,178,387 bytes, SHA-256 `26d864760cd20295ab1649930856032d732a0ad03fcc5d5391735d5d4c94ec2a`.
 Both use the public identity in `release/signing-identity.json`; private signing
-material remains outside GitHub. The stable feed is public, but its 0.11.0 manifest
-expired on 2026-12-10 06:43:54 UTC. The Dev feed is public and valid through
+material remains outside GitHub. The Stable 0.11.1 feed is public and valid through
+2026-12-23 06:48:03 UTC. The Dev feed is public and valid through
 2026-12-23 02:08:45 UTC.
-Stable **0.11.1 / code 25** is being prepared; its package and refreshed Stable feed
-are not published yet.
+Stable **0.11.1 / code 25** is the current published Stable release. The fixed
+Stable feed readback was 2,573 bytes with SHA-256
+`eb06d1ff2c9a5f2ae0d9bdf32dfa8cc22eebfe11c5734134c1c354219f2f2e47`.
 Neither line contains the personal-account experiment (removed by `95376a5`); the
 anonymous public-list channel and the diagnostic log ship in both.
 This release APK explicitly enables user-initiated update checks. Ordinary builds
@@ -41,7 +42,9 @@ references or publication permissions.
   an in-place upgrade to the fixed key**. Do not recommend uninstalling as a seamless
   migration: it loses the current local library, and export/import is not implemented.
 
-## Dev account experiment and channel switching
+## Historical Dev12 account experiment and channel switching
+
+The account experiment below belonged to the historical Dev 0.8.0-dev.2 / code 12 release. It was removed from both current lines by `95376a5`; it is not part of Stable 0.11.1 or Dev 0.13.0-dev.2. Keep its former test notes separate from current channel behavior.
 
 Dev12 starts with its personal-account experiment OFF. On TV, use Settings →
 Connections and accounts → Developer options · Dev; on phones, use Settings →
@@ -67,7 +70,8 @@ not tested. This distinction must not be reported as universal preference retent
 1. Fixed HTTPS endpoints:
    `https://github.com/blackkcold/CinemaTV/releases/download/channel-dev/update.json`
    and `.../channel-stable/update.json`. These are the fixed channel locations;
-   only the stable feed is published. The dev location is reserved, not an active feed.
+   both the Stable and Dev feeds are published. The Stable feed currently points to
+   0.11.1/code25; the Dev feed points to 0.13.0-dev.2/code24.
    A release APK alone does not prove a feed is present, current or valid; verify
    the actual response, signature, payload identity and expiry independently.
 2. Envelope: `{ "schema": 1, "payload": "<base64 UTF-8 JSON>", "signature": "<base64>" }`.
@@ -92,9 +96,12 @@ not tested. This distinction must not be reported as universal preference retent
    read permission. There is no storage permission, DownloadManager, trust-all TLS,
    unsigned fallback, untrusted URL setting, background polling or silent install.
 
-The public stable manifest expires at **2026-12-10 06:43:54 UTC**. Its exact
+The Stable 0.11.1 manifest expires at **2026-12-23 06:48:03 UTC**. Its exact
 payload-byte signature and publicly downloaded bytes were independently verified;
-the live `channel-stable/update.json` is 1,933 bytes with SHA-256
+the live `channel-stable/update.json` is 2,573 bytes with SHA-256
+`eb06d1ff2c9a5f2ae0d9bdf32dfa8cc22eebfe11c5734134c1c354219f2f2e47`.
+The previous Stable 0.11.0 / code21 manifest expired on 2026-12-10 06:43:54 UTC;
+its preserved historical bytes were 1,933 bytes with SHA-256
 `02cd42989fe1af76db03cec2b6abf5bc78c682bf57c7f901fac6806d831b53a4`.
 The Dev code24 manifest is public through **2026-12-23 02:08:45 UTC**. Expiry blocks
 obtaining updates from a manifest, not use of an already installed APK; remote
@@ -152,6 +159,9 @@ self-verifies its signature, never exports private material and refuses to
 overwrite an existing output. It is not called by any workflow in this PR.
 
 ## Recorded acceptance and remaining coverage
+
+The entries below retain historical PR32 and earlier-release acceptance. They do not
+replace the exact Stable 0.11.1 record in `docs/evidence/2026-12-16-release-v0.11.1.md`.
 
 - Exact-tree Android build/lint/unit/backend checks and all 11 update-channel
   safety jobs passed for PR32. Phone/TV settings tests and API26/35 repository
@@ -247,20 +257,21 @@ same-package in-place migration to the new key. Do not uninstall, clear data or
 suggest that a channel toggle bypasses Android signing. A separate, tested
 export/import migration needs to exist before offering a data-preserving move.
 
-## Public unsigned candidate transfer
+## Unsigned candidate transfer
 
-The following is the candidate path for Stable 0.11.1 and the legacy Dev-channel
-safety fixture exercised from this stable line. The current published Dev release
+The following records the build inputs used for Stable 0.11.1 and the legacy
+Dev-channel safety fixture. Stable code25 has since been published; never rerun the
+same version/code to create or replace a release. The current published Dev release
 is 0.13.0-dev.2 / code 24 from `dev-compose`; the fixture below is not that release
-and must never be signed or published. Earlier Dev12 was built separately with the
-account-candidate workflow; that module has since been removed.
+and must never be signed or published. Historical Dev12 was built separately; its
+account experiment was removed from both current lines.
 
 `build-unsigned-candidate.sh` supports these two entries in one global
 versionCode sequence:
 
 | Invocation | Channel | Version | Code | Output | Published |
 |---|---|---|---|---|---|
-| no argument (unchanged default), or `stable` | stable | `0.11.1` | `25` | `candidate/` | candidate only; publish after acceptance |
+| no argument (unchanged default), or `stable` | stable | `0.11.1` | `25` | `candidate/` | historical input; already released, do not reissue |
 | `dev` | dev safety fixture | `0.11.0-dev.1` | `20` | `candidate-dev/` | no; legacy test artifact only |
 
 The Stable candidate is built from a reviewed short-lived branch derived from
@@ -269,11 +280,11 @@ development branch. The personal-account module was removed from both lines by
 `95376a5`; the Gradle stable guard remains as a regression fence even though those
 paths are absent. Codes 10 (`v0.8.0`), 12 (`v0.8.0-dev.2`), 13 (the archived TV Web build),
 14 (`v0.9.0-dev.2`), 15 (`v0.9.0-dev.3`), 16 (`v0.9.0`), 17 (`v0.9.0-dev.4`),
-18 (`v0.9.0-dev.5`), 19 (`v0.10.0`), 20 (`v0.11.0-dev.1`), 21 (`v0.11.0`) and
-24 (`v0.13.0-dev.2`) have public release records. Codes 22 (`v0.12.0-dev.1`) and
-23 (`v0.13.0-dev.1`) were consumed by unpublished Dev candidates and must not be
-reused. Code 25 is reserved for Stable `0.11.1`; it is not an installable package
-until the exact candidate is accepted and published. The `dev` invocation above
+18 (`v0.9.0-dev.5`), 19 (`v0.10.0`), 20 (`v0.11.0-dev.1`), 21 (`v0.11.0`),
+24 (`v0.13.0-dev.2`) and 25 (`v0.11.1`) have public release records. Codes 22
+and 23 were consumed by unpublished Dev candidates and must not be reused: v0.12.0-dev.1 used
+code 22 and v0.13.0-dev.1 used code 23. Code 20 is a historical Dev release, not the
+current Stable; code 21 was the previous Stable. The `dev` invocation above
 exists only to keep the stable-line channel-safety fixture; it is not a new Dev
 version reservation.
 

@@ -1,12 +1,13 @@
 # CinemaTV release acceptance scope
 
-Status: **Stable v0.11.0 / code 21 is the latest published Stable release.**
+Status: **Stable v0.11.1 / code 25 is the latest published Stable release.**
 The latest published Dev is **v0.13.0-dev.2 / code 24**. Its feed is public through
 2026-12-23 02:08:45 UTC. The Stable v0.11.0 feed expired on 2026-12-10 06:43:54 UTC.
-Stable **v0.11.1 / code 25** is being prepared; its candidate package, acceptance
-evidence and refreshed Stable feed are not public yet. Dev codes 22 and 23 were
-consumed by unpublished candidates and must not be reused. Dev11 remains unpublished.
-Stable and main contain no personal-account module.
+Stable **v0.11.1 / code 25** is published and its Stable feed was read back and verified
+through 2026-12-23 06:48:03 UTC. Codes 22 and 23 were consumed by unpublished candidates
+and must not be reused.
+Code 20 belongs to the historical Dev 0.11.0-dev.1 release; code 21 was the prior
+Stable release. Stable and main contain no personal-account module.
 This is not physical Android TV, codec/HDR or hardware-performance certification.
 A stable channel label does not mean every possible device or workflow was tested.
 
@@ -39,23 +40,29 @@ A stable channel label does not mean every possible device or workflow was teste
 | Unpublished acceptance target | `0.8.0-dev.1`, code `11`; not a download/release |
 | Unpublished dev target signed SHA-256 | `1bd9f3f6fb28d7d9c62fb14bfa79682e5a0c6213e79081a132298c1063249262` |
 
-## Stable 0.11.1 candidate (in preparation)
+## Stable 0.11.1 / code 25 release record
 
-| Item | Planned value |
+| Item | Verified value |
 |---|---|
 | Version | `0.11.1`, code `25`, channel `stable` |
 | Base | A reviewed short-lived release branch derived from `main`; no full-branch merge from `dev-compose` |
 | Current public upgrade source | Stable `0.11.0` / code `21`, signed APK SHA-256 `e3a6f905d86e75a8ef9472b160658ef7a6f3205ad20a07ca71cf0e6d8d5f055e` |
 | Previous APK | Stable `0.11.0` / code `21`; 62,949,011 bytes; SHA-256 `e3a6f905d86e75a8ef9472b160658ef7a6f3205ad20a07ca71cf0e6d8d5f055e` matches the public Release asset digest |
-| Current Dev ledger | `0.13.0-dev.2` / code `24`; codes 22 and 23 stay consumed and unpublished |
+| Current Dev ledger | `0.13.0-dev.2` / code `24`; codes 22 and 23 were consumed by unpublished candidates and must not be reused |
 | Selected code changes | Rail focus isolation; avoid treating poster 0 as adjacent artwork when focus has no matching item; localize player time/progress refresh; skip two focus-restore frames only for an already fully visible non-navigation hero target; retain at most two detail snapshots |
-| Candidate and final hashes | Pending exact-source CI and external signing; do not substitute a PR merge-ref artifact |
-| Stable feed | Preserve the existing `channel-stable/update.json` before publishing a replacement. Do not modify `channel-dev` |
-| Device acceptance | The baseline owner will record same-signature upgrade results against the final signed code25 APK |
+| Candidate source / tree | `9b8e411bae92703d09b44f8e88f2e8fa6331697d` / `8dd4a383634e5bd01f0283cfc6327e93239f4938` |
+| Actual-head candidate job | [update-channels run 49712110165](https://github.com/blackkcold/CinemaTV/actions/runs/49712110165), job `153135011958`; candidate job succeeded, overall run also contained a documentation-contract failure |
+| Unsigned candidate | 62,924,056 bytes; SHA-256 `3d3c5420c2e72af4e3af5a336cff36cf356b9077d7b728c014ceb6109c870216` |
+| Release source/tag | `d443eeed497ef9a65e0e8d968f78ca36d05e7c36`; annotated tag object `b755c481df2167f9179a36ec0d72146afc7849e4`, tree `febd73e65df5dd1409288e22b23dbe23d3e7b3ef` |
+| Final APK | `CinemaTV-0.11.1-code25-stable.apk`, 62,965,395 bytes; SHA-256 `97a9f1af0076cf4141722587643c28d0dcb22c421a185287225637f497fb9067` |
+| Certificate / APK signature | Fixed public certificate `0798f1686a28ae4a386a376efcabba3a4c4bb547de760210d944a58455092e8c`; v2/v3 and 16 KB alignment passed |
+| Stable feed | Readback SHA-256 `eb06d1ff2c9a5f2ae0d9bdf32dfa8cc22eebfe11c5734134c1c354219f2f2e47`, 2,573 bytes, valid to 2026-12-23 06:48:03 UTC; Dev feed was not changed |
+| Device acceptance | One isolated Google TV API34 AVD code21→25 `adb install -r` passed; see versioned evidence for UI checks and limits |
 
-Only an exact, clean candidate with passing required CI and a signed manifest may be
-promoted. Until then, code25 is a reservation, not an installable download or an
-active update target.
+The candidate workflow's overall run was not all green because a documentation
+contract check failed; do not label that run wholly successful. The required CI,
+post-merge checks, final signed bytes and public feed readback are recorded in
+[`docs/evidence/2026-12-16-release-v0.11.1.md`](evidence/2026-12-16-release-v0.11.1.md).
 
 ## Release provenance (required before publication)
 
