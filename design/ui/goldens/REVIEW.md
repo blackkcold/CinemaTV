@@ -297,43 +297,104 @@ differences, not defects, and a local capture cannot become a baseline — it ha
 Every number above therefore comes from CI captures, and local AVD runs were used only to locate
 which assertion was failing, never as evidence that a golden passes.
 
-## Historical — 2026-12-02 Stable 0.9.0 settings baseline (superseded)
 
-The 0.9.0 Stable settings baseline below was superseded by the 2026-11-27 recapture
-used by 0.10.0, because 0.10.0 carries the theme selector that 0.9.0 did not.
-The section is kept as a record of the Stable-only source-guard difference.
+## Native TV experience refresh · 2026-12-14
 
-## 2026-12-02 — Stable 0.9.0 settings baseline after the source guard
+The six tracked screens in both viewports are refreshed from one CI run, 49297029293,
+source a7afd12e4efe0fe628d44badc2af3f9833269552. Artifacts are 16757502115 for
+tv1080 and 16759339066 for tv4k. Raw artifact ZIP SHA-256 values are
+31bc36ce4385a27355fd9770f41974436b84129fa2d61f2fcc3234710b6f7cf2 and
+f94b16ac4298086aff7bde4ce4411760ccdb26fec309cee094bb5d76cb52f363, respectively.
+Each screen row in the manifests records its raw capture hash and the hash of its normalized
+960×540 RGB baseline. The previews were normalized with Pillow RGB conversion and LANCZOS.
+No masks are baked into the PNGs. Existing per-screen masks, their dimensions, and comparison
+limits remain unchanged at mean ≤ 0.020 and changed ≤ 0.08.
 
-Source `9bd1a4b6d0bf74b78b48200a62df074165cc803d` (main), run `46438642985`, artifact
-`15390230012`, raw `1920×1080`. The Stable 0.9.0 candidate removes the Dev-only Douban
-developer entry from the settings first screen, so the panel moves up; the previous baseline
-was captured on `8532f98` (dev-compose) with that entry present. Run `46438642985` passed all
-65 tv1080 tests and failed only the golden comparison.
+**The source run remains failed.** tv1080 reported one instrumentation failure in
+TvLibraryCatalogControlsTest#cleanupCancelBackConfirmAndStatusRemoval: Compose key input
+found two semantics roots while the test injected a D-pad key. tv4k reported two
+instrumentation failures: the same two-root key injection failure and
+TvWorkNavigationTest#seasonsSourcesKeepIndependentStateAndBack, which timed out waiting for
+focus on the season panel after opening the work-navigation action. The screenshots were
+exported for review despite those failures. The baseline update records reviewed screen output,
+not a passing device-acceptance run.
 
-Before accepting the new capture, the old baseline versus the run's capture measured
-`0.032695 / 0.120716` on `11-settings.png` (limits unchanged: mean ≤ 0.020, changed ≤ 0.08).
-The other five screens matched in the compared area and keep their prior baselines. Only
-`11-settings.png` is re-captured:
+### Reviewed screen differences
 
-| screen | raw SHA-256 | normalized baseline SHA-256 |
+主代理与执行代理逐张视觉核对了两个视口的六张截图，作为开发分支的 agent-reviewed 回归基线。
+用户尚未逐张目视确认。截图呈现这些改动：
+
+- 01-home.png: compact hero area leaves the first content row and its title readable while
+  preserving a clear focus ring.
+- 03-detail.png: title, Back, primary playback action and the first episode rows are visible
+  together, with focus hierarchy preserved.
+- 05-movies.png 和 06-series.png：目录标题和首排片名可读，焦点框落在“全部”筛选项。
+- 07-discovery.png: the selected card and its title are easy to associate, with a clear focus
+  boundary.
+- 11-settings.png: visually identical to the previous baseline; it is refreshed from the
+  same run so both viewports have one consistent capture source.
+
+Old-baseline comparison scores below use the unchanged masks and limits. These scores describe
+expected differences before this refresh, not results against the newly accepted baselines.
+
+| screen | tv1080 mean / changed | tv4k mean / changed |
 |---|---|---|
-| `11-settings.png` | `3ccfcd53fd90fa49af6e229a8509d97b82c11f43565ef117d834c1b25770e651` | `0e5e5013d80c0f4a61e32eb328f71890f7aa9135098eae5356078e7dd28978a1` |
+| 01-home.png | 0.119484 / 0.281373 | 0.119109 / 0.280532 |
+| 03-detail.png | 0.066030 / 0.172610 | 0.064603 / 0.163819 |
+| 05-movies.png | 0.004616 / 0.010019 | 0.004628 / 0.009732 |
+| 06-series.png | 0.007402 / 0.016798 | 0.007412 / 0.016786 |
+| 07-discovery.png | 0.019729 / 0.043625 | 0.019993 / 0.044593 |
+| 11-settings.png | 0.000000 / 0.000000 | 0.000000 / 0.000000 |
 
-The per-screen `sourceCommit`/`workflowRun`/`artifactId` override in `manifest.json` records
-the new capture; the manifest defaults remain the 2026-11-24 review for the five unchanged
-screens. Masks are unchanged, no mask is baked into the PNG, and normalization stays the
-existing 960×540 RGB/LANCZOS path. Reviewed at tv1080: the sidebar, focus ring, field, glass
-highlights and section list remain intact; the removed row is the intended Stable difference.
-The full hashes are in `manifest.json`.
+The 4K frames.json reports 100 samples, p95 4344.62 ms, p99 5267.17 ms, with all 100 above
+16.7 ms. The emulator log identifies the renderer as Android Emulator OpenGL ES Translator
+(ANGLE with Google Vulkan 1.2.0 and SwiftShader). These values describe the software-rendered
+emulator capture and are not product performance acceptance. The screenshots show Compose
+controls and focus states; they do not establish physical television behavior, continuous
+hardware video decoding, frame rate, or the cause of any playback stall. This refresh changes
+visual baselines only and does not claim a green CI run.
 
-The tv4k lane showed the same Stable source-guard difference. Run `46800531905` passed all
-21 tests and failed only `11-settings.png` at `0.032224 / 0.119518`; the 3840×2160 capture
-from artifact `15567955078` was normalized with the same path and accepted:
 
-| screen | raw SHA-256 | normalized baseline SHA-256 |
+## Detail and settings refresh · 2026-12-15
+
+Only 03-detail.png and 11-settings.png are refreshed in both viewports from
+source d3f788942c3c2a6fb895697a0862fedfde5fc94d, tv-smoke run 49465993926
+(https://github.com/blackkcold/CinemaTV/actions/runs/49465993926).
+The tv1080 artifact is 16847240069 and the tv4k artifact is 16847450703.
+Their ZIP SHA-256 values were verified against the Actions digests:
+
+- tv1080: 37324267713a4ef77770f221ad813beee5d7e1af85678dff129284810c8131ee (26,631,862 bytes).
+- tv4k: 9af28b61c710a5e8e1a6a0a405fb84c3c21564d296997b58de3735e6c5c6330c (67,538,947 bytes).
+
+**The source run remains failed** because the golden comparison exceeded the unchanged limits on these two screens. The functional test lanes passed: tv1080 77/77 and tv4k 28/28. The reviewed screenshots do not retroactively make that run green. The other four screens remain byte-for-byte from the 2026-12-14 baseline, with their original per-screen provenance. Manifests retain the 2026-12-14 defaults for those unchanged rows and add 2026-12-15 source/run/artifact/hash provenance only to the two refreshed rows.
+
+The old-baseline comparison that triggered review was:
+
+| screen | tv1080 mean / changed | tv4k mean / changed |
 |---|---|---|
-| `tv4k/11-settings.png` | `4cdf78c9ba231a471b33977e7dced9f0aeb280dc976931f5a6d018bada906f92` | `41d3745ea4497ee7cfca5a112069cb5722e860348bcec94183cfbc493c0e5117` |
+| 03-detail.png | 0.036567 / 0.112473 | 0.035665 / 0.108098 |
+| 11-settings.png | 0.052271 / 0.105968 | 0.050958 / 0.098025 |
 
-The other five tv4k screens matched their prior baselines (the largest mean was 0.000014 on
-`05-movies.png`, under the unchanged limits), so only the settings baseline moved.
+Codex 主代理逐屏目视复核了两个视口的 960×540 并排图并批准这两屏。On detail, the preflight result and “检测当前集” action remain readable alongside the title, playback actions and episode rows. On settings, the six-group navigation and connection-service panel remain legible with no observed clipping, focus anomaly or overlap.
+
+Images use the existing RGB/LANCZOS 960×540 normalization with Pillow 11.3.0. No masks are baked into the PNGs; the pre-existing detail mask remains empty and the two settings mask rectangles keep their exact prior coordinates and size. Comparison thresholds remain mean ≤ 0.020 and changed ≤ 0.08. A fresh comparison against the refreshed baselines passes all six screens at each viewport; see the captured comparison reports.
+
+### Superseded 2026-12-14 per-screen records
+
+These records preserve the prior capture source and hashes after the two manifest rows were updated. The previous normalized baseline PNGs and manifests are copied to golden-review/pre-refresh-source/; the table retains the prior raw capture hashes and provenance.
+
+| viewport / screen | source | run | artifact | prior raw capture SHA-256 | prior baseline SHA-256 |
+|---|---|---:|---:|---|---|
+| tv1080/03-detail.png | a7afd12e4efe0fe628d44badc2af3f9833269552 | 49297029293 | 16757502115 | 5d225b89c031e00244e8d9d2397e9981a6fe90c9696bc44e7c8033482ba11aa4 | 1c6c15534399cb33f123ee427d19d541746c62db011679a5fcc8e4ed530fd479 |
+| tv1080/11-settings.png | a7afd12e4efe0fe628d44badc2af3f9833269552 | 49297029293 | 16757502115 | e2658eaf39d9ab240b28a8dfd641a2184758e08b456153ff67d0d824e203aad2 | 05fa222d3a48eec20b86c136872733b81e2191f13ebc325a2a6852b36a7998d1 |
+| tv4k/03-detail.png | a7afd12e4efe0fe628d44badc2af3f9833269552 | 49297029293 | 16759339066 | e8018d8983e96f9feed38c401b50499d3d8859f2a9b736520348f6e495b35f3e | 5a63d36f981e5f5c4e949e17a11b2377ed68128ff270f3140842807e6288ab5d |
+| tv4k/11-settings.png | a7afd12e4efe0fe628d44badc2af3f9833269552 | 49297029293 | 16759339066 | 00491a51dc7db700f306acf37e4cc08413debe9088d876aed167d7691fd6512e | 9b249c59d3736b4380cf35100c75638705d25ba76755e91eb7ca3c36a1ec0986 |
+
+### Refreshed 2026-12-15 per-screen captures
+
+| viewport / screen | source | run | artifact | raw size | raw capture SHA-256 | new baseline SHA-256 |
+|---|---|---:|---:|---|---|---|
+| tv1080/03-detail.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847240069 | 1920×1080 | 91c0a65c8d35ed207eb421d7dd596815185b3d8d582fd6869ca59dd11a778f38 | 84adffa6560721b78b54e30c2be24f9ee87d07d094be2b0eba14fa9f39ab2f37 |
+| tv1080/11-settings.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847240069 | 1920×1080 | dcb83ee2f66e7407eb93a59de4ea1d64e855fdc4abc898ac86abdd93899a7614 | fa73c8b8f7f583a0d7619f578698714874f54ccf99b65f02f7eb6349c5e5ac36 |
+| tv4k/03-detail.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847450703 | 3840×2160 | 7df182084c4b7b9bdab643a0112626d939674f6c4c3b3f532946479690b647ab | 613e1d1a385a1d71a606056c8bb9f5573e2bd56156272126abc862157b7d7ff3 |
+| tv4k/11-settings.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847450703 | 3840×2160 | db956bfbfb3db385e53c77e9036aa80ab5c9eed86a85dddcdc495e2cc6ac0339 | 6acd67aa58243b2b5e4448bf6304b96175e22e9508ee3ceb06632a8d074a008d |

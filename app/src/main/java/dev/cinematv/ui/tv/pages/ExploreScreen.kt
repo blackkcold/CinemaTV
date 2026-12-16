@@ -44,24 +44,27 @@ fun ExploreScreen(model: CinemaViewModel) {
     val items = remember(model.browseMovies, model.browseSeries) {
         (model.browseMovies + model.browseSeries).distinctBy { it.presentationKey }
     }
+    val itemKeys = remember(items) { items.map { it.presentationKey } }
     val layout = LocalTvLayout.current
+    val route = model.focusRoute
     val effects = LocalTvEffects.current
     val saved = remember { model.focusCoordinator.restore(model.focusRoute, "coverflow") }
     // Appending movies inserts before series. Retain the selected work's key,
     // not its old numeric position, while the paging panel has focus.
     var activeKey by remember { mutableStateOf(saved) }
-    val active = items.indexOfFirst { it.presentationKey == activeKey }.coerceAtLeast(0)
+    val active = itemKeys.indexOf(activeKey).coerceAtLeast(0)
+    val activeItem = items.getOrNull(active)
     val list = rememberTvListState(model, "coverflow")
     val cardWidth = (layout.height * .29f).coerceIn(130.dp, 220.dp)
     val inset = (layout.width - cardWidth) / 2
     val entry = LocalContentFocus.current
     val nav = LocalNavigationFocus.current
     val registry = LocalTvFocusRegistry.current
-    RegisterLazyFocusRegion(model, "coverflow", list, items.map { it.presentationKey })
+    RegisterLazyFocusRegion(model, "coverflow", list, itemKeys)
     val pagingOpener = rememberFocusTarget(model, "catalog-panel", "open")
     var pagingOpen by remember { mutableStateOf(false) }
     var pagingWasOpened by remember { mutableStateOf(false) }
-    var requestMovement by remember { mutableStateOf(false) }
+    var pendingFocusKey by remember { mutableStateOf<String?>(null) }
     RestorePageFocus(model)
     val coverflowBookmark = remember(model.focusRoute) { model.focusCoordinator.last(model.focusRoute) }
     var initialCoverflowFocusDone by remember(model.focusRoute) { mutableStateOf(false) }
@@ -76,21 +79,42 @@ fun ExploreScreen(model: CinemaViewModel) {
     LaunchedEffect(pagingOpen) {
         if (!pagingOpen && pagingWasOpened) { withFrameNanos { }; runCatching { pagingOpener.requestFocus() } }
     }
-    LaunchedEffect(active, items.size) {
-        if (items.isNotEmpty()) {
-            if (effects.reducedMotion) list.scrollToItem(active) else list.animateScrollToItem(active)
-            if (requestMovement) {
-                withFrameNanos { }; withFrameNanos { }
-                items.getOrNull(active)?.let { registry.request(model.focusRoute, "coverflow", it.presentationKey) }
-                requestMovement = false
+    LaunchedEffect(itemKeys, model.focusRoute) {
+        if (activeKey !in itemKeys) activeKey = itemKeys.firstOrNull().orEmpty()
+        if (pendingFocusKey !in itemKeys) pendingFocusKey = null
+    }
+    LaunchedEffect(pendingFocusKey, itemKeys, model.focusRoute) {
+        val targetKey = pendingFocusKey ?: return@LaunchedEffect
+        val targetIndex = itemKeys.indexOf(targetKey)
+        if (targetIndex < 0) {
+            pendingFocusKey = null
+            return@LaunchedEffect
+        }
+        if (effects.reducedMotion) list.scrollToItem(targetIndex) else list.animateScrollToItem(targetIndex)
+        repeat(10) {
+            withFrameNanos { }
+            if (pendingFocusKey != targetKey || model.focusRoute != route) return@LaunchedEffect
+            if (registry.request(route, "coverflow", targetKey)) {
+                pendingFocusKey = null
+                return@LaunchedEffect
             }
         }
+        if (pendingFocusKey == targetKey) pendingFocusKey = null
     }
     Column(Modifier.fillMaxSize().padding(top = layout.contentTop).testTag("tv-page-explore"), horizontalAlignment = Alignment.CenterHorizontally) {
-        TvPageHeader("下一段旅程，随心发现。", "左右探索 · 按确认键走进故事", modifier = Modifier.padding(horizontal = layout.gutter))
+        Column(Modifier.fillMaxWidth().padding(horizontal = layout.gutter, vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(activeItem?.title ?: "发现作品", color = TvColors.Text, fontSize = 30.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("explore-title"))
+            Text(activeItem?.metadataLine()?.ifBlank { "左右探索 · 按确认键进入详情" }
+                ?: "左右探索 · 按确认键进入详情", color = TvColors.Secondary, fontSize = 14.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (items.isEmpty()) {
             val state = model.connectionState
-            val action = ConnectionCopy.action(state)
+            val capabilities = model.sourceCapabilities
+            val action = ConnectionCopy.action(state, capabilities)
             val retryable = state is dev.cinematv.ConnectionState.Unreachable ||
                 state is dev.cinematv.ConnectionState.Incompatible
             when {
@@ -100,18 +124,26 @@ fun ExploreScreen(model: CinemaViewModel) {
                 )
                 retryable -> TvErrorState(
                     title = "发现暂时无法载入",
-                    detail = ConnectionCopy.summary(state),
+                    detail = ConnectionCopy.summary(state, capabilities),
                     onRetry = { model.refreshCatalog() },
                     modifier = Modifier.padding(horizontal = layout.gutter, vertical = 28.dp),
                 )
                 else -> TvEmptyState(
-                    title = "还没有可探索的作品",
-                    detail = ConnectionCopy.summary(state),
+                    title = when (action) {
+                        ConnectionAction.SEARCH -> "还没有可探索的作品"
+                        ConnectionAction.OPEN_LIVE -> "直播订阅已就绪"
+                        ConnectionAction.EDIT_SOURCES -> "先添加点播源"
+                        ConnectionAction.EDIT_CONNECTION -> "检查影视服务连接"
+                        ConnectionAction.WAIT -> "正在连接影视服务"
+                    },
+                    detail = ConnectionCopy.summary(state, capabilities),
                     modifier = Modifier.padding(horizontal = layout.gutter, vertical = 28.dp),
-                    action = {
-                        TvChip(if (action == ConnectionAction.SEARCH) "开始搜索" else "连接影视服务",
-                            modifier = Modifier.focusRequester(entry)) {
-                            model.navigate(if (action == ConnectionAction.SEARCH) dev.cinematv.Page.SEARCH else dev.cinematv.Page.SETTINGS)
+                    action = if (action == ConnectionAction.WAIT) null else {
+                        {
+                            TvChip(action.label(), modifier = Modifier.focusRequester(entry)
+                                .testTag("explore-empty-primary")) {
+                                model.followConnectionAction(action)
+                            }
                         }
                     },
                 )
@@ -125,30 +157,44 @@ fun ExploreScreen(model: CinemaViewModel) {
                 val tilt by animateFloatAsState(if (effects.reducedMotion) 0f else when { index < active -> 12f; index > active -> -12f; else -> 0f }, tween(effects.focusMillis), label = "coverflow-tilt")
                 val scale by animateFloatAsState(if (center) 1f else .90f, tween(effects.focusMillis), label = "coverflow-scale")
                 val target = rememberFocusTarget(model, "coverflow", item.presentationKey)
-                FocusMediaCard(item, onFocus = { activeKey = item.presentationKey; model.onMediaFocus(item, "coverflow", index) }, onClick = { model.open(item) }, portrait = true, showCaption = false,
+                FocusMediaCard(item, onFocus = {
+                    activeKey = item.presentationKey
+                    if (pendingFocusKey != item.presentationKey) pendingFocusKey = null
+                    model.onMediaFocus(item, "coverflow", index)
+                }, onClick = { pendingFocusKey = null; model.open(item) }, portrait = true, showCaption = false,
                     modifier = Modifier.width(cardWidth).focusRequester(target)
                         .then(if (index == active) Modifier.focusRequester(entry) else Modifier)
                         .focusProperties { up = nav; down = pagingOpener }
                         .onPreviewKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown || event.key !in listOf(Key.DirectionLeft, Key.DirectionRight)) false
-                            else {
-                                val next = (active + if (event.key == Key.DirectionRight) 1 else -1).coerceIn(0, items.lastIndex)
-                                if (next != active) { requestMovement = true; activeKey = items[next].presentationKey }
-                                true
+                            if (event.type != KeyEventType.KeyDown) false else {
+                                if (event.key == Key.DirectionLeft || event.key == Key.DirectionRight) {
+                                    val nextKey = nextCoverflowFocusTarget(itemKeys, item.presentationKey,
+                                        pendingFocusKey, if (event.key == Key.DirectionRight) 1 else -1)
+                                    if (nextKey != null) {
+                                        registry.request(route, "coverflow", nextKey)
+                                        // Keep a center request even if the target was already
+                                        // attached; adjacent cards otherwise retain an off-center
+                                        // position after immediate focus transfer.
+                                        pendingFocusKey = nextKey
+                                    }
+                                    true
+                                } else {
+                                    // A queued lazy target must not take focus after the user
+                                    // chose OK, Up, Down, Back, or another non-horizontal action.
+                                    pendingFocusKey = null
+                                    false
+                                }
                             }
                         }
-                        .graphicsLayer { scaleX = scale; scaleY = scale; rotationY = tilt; alpha = if (center) 1f else .67f; cameraDistance = 16f * density })
+                        .graphicsLayer { scaleX = scale; scaleY = scale; rotationY = tilt; alpha = if (center) 1f else .67f; cameraDistance = 16f * density },
+                    selected = item.presentationKey == model.selected?.presentationKey)
             }
         }
         // Reuse the caption band rather than reduce the coverflow's vertical budget.
         // A short LazyRow would clip the offscreen-rendered, translucent side cards.
-        Box(Modifier.fillMaxWidth().padding(horizontal = layout.gutter)) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 150.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(items.getOrNull(active)?.title.orEmpty(), color = TvColors.Text, fontSize = 21.sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(items.getOrNull(active)?.metadataLine().orEmpty(), color = TvColors.Secondary, fontSize = 13.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
-            }
+        Box(Modifier.fillMaxWidth().padding(horizontal = layout.gutter).padding(bottom = 20.dp)) {
+            Text("按确认键查看详情", color = TvColors.Secondary, fontSize = 13.sp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(bottom = 18.dp))
             GlassAction("目录与加载", Modifier.testTag("catalog-panel-open").align(Alignment.TopEnd)
                 .focusRequester(pagingOpener).focusProperties { up = entry }.width(140.dp).height(36.dp),
                 onFocus = { model.focusCoordinator.remember(model.focusRoute, "catalog-panel", "open") }) {

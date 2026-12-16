@@ -54,7 +54,9 @@ jobs:
     # Keep the emulator off the moving ubuntu-latest OS release; Ubuntu 26.04
     # images changed between passing and failing 4K runs (cause unconfirmed).
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # tv1080's 22m suite is followed by the separate 9m official-source test;
+    # keep enough outer job time for setup, evidence export and golden checks.
+    timeout-minutes: ${{ matrix.name == 'tv1080' && 75 || 45 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select-devices.outputs.matrix) }}
@@ -118,9 +120,10 @@ jobs:
         run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         # 4K's bounded functional suite needs renderer variance plus setup/export; its
-        # instrumentation budget is 40m after the page-state suites joined, so the job
-        # must outlive the stage or GitHub kills it before the harness can report.
-        timeout-minutes: ${{ matrix.name == 'tv4k' && 55 || (matrix.name == 'tvNative' && 30 || 25) }}
+        # instrumentation budget is 40m. tv1080 has a 22m suite plus a separate 9m
+        # official-source stage and evidence/golden work. Keep tvNative at its own cap
+        # even though it uses the same 1080p viewport.
+        timeout-minutes: ${{ matrix.name == 'tv4k' && 55 || (matrix.name == 'tv1080' && 50 || (matrix.name == 'tvNative' && 30 || 25)) }}
         with:
           api-level: ${{ matrix.api }}
           # TV hosts use AOSP: prior Google-image evidence is a different

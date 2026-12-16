@@ -12,16 +12,16 @@ done
 if [ "$#" -gt 1 ]; then
   echo 'Usage: build-unsigned-candidate.sh [stable|dev]'; exit 2
 fi
-# One reserved global versionCode sequence. The no-argument stable path is unchanged.
+# One reserved global versionCode sequence. No argument selects the current Stable candidate.
 CHANNEL=${1:-stable}
 case "$CHANNEL" in
-  stable) VERSION_NAME=0.11.1; VERSION_CODE=25; OUTPUT=candidate ;;
+  stable) VERSION_NAME=0.12.0; VERSION_CODE=26; OUTPUT=candidate ;;
   # Public ledger includes 10 (v0.8.0), 12 (v0.8.0-dev.2), 13 (TV Web archive), 14 (v0.9.0-dev.2),
   # 15 (v0.9.0-dev.3), 16 (v0.9.0), 17 (v0.9.0-dev.4), 18 (v0.9.0-dev.5),
-  # 19 (v0.10.0), 20 (v0.11.0-dev.1), 21 (v0.11.0) and 24 (v0.13.0-dev.2).
-  # Codes 22 and 23 were consumed by unpublished Dev candidates. Code 25 is reserved
-  # for Stable 0.11.1. The `dev` entry below is a legacy mainline safety fixture only;
-  # it is not the current Dev release and must never be published.
+  # 19 (v0.10.0), 20 (v0.11.0-dev.1), 21 (v0.11.0), 24 (v0.13.0-dev.2),
+  # and 25 (v0.11.1). Codes 22 and 23 were consumed by unpublished Dev candidates.
+  # Code 26 is reserved for Stable 0.12.0. The `dev` entry below is a legacy mainline
+  # safety fixture only; it is not the current Dev release and must never be published.
   dev) VERSION_NAME=0.11.0-dev.1; VERSION_CODE=20; OUTPUT=candidate-dev ;;
   *) echo 'Usage: build-unsigned-candidate.sh [stable|dev]'; exit 2 ;;
 esac

@@ -39,12 +39,21 @@ class LibraryProgressReviewTest {
         assertEquals(60_000L, snapshot.episodeProgress[progress.episodeId]?.positionMs)
     }
 
-    @Test fun destinationsHaveDistinctStableSections() {
-        assertEquals(3, NativeSettingsSection.fromWireName("updates")?.index)
-        assertEquals(4, NativeSettingsSection.fromWireName("developer")?.index)
-        assertEquals(NativeSettingsSection.DEVELOPER, NativeSettingsSection.fromWireName("advanced"))
-        assertEquals(6, NativeSettingsSection.fromWireName("library")?.index)
-        assertEquals(7, NativeSettingsSection.fromWireName("subscriptions")?.index)
+    @Test fun sixSettingsGroupsKeepLegacyTasksAndWireNames() {
+        assertEquals(6, NativeSettingsSection.entries.size)
+        assertEquals(5, NativeSettingsSection.fromWireName("updates")?.index)
+        assertEquals(5, NativeSettingsSection.fromWireName("developer")?.index)
+        assertEquals(NativeSettingsSection.HELP, NativeSettingsSection.fromWireName("advanced"))
+        assertEquals(4, NativeSettingsSection.fromWireName("library")?.index)
+        assertEquals(1, NativeSettingsSection.fromWireName("subscriptions")?.index)
+        assertEquals(
+            dev.cinematv.domain.navigation.SettingsTarget.SOURCE_LIST_SUBSCRIPTIONS,
+            NativeSettingsSection.destinationFromWireName("subscriptions")?.target
+        )
+        assertEquals(
+            dev.cinematv.domain.navigation.SettingsTarget.DIAGNOSTICS,
+            NativeSettingsSection.destinationFromWireName("advanced")?.target
+        )
         assertEquals(NativeSettingsSection.entries.size, NativeSettingsSection.entries.map { it.index }.toSet().size)
         assertNull(NativeSettingsSection.fromWireName("arbitrary-page"))
     }

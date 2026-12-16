@@ -1,6 +1,7 @@
 package dev.cinematv
 
 import dev.cinematv.data.ServerStatus
+import dev.cinematv.data.SourceCapabilities
 
 /**
  * One connection truth for every surface.
@@ -50,11 +51,11 @@ internal fun connectionStateForFailure(server: String, error: Throwable): Connec
     }
 }
 
-/** What a surface should offer next for [state]. */
-enum class ConnectionAction { EDIT_CONNECTION, WAIT, SEARCH, EDIT_SOURCES }
+/** A single next action shared by the home, discovery, and catalog empty states. */
+enum class ConnectionAction { EDIT_CONNECTION, WAIT, SEARCH, OPEN_LIVE, EDIT_SOURCES }
 
 object ConnectionCopy {
-    fun summary(state: ConnectionState): String = when (state) {
+    fun summary(state: ConnectionState, capabilities: SourceCapabilities? = null): String = when (state) {
         ConnectionState.Unconfigured -> "尚未配置影视服务"
         ConnectionState.Connecting -> "正在连接影视服务…"
         ConnectionState.Authenticating -> "正在验证密码…"
@@ -63,11 +64,23 @@ object ConnectionCopy {
         ConnectionState.PasswordNotConfigured -> "服务器未配置访问密码（PASSWORD），请联系管理员"
         is ConnectionState.Unreachable -> state.message
         is ConnectionState.Incompatible -> state.message
-        is ConnectionState.Ready -> "已连接 · 点播源 ${state.vodSources} 个 · 直播订阅 ${state.liveSources} 个"
-        is ConnectionState.ReadyNoSources -> "已连接 · 没有启用的片源，请在片源设置中添加"
+        is ConnectionState.Ready, is ConnectionState.ReadyNoSources -> {
+            val caps = capabilities
+            when {
+                caps == null -> when (state) {
+                    is ConnectionState.Ready -> "已连接 · 点播源 ${state.vodSources} 个 · 直播订阅 ${state.liveSources} 个"
+                    else -> "已连接 · 没有启用的片源，请在片源设置中添加"
+                }
+                caps.enabledVodCount > 0 && caps.enabledLiveCount > 0 ->
+                    "已连接 · 点播源 ${caps.enabledVodCount} 个 · 直播订阅 ${caps.enabledLiveCount} 个"
+                caps.enabledVodCount > 0 -> "已连接 · 点播源 ${caps.enabledVodCount} 个"
+                caps.enabledLiveCount > 0 -> "已连接 · 暂无点播源 · 直播订阅 ${caps.enabledLiveCount} 个"
+                else -> "已连接 · 没有启用的片源"
+            }
+        }
     }
 
-    fun action(state: ConnectionState): ConnectionAction = when (state) {
+    fun action(state: ConnectionState, capabilities: SourceCapabilities? = null): ConnectionAction = when (state) {
         ConnectionState.Unconfigured,
         is ConnectionState.AuthRequired,
         ConnectionState.AuthRejected,
@@ -75,7 +88,11 @@ object ConnectionCopy {
         is ConnectionState.Unreachable,
         is ConnectionState.Incompatible -> ConnectionAction.EDIT_CONNECTION
         ConnectionState.Connecting, ConnectionState.Authenticating -> ConnectionAction.WAIT
-        is ConnectionState.Ready -> ConnectionAction.SEARCH
-        is ConnectionState.ReadyNoSources -> ConnectionAction.EDIT_SOURCES
+        is ConnectionState.Ready, is ConnectionState.ReadyNoSources -> when {
+            capabilities == null -> if (state is ConnectionState.Ready) ConnectionAction.SEARCH else ConnectionAction.EDIT_SOURCES
+            capabilities.canSearchVod -> ConnectionAction.SEARCH
+            capabilities.canOpenLive -> ConnectionAction.OPEN_LIVE
+            else -> ConnectionAction.EDIT_SOURCES
+        }
     }
 }

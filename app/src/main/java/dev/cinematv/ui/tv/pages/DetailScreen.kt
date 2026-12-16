@@ -2,9 +2,10 @@ package dev.cinematv.ui.tv.pages
 
 import dev.cinematv.ui.icons.CinemaSymbol
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,13 +16,18 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cinematv.ui.typography.CinemaTvText as Text
+import dev.cinematv.FocusCoordinator
 import dev.cinematv.CinemaViewModel
-import dev.cinematv.Page
 import dev.cinematv.data.LibraryStatus
 import dev.cinematv.data.EpisodePlaybackAction
 import dev.cinematv.data.MediaDomainMapper
@@ -32,10 +38,10 @@ import dev.cinematv.ui.tv.components.TvAboutSection
 import dev.cinematv.ui.tv.components.TvChip
 import dev.cinematv.ui.tv.components.TvEmptyState
 import dev.cinematv.ui.tv.components.TvDialogFrame
-import dev.cinematv.ui.tv.components.TvEmptyState
 import dev.cinematv.ui.tv.components.TvLoadingState
 import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun DetailScreen(model: CinemaViewModel) {
@@ -54,16 +60,30 @@ fun DetailScreen(model: CinemaViewModel) {
     }
     val resumeIndex = item.lastEpisode.coerceIn(0, (item.episodes.size - 1).coerceAtLeast(0))
     val resumeProgress = model.episodeProgress(resumeIndex)
+    val preflightFocus = rememberFocusTarget(model, "actions", "preflight")
     val layout = LocalTvLayout.current
     val entry = LocalContentFocus.current
     val primary = rememberFocusTarget(model, "actions", "play")
-    val shelf = rememberFocusTarget(model, "actions", "shelf")
+    val sourceFocus = rememberFocusTarget(model, "actions", "source")
+    val moreFocus = rememberFocusTarget(model, "actions", "more")
+    val workNavigationFocus = rememberFocusTarget(model, "actions", "work-navigation")
     val state = rememberTvListState(model, "detail-page")
+    val scope = rememberCoroutineScope()
+    val firstEpisodeFocus = remember { FocusRequester() }
+    var episodeFocusEpoch by remember { mutableIntStateOf(0) }
+    val moreCloseFocus = remember { FocusRequester() }
+    val sourceSearchFocus = remember { FocusRequester() }
+    var workNavigationRequest by remember { mutableIntStateOf(0) }
     var picker by remember { mutableStateOf(false) }
     var pickerWasOpened by remember { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
+    var moreOpenForSource by remember { mutableStateOf(false) }
+    var moreWasOpened by remember { mutableStateOf(false) }
+    var synopsisExpanded by remember(item.presentationKey) { mutableStateOf(false) }
+    var synopsisOverflows by remember(item.presentationKey, item.description) { mutableStateOf(false) }
     val registry = LocalTvFocusRegistry.current
-    val episodeRowStart = 2 + (if (model.workNavigation?.visible == true) 1 else 0) +
-        (if (model.alternatives.isNotEmpty()) 1 else 0) + 1
+    val episodeRowStart = 2
+    val episodeColumns = 4
     DisposableEffect(model.focusRoute, state, item.episodes.size, episodeRowStart) {
         registry.attachLazyRegion(model.focusRoute, "episodes") { key, fallbackIndex ->
             if (item.episodes.isEmpty()) null else {
@@ -75,116 +95,223 @@ fun DetailScreen(model: CinemaViewModel) {
         }
         onDispose { registry.detachLazyRegion(model.focusRoute, "episodes") }
     }
-    RestorePageFocus(model)
-    // A first DETAIL entry has no bookmark; land on the primary action once the
-    // hero item is actually composed. Returning to a saved action/episode keeps
-    // RestorePageFocus in charge.
-    val detailBookmark = remember(model.focusRoute) { model.focusCoordinator.last(model.focusRoute) }
-    var initialDetailFocusDone by remember(model.focusRoute) { mutableStateOf(false) }
-    LaunchedEffect(item.presentationKey) {
-        if (!initialDetailFocusDone && (detailBookmark == null || detailBookmark.region == "actions")) {
-            while (model.busy) withFrameNanos { }
-            withFrameNanos { }; withFrameNanos { }
-            runCatching { entry.requestFocus() }
-            initialDetailFocusDone = true
+    LaunchedEffect(item.presentationKey, MediaDomainMapper.versionId(item), model.detailLoading,
+        item.episodes.size, resumeIndex, model.playbackPreflightEnabled) {
+        if (!model.detailLoading && item.episodes.isNotEmpty() && model.playbackPreflightEnabled) {
+            model.preflightEpisode(resumeIndex)
+        } else {
+            model.cancelPlaybackPreflight()
         }
     }
+    DisposableEffect(model, item.presentationKey) {
+        onDispose { model.cancelPlaybackPreflight() }
+    }
+    // A missing playlist waits for the request result before fallback focus is restored. Existing
+    // bookmarks remain authoritative, so a late response never pulls focus away from the viewer.
+    RestorePageFocus(model)
     LaunchedEffect(picker) {
-        if (!picker && pickerWasOpened) { withFrameNanos { }; runCatching { shelf.requestFocus() } }
+        if (!picker && pickerWasOpened) { withFrameNanos { }; runCatching { moreFocus.requestFocus() } }
+    }
+    LaunchedEffect(moreOpen) {
+        if (moreOpen) {
+            moreWasOpened = true
+        } else if (moreWasOpened && !picker) {
+            moreWasOpened = false
+            val target = if (moreOpenForSource) sourceFocus else moreFocus
+            moreOpenForSource = false
+            var attempts = 0
+            while (attempts++ < 6 && !runCatching { target.requestFocus() }.getOrDefault(false))
+                withFrameNanos { }
+        }
+    }
+    LaunchedEffect(model.detailSourcePickerRequested, item.presentationKey) {
+        if (model.consumeDetailSourcePickerRequest()) {
+            moreOpenForSource = true
+            moreOpen = true
+            model.findAlternatives()
+        }
+    }
+    val workNavigationIndex = episodeRowStart +
+        if (item.episodes.isEmpty()) 1 else (item.episodes.size + episodeColumns - 1) / episodeColumns
+    fun openWorkNavigation() {
+        val navigation = model.workNavigation?.takeIf { it.visible } ?: return
+        val seasonId = navigation.selectedSeasonId
+        val workId = navigation.workId
+        val openingItemKey = item.presentationKey
+        val route = model.focusRoute
+        val openingBookmark = model.focusCoordinator.last(route)
+        val request = ++workNavigationRequest
+        fun focusStillOnOpeningAction() =
+            openingBookmark != null && model.focusCoordinator.last(route) === openingBookmark
+        scope.launch {
+            fun isCurrentRequest() = request == workNavigationRequest && route == model.focusRoute &&
+                model.workNavigation?.workId == workId && model.selected?.presentationKey == openingItemKey &&
+                focusStillOnOpeningAction()
+            fun requestSeasonFocus() = isCurrentRequest() &&
+                registry.request(route, "work-seasons", seasonId)
+            if (!isCurrentRequest()) return@launch
+            state.scrollToItem(workNavigationIndex)
+            // Try an already attached target immediately after scrolling. When the row is lazy and
+            // still offscreen, wait on a bounded number of actual Compose frames and recheck both
+            // route ownership and the live requester. A fixed 2s layout deadline can expire on a
+            // slow 4K renderer even though the requested row is still being laid out.
+            if (requestSeasonFocus()) return@launch
+            var navigationLaidOut = state.layoutInfo.visibleItemsInfo.any { it.key == "work-navigation" }
+            var frames = 0
+            while (!navigationLaidOut && frames < 48) {
+                if (!isCurrentRequest()) return@launch
+                withFrameNanos { }
+                frames++
+                if (!isCurrentRequest()) return@launch
+                if (requestSeasonFocus()) return@launch
+                navigationLaidOut = state.layoutInfo.visibleItemsInfo.any { it.key == "work-navigation" }
+            }
+            if (!navigationLaidOut || !isCurrentRequest()) return@launch
+            if (requestSeasonFocus()) return@launch
+
+            // An offscreen season may not have a live requester yet. The registry's lazy-region
+            // fallback scrolls directly to the logical key, then waits for that item to attach.
+            when (registry.restore(route, FocusCoordinator.Bookmark("work-seasons", seasonId),
+                isCurrent = { isCurrentRequest() })) {
+                FocusRestoreResult.Restored, FocusRestoreResult.Aborted -> return@launch
+                else -> Unit
+            }
+            repeat(48) {
+                if (!isCurrentRequest()) return@launch
+                if (requestSeasonFocus()) return@launch
+                withFrameNanos { }
+            }
+        }
     }
     LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("tv-page-detail"), contentPadding = PaddingValues(bottom = 45.dp)) {
         item(key = "hero") {
-            Column(Modifier.fillMaxWidth().padding(start = layout.gutter, end = layout.gutter, top = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(15.dp)) {
-                GlassAction("← 返回", Modifier.width(96.dp).height(36.dp), icon = CinemaSymbol.Back) { model.back() }
-                Spacer(Modifier.height((layout.height * .07f).coerceAtLeast(15.dp)))
-                Text(item.title, color = TvColors.Text, fontSize = 44.sp, lineHeight = 50.sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(.76f))
+            Column(Modifier.fillMaxWidth().padding(start = layout.gutter, end = layout.gutter, top = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassAction("← 返回", Modifier.width(104.dp).height(40.dp).testTag("detail-back"),
+                    icon = CinemaSymbol.Back) { model.back() }
+                Text(item.title, color = TvColors.Text, fontSize = 38.sp, lineHeight = 44.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(.82f).testTag("detail-title"))
                 val ratingViews = remember(item.presentationKey, item.ratings, item.rating, item.ratingSource,
-                    model.primaryRatingSource) {
-                    item.ratingViews(primarySource = model.primaryRatingSource)
+                    model.primaryRatingSource) { item.ratingViews(primarySource = model.primaryRatingSource) }
+                Row(Modifier.fillMaxWidth(.82f), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(TvSpace.xs)) {
+                    Text(item.metadataLine(includeRating = ratingViews.isEmpty()).ifBlank {
+                        if (item.isTv) "剧集" else "电影"
+                    }, color = TvColors.Accent, fontSize = 15.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (ratingViews.isNotEmpty()) RatingStrip(ratingViews, style = TvType.caption)
                 }
-                if (ratingViews.isEmpty()) {
-                    Text(item.metadataLine().ifBlank { if (item.isTv) "剧集" else "电影" },
-                        color = TvColors.Accent, fontSize = 14.sp)
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(.76f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(TvSpace.xs),
-                    ) {
-                        Text(
-                            item.metadataLine(includeRating = false)
-                                .ifBlank { if (item.isTv) "剧集" else "电影" },
-                            color = TvColors.Accent, fontSize = 14.sp, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        RatingStrip(ratingViews, style = TvType.caption)
+                Text(item.description.ifBlank { "暂无作品简介" }, color = TvColors.Text.copy(alpha = .9f),
+                    fontSize = 14.sp, maxLines = if (synopsisExpanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(.74f).testTag("detail-synopsis"),
+                    onTextLayout = { synopsisOverflows = it.hasVisualOverflow })
+                if (synopsisExpanded || synopsisOverflows) {
+                    GlassAction(if (synopsisExpanded) "收起简介" else "展开简介",
+                        Modifier.width(112.dp).height(34.dp).testTag("detail-synopsis-toggle")) {
+                        synopsisExpanded = !synopsisExpanded
                     }
                 }
-                TvAboutSection(
-                    description = item.description.ifBlank {
-                        if (model.busy) "正在读取作品详情…" else "暂无作品简介"
-                    },
-                    modifier = Modifier.fillMaxWidth(.73f),
-                    facts = buildList {
-                        item.source?.name?.takeIf(String::isNotBlank)?.let { add("片源" to it) }
-                        model.resolutionStatus.takeIf(String::isNotBlank)?.let { add("状态" to it) }
-                        if (model.selectedRecommendationReason.startsWith("因为") ||
-                            model.selectedRecommendationReason.startsWith("来自"))
-                            add("推荐" to model.selectedRecommendationReason)
-                        item.catalogAttribution.takeIf(String::isNotBlank)?.let { add("来源" to it) }
-                    },
-                )
-                // Return from the full-width rows below to the action the user
-                // actually left, rather than whichever button is nearest their center.
-                Row(Modifier.padding(vertical = 6.dp).focusRestorer(primary).focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GlassAction(if (resumeProgress?.completed == true) "▶ 重新播放" else if (item.positionMs > 0) "▶ 继续播放" else "▶ 立即播放",
-                        Modifier.testTag("detail-play-action").focusRequester(entry).focusRequester(primary).width(150.dp).height(45.dp), prominent = true, icon = CinemaSymbol.Play,
-                        enabled = item.episodes.isNotEmpty(),
+                if (model.detailLoading) Text("正在匹配片源与剧集…", color = TvColors.Secondary, fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(top = 2.dp, bottom = 4.dp).focusRestorer(primary).focusGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val playLabel = when {
+                        item.episodes.isEmpty() && model.detailLoading -> "停止读取详情"
+                        item.episodes.isEmpty() && model.detailError.isNotBlank() -> "重试读取详情"
+                        item.episodes.isEmpty() -> "更多播放操作"
+                        resumeProgress?.completed == true -> "▶ 重新播放"
+                        item.positionMs > 0 -> "▶ 继续播放"
+                        else -> "▶ 立即播放"
+                    }
+                    GlassAction(playLabel,
+                        Modifier.focusRequester(entry).focusRequester(primary).width(150.dp).height(48.dp)
+                            .testTag("detail-play")
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && item.episodes.isNotEmpty()) {
+                                    val route = model.focusRoute
+                                    val request = ++episodeFocusEpoch
+                                    if (!registry.request(route, "episodes", "0")) scope.launch {
+                                        state.scrollToItem(episodeRowStart)
+                                        withFrameNanos { }; withFrameNanos { }
+                                        val bookmark = model.focusCoordinator.last(route)
+                                        if (request == episodeFocusEpoch && model.focusRoute == route &&
+                                            bookmark?.region == "actions" && bookmark.itemKey == "play")
+                                            registry.request(route, "episodes", "0")
+                                    }
+                                    true
+                                } else false
+                            },
+                        prominent = true, icon = CinemaSymbol.Play,
                         onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "play") }) {
-                        model.playEpisode(resumeIndex, if (resumeProgress?.completed == true) EpisodePlaybackAction.RESTART else EpisodePlaybackAction.RESUME)
+                        when {
+                            item.episodes.isNotEmpty() -> model.playEpisode(resumeIndex,
+                                if (resumeProgress?.completed == true) EpisodePlaybackAction.RESTART else EpisodePlaybackAction.RESUME)
+                            model.detailLoading -> model.cancelDetailLoad()
+                            model.detailError.isNotBlank() -> model.retryDetail()
+                            else -> { moreOpen = true; model.findAlternatives() }
+                        }
                     }
                     if (resumeProgress != null && !resumeProgress.completed && resumeProgress.positionMs > 0) {
-                        GlassAction("从头播放", Modifier.width(115.dp).height(45.dp)) { model.playEpisode(resumeIndex, EpisodePlaybackAction.RESTART) }
+                        GlassAction("从头播放", Modifier.width(104.dp).height(48.dp)) {
+                            model.playEpisode(resumeIndex, EpisodePlaybackAction.RESTART)
+                        }
                     }
-                    GlassAction(if (model.repo.isFavorite(item)) "已收藏 ✓" else "＋ 收藏",
-                        Modifier.width(115.dp).height(45.dp), icon = CinemaSymbol.Bookmark, iconSelected = model.repo.isFavorite(item)) { model.toggleFavorite() }
-                    GlassAction("更换片源", Modifier.width(122.dp).height(45.dp)) { model.findAlternatives() }
-                    GlassAction("片库状态", Modifier.focusRequester(shelf).width(122.dp).height(45.dp),
-                        onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "shelf") }) { pickerWasOpened = true; picker = true }
+                    GlassAction("换源", Modifier.focusRequester(sourceFocus).width(82.dp).height(48.dp),
+                        onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "source") }) {
+                        moreOpenForSource = true
+                        moreOpen = true
+                        model.findAlternatives()
+                    }
+                    if (model.workNavigation?.visible == true) {
+                        GlassAction("季与片源", Modifier.width(104.dp).height(48.dp)
+                            .focusRequester(workNavigationFocus).testTag("detail-work-navigation"),
+                            onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "work-navigation") },
+                            onClick = { openWorkNavigation() })
+                    }
+                    GlassAction(if (model.repo.isFavorite(item)) "已收藏 ✓" else "收藏",
+                        Modifier.width(88.dp).height(48.dp), icon = CinemaSymbol.Bookmark,
+                        iconSelected = model.repo.isFavorite(item)) { model.toggleFavorite() }
+                    GlassAction("更多", Modifier.focusRequester(moreFocus).width(82.dp).height(48.dp)
+                        .testTag("detail-more"), onFocus = {
+                            model.focusCoordinator.remember(model.focusRoute, "actions", "more")
+                        }) { moreOpenForSource = false; moreOpen = true }
                 }
-                if (item.positionMs > 0) Text("上次观看至 第 ${item.lastEpisode + 1} 集 · ${item.positionMs / 60000} 分钟", color = TvColors.Secondary, fontSize = 12.sp)
-            }
-        }
-        item(key = "manual-work-association") {
-            Box(Modifier.padding(horizontal = layout.gutter, vertical = 8.dp)) { ManualWorkAssociationPanel(model, tv = true) }
-        }
-        if (model.workNavigation?.visible == true) item(key = "work-navigation") {
-            Box(Modifier.padding(horizontal = layout.gutter, vertical = 16.dp)) {
-                WorkNavigationPanel(model, tv = true)
-            }
-        }
-        if (model.alternatives.isNotEmpty()) item(key = "sources") {
-            Column(Modifier.padding(top = 26.dp)) {
-                // "来源" makes no playability claim: no liveness probe backs this list.
-                Text("来源", color = TvColors.Text, fontSize = 20.sp, modifier = Modifier.padding(start = layout.gutter))
-                LazyRow(Modifier.focusRestorer(), contentPadding = PaddingValues(horizontal = layout.gutter, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Version identity, not the provider URL: one provider may expose several
-                    // versions, and a URL-keyed list silently collapsed them.
-                    val options = sourceOptionLabels(
-                        model.alternatives.distinctBy { MediaDomainMapper.versionId(it) })
-                    items(options, key = { option -> MediaDomainMapper.versionId(option.first) }) { option ->
-                        val versionId = MediaDomainMapper.versionId(option.first)
-                        GlassAction(option.second, Modifier.width(160.dp).height(42.dp),
-                            // Every confirmed candidate stays selectable, so a user can return
-                            // to the source they left. Selection goes through the bounded
-                            // detail-source entry, never a fresh open that would drop the group.
-                            onClick = { model.selectDetailSource(versionId) })
+                if (item.episodes.isNotEmpty()) {
+                    val availability = model.playbackAvailability
+                    val matchesResume = availability.episodeIndex == resumeIndex
+                    Row(Modifier.fillMaxWidth().padding(top = 1.dp, bottom = 2.dp)
+                        .testTag("detail-preflight-status"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            if (matchesResume && availability.label.isNotBlank())
+                                "${availability.sourceName.ifBlank { item.source?.name.orEmpty() }} · ${availability.label}"
+                            else "当前集可直接播放；检测只提供地址响应提示",
+                            Modifier.weight(1f), color = TvColors.Secondary, fontSize = 12.sp,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis
+                        )
+                        GlassAction(
+                            if (matchesResume && availability.isChecking) "取消检测" else "检测当前集",
+                            Modifier.width(106.dp).height(35.dp).focusRequester(preflightFocus)
+                                .testTag("detail-preflight-toggle"),
+                            onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "preflight") }
+                        ) {
+                            if (matchesResume && availability.isChecking) model.cancelPlaybackPreflight()
+                            else model.preflightEpisode(resumeIndex, userInitiated = true)
+                        }
                     }
                 }
+                if (item.positionMs > 0) Text(
+                    if (item.isTv) "上次观看至第 ${item.lastEpisode + 1} 集 · ${formatPlaybackPosition(item.positionMs)}"
+                    else "上次观看 · ${formatPlaybackPosition(item.positionMs)}",
+                    color = TvColors.Secondary, fontSize = 13.sp)
+                if (model.detailError.isNotBlank()) Text(model.detailError, color = TvColors.Accent,
+                    fontSize = 14.sp, modifier = Modifier.testTag("detail-error"))
+                if (model.resumeCheckpointNotice.isNotBlank()) Text(model.resumeCheckpointNotice,
+                    color = TvColors.Secondary, fontSize = 14.sp,
+                    modifier = Modifier.fillMaxWidth(.74f).testTag("detail-resume-checkpoint-notice"))
             }
         }
         item(key = "episode-heading") {
@@ -193,45 +320,133 @@ fun DetailScreen(model: CinemaViewModel) {
                 modifier = Modifier.padding(start = layout.gutter, top = 30.dp, bottom = 17.dp))
         }
         if (item.episodes.isEmpty()) item(key = "episodes-empty") {
-            if (model.busy) {
+            if (model.detailLoading) {
                 TvLoadingState("正在获取播放列表…",
                     Modifier.padding(horizontal = layout.gutter, vertical = 16.dp))
             } else {
                 TvEmptyState(
                     title = "当前片源没有可播放地址",
-                    detail = "换一个片源，或稍后重试",
+                    detail = model.detailError.ifBlank { "可在更多操作中重试或核对其他片源" },
                     modifier = Modifier.padding(horizontal = layout.gutter, vertical = 12.dp),
-                    action = { TvChip("更换片源") { model.findAlternatives() } },
+                    action = { TvChip("更多操作") { moreOpen = true } },
                 )
             }
         }
         // Four columns keep every episode label readable; the old 3..7 estimate produced
         // seven cramped chips on a 1080p panel.
-        val columns = 4
-        items((item.episodes.size + columns - 1) / columns, key = { "episode-row:$it" }) { row ->
-            val firstEpisode = remember { FocusRequester() }
+        items((item.episodes.size + episodeColumns - 1) / episodeColumns, key = { "episode-row:$it" }) { row ->
             val entryPolicy = if (row == 0) Modifier.focusProperties {
                 onEnter = {
-                    // Enter the playlist at episode one from the preceding section.
-                    // Keep normal column alignment when coming UP from a later row.
-                    if (requestedFocusDirection == FocusDirection.Down) firstEpisode.requestFocus()
+                    if (requestedFocusDirection == FocusDirection.Down) firstEpisodeFocus.requestFocus()
                 }
             }.focusGroup() else Modifier
-            // The entry requester is only consulted once this lazy row is composed.
-            // Work/season/source controls above retain their normal traversal order.
+            // The first episode is a stable direct target for one Down from the primary action.
             Row(Modifier.padding(horizontal = layout.gutter, vertical = 7.dp).then(entryPolicy),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(columns) { col ->
-                    val index = row * columns + col
+                repeat(episodeColumns) { col ->
+                    val index = row * episodeColumns + col
                     if (index < item.episodes.size) {
                         val target = rememberFocusTarget(model, "episodes", index.toString())
-                        GlassAction(model.episodeLabel(index),
+                        val progress = model.episodeProgress(index)
+                        val episodeName = item.episodeNames.getOrNull(index)?.takeIf(String::isNotBlank)
+                            ?: if (item.episodes.size == 1) "播放" else "第 ${index + 1} 集"
+                        val savedPosition = progress?.positionMs?.takeIf { it > 0L }
+                        val savedPositionLabel = savedPosition?.let { position ->
+                            if (position < 60_000L) "${(position / 1_000L).coerceAtLeast(1L)}秒"
+                            else "${position / 60_000L}分"
+                        }
+                        val episodeStatus = when {
+                            progress?.completed == true -> "已看完"
+                            savedPosition != null && index == item.lastEpisode -> "当前集 · ${savedPositionLabel.orEmpty()}"
+                            savedPosition != null -> "已观看 · ${savedPositionLabel.orEmpty()}"
+                            else -> null
+                        }
+                        GlassAction(listOfNotNull(episodeName, episodeStatus).joinToString(" · "),
                             Modifier.weight(1f).height(43.dp).focusRequester(target)
-                                .then(if (index == 0) Modifier.focusRequester(firstEpisode) else Modifier),
-                            selected = index == item.lastEpisode,
+                                .testTag(if (index == 0) "detail-episode-first" else "detail-episode:$index")
+                                .then(if (index == 0) Modifier.focusRequester(firstEpisodeFocus) else Modifier),
+                            selected = progress?.positionMs?.let { it > 0L && index == item.lastEpisode } == true,
                             onFocus = { model.focusCoordinator.remember(model.focusRoute, "episodes", index.toString(), index) }) { model.playEpisode(index) }
                     } else Spacer(Modifier.weight(1f))
                 }
+            }
+        }
+        if (model.workNavigation?.visible == true) item(key = "work-navigation") {
+            Box(Modifier.padding(horizontal = layout.gutter, vertical = 16.dp)) {
+                WorkNavigationPanel(model, tv = true)
+            }
+        }
+    }
+    if (moreOpen) {
+        val options = sourceOptionLabels(model.alternatives.distinctBy { MediaDomainMapper.versionId(it) })
+        val moreFacts = buildList {
+            item.source?.name?.takeIf(String::isNotBlank)?.let { add("片源" to it) }
+            model.resolutionStatus.takeIf(String::isNotBlank)?.let { add("状态" to it) }
+            if (model.selectedRecommendationReason.startsWith("因为") ||
+                model.selectedRecommendationReason.startsWith("来自"))
+                add("推荐" to model.selectedRecommendationReason)
+            item.catalogAttribution.takeIf(String::isNotBlank)?.let { add("来源" to it) }
+        }
+        TvDialogFrame(onDismissRequest = { moreOpen = false }, maxWidth = 620.dp) {
+            // This dialog owns a separate Android window and its LazyColumn items attach after
+            // the page's open-state effect. Request focus here, once the target exists, and stop
+            // retrying as soon as Compose accepts it so list updates cannot steal user focus.
+            var initialFocusCompleted by remember { mutableStateOf(false) }
+            LaunchedEffect(moreOpenForSource) {
+                if (!initialFocusCompleted) {
+                    val target = if (moreOpenForSource) sourceSearchFocus else moreCloseFocus
+                    var attempts = 0
+                    while (attempts < 6 && !initialFocusCompleted) {
+                        initialFocusCompleted = runCatching { target.requestFocus() }.getOrDefault(false)
+                        if (!initialFocusCompleted) {
+                            withFrameNanos { }
+                            attempts++
+                        }
+                    }
+                }
+            }
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 650.dp).testTag("detail-more-list"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item(key = "more-title") {
+                    Text("更多操作 · ${item.title}", color = TvColors.Text, fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                item(key = "more-source-search") { GlassAction(
+                    if (model.alternativesLoading) "停止查找片源" else "查找其他片源",
+                    Modifier.focusRequester(sourceSearchFocus).fillMaxWidth().height(44.dp)
+                        .testTag("detail-source-search")) {
+                    if (model.alternativesLoading) model.cancelAlternativeSearch() else model.findAlternatives()
+                } }
+                if (moreFacts.isNotEmpty()) item(key = "more-facts") {
+                    TvAboutSection(description = "", modifier = Modifier.fillMaxWidth(), facts = moreFacts)
+                }
+                item(key = "more-close") { GlassAction("返回详情",
+                    Modifier.fillMaxWidth().height(44.dp).focusRequester(moreCloseFocus)) {
+                    moreOpen = false
+                } }
+                if (model.alternativesLoading) item(key = "more-source-loading") {
+                    TvLoadingState("正在查找并核对片源…")
+                }
+                if (model.alternativesError.isNotBlank()) item(key = "more-source-error") {
+                    Text(model.alternativesError, color = TvColors.Accent, fontSize = 14.sp)
+                }
+                if (options.isNotEmpty()) item(key = "more-source-heading") {
+                    Text("可切换来源", color = TvColors.Secondary, fontSize = 14.sp)
+                }
+                items(options, key = { option -> "source:${MediaDomainMapper.versionId(option.first)}" }) { (candidate, label) ->
+                    val versionId = MediaDomainMapper.versionId(candidate)
+                    GlassAction(label, Modifier.fillMaxWidth().height(44.dp)) {
+                        model.selectDetailSource(versionId)
+                        moreOpen = false
+                    }
+                }
+                item(key = "more-library-status") { GlassAction("片库状态",
+                    Modifier.fillMaxWidth().height(44.dp)) {
+                    pickerWasOpened = true
+                    moreOpen = false
+                    picker = true
+                } }
+                item(key = "more-association") { ManualWorkAssociationPanel(model, tv = true) }
             }
         }
     }

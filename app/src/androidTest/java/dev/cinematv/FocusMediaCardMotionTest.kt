@@ -335,6 +335,9 @@ class FocusMediaCardMotionTest {
             card().assertIsFocused().assertContentDescriptionEquals("Motion A").assertHasClickAction()
             assertEquals(bounds, card().getUnclippedBoundsInRoot())
             rule.onNodeWithText("已观看 1 分钟", useUnmergedTree = true).assertIsDisplayed()
+            rule.runOnIdle { first.value = first.value.copy(positionMs = 5_000L) }
+            rule.waitForIdle()
+            rule.onNodeWithText("已观看 5 秒", useUnmergedTree = true).assertIsDisplayed()
             rule.onNodeWithText("2026 · Drama", useUnmergedTree = true).assertIsDisplayed()
             assertFalse(frame().loading)
             rule.runOnIdle { first.value = first.value.copy(poster = "android.resource://dev.cinematv/${R.drawable.qa_poster}") }

@@ -45,4 +45,23 @@ class LibrarySnapshotTest {
         assertTrue(snapshot.history().isEmpty())
         assertEquals(1, snapshot.favorites().size)
     }
+
+    @Test fun `history checkpoint never falls back to a different first episode`() {
+        val saved = item.copy(episodeIds = listOf("pilot", "finale"))
+        val first = EpisodeProgress.record(MediaDomainMapper.episodeId(saved, 0),
+            MediaDomainMapper.entryId(saved), 0, 9_500, 10_000, 100)
+        val last = EpisodeProgress.record(MediaDomainMapper.episodeId(saved, 1),
+            MediaDomainMapper.entryId(saved), 1, 4_000, 10_000, 100)
+        val snapshot = LibrarySnapshot(true,
+            listOf(LibraryRecord(saved, LibraryStatus.WATCHING, false, 100, 100)),
+            mapOf(first.episodeId to first, last.episodeId to last))
+        val changed = saved.copy(episodeIds = listOf("pilot", "different-final"))
+
+        // applyProgress is a display helper and falls back to index zero when the old id is gone.
+        assertEquals(0, snapshot.applyProgress(changed).lastEpisode)
+        // Auto-resume must instead retain the record for detail review and refuse that fallback.
+        assertNull(snapshot.historyProgress(changed))
+        assertEquals(1, snapshot.historyProgress(saved)?.episodeIndex)
+        assertEquals(4_000L, snapshot.historyProgress(saved)?.positionMs)
+    }
 }

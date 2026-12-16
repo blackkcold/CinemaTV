@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -40,6 +41,9 @@ import dev.cinematv.ui.tv.components.TvPageHeader
 import dev.cinematv.ui.tv.components.TvProgressBar
 import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
+import dev.cinematv.domain.navigation.SettingsReturnAnchor
+import dev.cinematv.domain.navigation.SettingsTarget
+import dev.cinematv.ui.shared.openSettingsTask
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -49,7 +53,7 @@ fun LiveScreen(model: CinemaViewModel) {
     val layout = LocalTvLayout.current
     val entry = LocalContentFocus.current
     val nav = LocalNavigationFocus.current
-    var group by remember(model.activeLiveSource?.url) { mutableStateOf<String?>(null) }
+    var group by rememberSaveable(model.activeLiveSource?.url) { mutableStateOf<String?>(null) }
     val channels = model.channels.filter { group == null || it.group == group }
     val list = rememberTvListState(model, "channels")
     val lifecycle = LocalLifecycleOwner.current
@@ -87,9 +91,23 @@ fun LiveScreen(model: CinemaViewModel) {
             Text(clock(now), color = TvColors.Secondary, fontSize = 18.sp)
         }
         if (model.liveSources.isEmpty()) {
-            TvEmptyState("还没有直播订阅", "添加 M3U 订阅，开启频道与节目导览。",
+            val addLiveTarget = rememberFocusTarget(model, "live-empty", "add-subscription")
+            TvEmptyState("还没有直播订阅", "添加 M3U 频道列表后，频道和节目导览会出现在这里。",
                 modifier = Modifier.padding(horizontal = layout.gutter, vertical = 24.dp),
-                action = { TvChip("配置直播", modifier = Modifier.focusRequester(entry)) { model.navigate(Page.SETTINGS) } })
+                action = {
+                    TvChip(
+                        "添加直播",
+                        modifier = Modifier.focusRequester(entry).focusRequester(addLiveTarget)
+                            .testTag("live-add-subscription")
+                            .onFocusChanged {
+                                if (it.isFocused) model.focusCoordinator.remember(
+                                    model.focusRoute, "live-empty", "add-subscription"
+                                )
+                            }
+                    ) {
+                        model.openSettingsTask(SettingsTarget.LIVE_SUBSCRIPTION, SettingsReturnAnchor.LIVE)
+                    }
+                })
         } else {
             LazyRow(contentPadding = PaddingValues(horizontal = layout.gutter, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(model.liveSources, key = { it.url }) { source ->

@@ -254,45 +254,47 @@ object SearchIndex {
         remote: List<MediaItem> = emptyList(),
         filters: SearchFilters = SearchFilters(),
         limit: Int = if (filters.doubanTopOnly) 500 else 200,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        cancellationCheck: () -> Unit = {},
     ): List<SearchHit> {
         if (limit <= 0) return emptyList()
         data class Snapshot(val item: MediaItem, val origins: Set<SearchOrigin>)
         val snapshots = linkedMapOf<Any, Snapshot>()
         fun add(items: List<MediaItem>, origin: SearchOrigin) {
-            items.filter { CatalogLicensePolicy.isAvailable(it, nowMs) }
-                .forEach { item ->
-                    // Provider IDs belong to their exact source origin. A refreshed
-                    // year/season is a new snapshot, not a second clickable listing.
-                    val sourceUrl = item.source?.url?.takeIf(String::isNotBlank)
-                    val key: Any = when {
-                        sourceUrl != null && item.id.isNotBlank() -> sourceUrl to item.id
-                        item.source == null && item.id.isNotBlank() ->
-                            // Home and query responses can refresh the same catalog entry's
-                            // title/year. Replace the snapshot without mixing metadata bundles.
-                            // Provider-qualified entry IDs, not providerId alone, scope works;
-                            // unknown type must not silently become a movie or a series.
-                            MediaDomainMapper.entryId(item)
-                        else -> item
-                    }
-                    val previous = snapshots[key]
-                    val localSnapshot = previous != null && SearchOrigin.LIBRARY in previous.origins && origin != SearchOrigin.LIBRARY
-                    val compatible = previous != null && SearchAggregator.sameWork(previous.item, item)
-                    val old = previous?.item
-                    val merged = if (localSnapshot && compatible && old != null) item.copy(
-                        // Never detach aliases from a licensed catalog's expiry.
-                        aliases = if (old.catalogLicenseExpiresAt == 0L && old.catalogProvider.isBlank())
-                            (item.aliases + old.aliases).distinct() else item.aliases,
-                        isTv = if (!item.mediaTypeKnown && old.catalogLicenseExpiresAt == 0L && old.catalogProvider.isBlank())
-                            old.isTv else item.isTv,
-                        mediaTypeKnown = item.mediaTypeKnown ||
-                            (old.mediaTypeKnown && old.catalogLicenseExpiresAt == 0L && old.catalogProvider.isBlank()),
-                        positionMs = old.positionMs,
-                        durationMs = old.durationMs,
-                        lastEpisode = old.lastEpisode
-                    ) else item
-                    snapshots[key] = Snapshot(merged, previous?.origins.orEmpty() + origin)
+            items.forEachIndexed { index, item ->
+                if ((index and 63) == 0) cancellationCheck()
+                if (!CatalogLicensePolicy.isAvailable(item, nowMs)) return@forEachIndexed
+                // Provider IDs belong to their exact source origin. A refreshed year/season is a
+                // new snapshot, not a second clickable listing.
+                val sourceUrl = item.source?.url?.takeIf(String::isNotBlank)
+                val key: Any = when {
+                    sourceUrl != null && item.id.isNotBlank() -> sourceUrl to item.id
+                    item.source == null && item.id.isNotBlank() ->
+                        // Home and query responses can refresh the same catalog entry's title/year.
+                        // Replace the snapshot without mixing metadata bundles.
+                        // Provider-qualified entry IDs, not providerId alone, scope works; unknown
+                        // type must not silently become a movie or a series.
+                        MediaDomainMapper.entryId(item)
+                    else -> item
                 }
+                val previous = snapshots[key]
+                val localSnapshot = previous != null && SearchOrigin.LIBRARY in previous.origins && origin != SearchOrigin.LIBRARY
+                val compatible = previous != null && SearchAggregator.sameWork(previous.item, item)
+                val old = previous?.item
+                val merged = if (localSnapshot && compatible && old != null) item.copy(
+                    // Never detach aliases from a licensed catalog's expiry.
+                    aliases = if (old.catalogLicenseExpiresAt == 0L && old.catalogProvider.isBlank())
+                        (item.aliases + old.aliases).distinct() else item.aliases,
+                    isTv = if (!item.mediaTypeKnown && old.catalogLicenseExpiresAt == 0L && old.catalogProvider.isBlank())
+                        old.isTv else item.isTv,
+                    mediaTypeKnown = item.mediaTypeKnown ||
+                        (old.mediaTypeKnown && old.catalogLicenseExpiresAt == 0L && old.catalogProvider.isBlank()),
+                    positionMs = old.positionMs,
+                    durationMs = old.durationMs,
+                    lastEpisode = old.lastEpisode
+                ) else item
+                snapshots[key] = Snapshot(merged, previous?.origins.orEmpty() + origin)
+            }
         }
         add(library, SearchOrigin.LIBRARY)
         add(catalog, SearchOrigin.CATALOG)
@@ -302,7 +304,9 @@ object SearchIndex {
         // Punctuation alone is an empty query, rather than an accidental match-all token.
         val phrase = SearchText.compact(query)
         val neutral = filters.isNeutralPresentation
-        return SearchAggregator.searchGroups(origins.keys.toList()).mapNotNull { group ->
+        val groups = SearchAggregator.searchGroups(origins.keys.toList(), cancellationCheck)
+        return groups.mapIndexedNotNull { groupIndex, group ->
+            if ((groupIndex and 31) == 0) cancellationCheck()
             // A library alias and a catalog rating may describe the same safely
             // grouped work. Combine searchable text, never the rating/provenance.
             //
@@ -317,8 +321,9 @@ object SearchIndex {
                     .map(String::trim).filter(String::isNotBlank).distinct(),
                 actors = group.alternatives.flatMap { it.actors }.distinct()
             )
-            val groupRelevance = relevance(searchable, phrase, tokens) ?: return@mapNotNull null
-            val matches = group.alternatives.mapNotNull candidate@ { item ->
+            val groupRelevance = relevance(searchable, phrase, tokens) ?: return@mapIndexedNotNull null
+            val matches = group.alternatives.mapIndexedNotNull candidate@ { candidateIndex, item ->
+                if ((candidateIndex and 63) == 0) cancellationCheck()
                 if (!filters.matches(item, nowMs)) return@candidate null
                 val originBoost = when {
                     origins[item]?.contains(SearchOrigin.LIBRARY) == true -> 30
@@ -341,7 +346,7 @@ object SearchIndex {
             val preferred = (if (neutral) {
                 val clean = matches.filterNot { hasDoubanBadge(it.first) }
                 pick(clean) ?: pick(matches)
-            } else pick(matches)) ?: return@mapNotNull null
+            } else pick(matches)) ?: return@mapIndexedNotNull null
             // Two records, on purpose: `item` is authoritative and keeps every field it arrived
             // with, so opening it or caching it cannot rewrite stored licensing or a rating.
             // `presentation` is the same record minus the badge a neutral search may not show.

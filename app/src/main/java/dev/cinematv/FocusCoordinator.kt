@@ -43,8 +43,14 @@ class FocusCoordinator {
      */
     fun forget(route: String) {
         if (route.isBlank()) return
+        forgetBookmark(route)
+        scrollPositions.keys.removeAll { it.first == route }
+    }
+
+    /** Drop only the last focus choice for a route while retaining its saved scroll offsets. */
+    fun forgetBookmark(route: String) {
+        if (route.isBlank()) return
         routes.remove(route)
         regions.keys.removeAll { it.first == route }
-        scrollPositions.keys.removeAll { it.first == route }
     }
 }

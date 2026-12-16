@@ -61,15 +61,22 @@ object SearchAggregator {
      * 4. remaining contradictions (conflicting provider IDs, known years, types or seasons) split
      *    the bucket with an evidence-derived suffix.
      */
-    fun searchGroups(input: List<MediaItem>): List<SearchResultGroup> {
+    fun searchGroups(
+        input: List<MediaItem>,
+        cancellationCheck: () -> Unit = {},
+    ): List<SearchResultGroup> {
         val byKey = linkedMapOf<String, MutableList<MediaItem>>()
-        input.distinct().forEach { item ->
+        input.distinct().forEachIndexed { index, item ->
+            if ((index and 63) == 0) cancellationCheck()
             val key = SearchGroupIdentity.resolve(item) ?: SearchGroupIdentity.orphanKey(item)
             byKey.getOrPut(key.value) { mutableListOf() }.add(item)
         }
-        return unionTrustedIdBuckets(byKey).flatMap { entries ->
-            val splits = splitConflictingMembers(entries)
-            splits.map { split ->
+        val unioned = unionTrustedIdBuckets(byKey, cancellationCheck)
+        return unioned.flatMapIndexed { bucketIndex, entries ->
+            if ((bucketIndex and 31) == 0) cancellationCheck()
+            val splits = splitConflictingMembers(entries, cancellationCheck)
+            splits.mapIndexed { splitIndex, split ->
+                if ((splitIndex and 31) == 0) cancellationCheck()
                 // Publish the key of the group that actually remains, never the key of the bucket
                 // it was split from: a group must not be named by another group's ID.
                 val canonical = SearchGroupIdentity.canonicalKey(split.members)?.value
@@ -175,6 +182,7 @@ object SearchAggregator {
      */
     private fun unionTrustedIdBuckets(
         buckets: LinkedHashMap<String, MutableList<MediaItem>>,
+        cancellationCheck: () -> Unit,
     ): List<MutableList<MediaItem>> {
         val parent = linkedMapOf<String, String>()
         fun find(start: String): String {
@@ -188,10 +196,12 @@ object SearchAggregator {
             return key
         }
         val keyByTrusted = linkedMapOf<String, String>()
-        buckets.forEach { (key, members) ->
+        buckets.entries.forEachIndexed { bucketIndex, (key, members) ->
+            if ((bucketIndex and 31) == 0) cancellationCheck()
             parent.putIfAbsent(key, key)
-            members.forEach { item ->
-                val trusted = SearchGroupIdentity.trustedKey(item) ?: return@forEach
+            members.forEachIndexed { memberIndex, item ->
+                if ((memberIndex and 63) == 0) cancellationCheck()
+                val trusted = SearchGroupIdentity.trustedKey(item) ?: return@forEachIndexed
                 val owner = keyByTrusted.getOrPut(trusted) { key }
                 if (owner != key) {
                     val rootOwner = find(owner)
@@ -201,7 +211,8 @@ object SearchAggregator {
             }
         }
         val merged = linkedMapOf<String, MutableList<MediaItem>>()
-        buckets.forEach { (key, members) ->
+        buckets.entries.forEachIndexed { bucketIndex, (key, members) ->
+            if ((bucketIndex and 31) == 0) cancellationCheck()
             merged.getOrPut(find(key)) { mutableListOf() }.addAll(members)
         }
         return merged.values.toList()
@@ -243,9 +254,13 @@ object SearchAggregator {
         val signature: String,
     )
 
-    private fun splitConflictingMembers(entries: List<MediaItem>): List<SplitGroup> {
+    private fun splitConflictingMembers(
+        entries: List<MediaItem>,
+        cancellationCheck: () -> Unit,
+    ): List<SplitGroup> {
         val idsByName = linkedMapOf<String, MutableSet<String>>()
-        entries.forEach { item ->
+        entries.forEachIndexed { index, item ->
+            if ((index and 63) == 0) cancellationCheck()
             explicitIds(item).forEach { (namespace, value) ->
                 idsByName.getOrPut(namespace) { linkedSetOf() }.add(value)
             }
@@ -262,7 +277,8 @@ object SearchAggregator {
         }
         val buckets = linkedMapOf<String, MutableList<MediaItem>>()
         val isolatedKeys = mutableSetOf<String>()
-        entries.forEach { item ->
+        entries.forEachIndexed { index, item ->
+            if ((index and 63) == 0) cancellationCheck()
             val ids = explicitIds(item)
             val missingEvidence = conflictingNamespaces.any { ids[it] == null } ||
                 (yearConflicts && !YEAR.matches(item.year.trim())) ||

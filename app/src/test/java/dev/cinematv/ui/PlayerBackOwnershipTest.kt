@@ -19,4 +19,14 @@ class PlayerBackOwnershipTest {
     fun anOrphanReleaseAfterTheGraceAdvancesOnceInsteadOfGoingDead() {
         assertTrue(PlayerBackOwnership.ownsRelease(owned = false, composedForMs = 201))
     }
+
+    @Test
+    fun aCanceledOrphanReleaseNeverAdvancesAfterTheGrace() {
+        assertFalse(PlayerBackOwnership.ownsRelease(owned = false, composedForMs = 500, canceled = true))
+    }
+
+    @Test
+    fun aCanceledOwnedReleaseNeverAdvances() {
+        assertFalse(PlayerBackOwnership.ownsRelease(owned = true, composedForMs = 0, canceled = true))
+    }
 }
