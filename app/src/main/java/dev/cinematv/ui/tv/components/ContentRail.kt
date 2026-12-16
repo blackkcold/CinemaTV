@@ -52,36 +52,43 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
     val effects = LocalTvEffects.current
     val route = model.focusRoute
     val focusOwner = LocalNavigationFocusOwner.current
-    val navigationHasFocus by rememberUpdatedState(LocalNavigationHasFocus.current)
+    val navigationHasFocus = rememberUpdatedState(LocalNavigationHasFocus.current)
     val saved = remember { model.focusCoordinator.restore(model.focusRoute, region) }
     // `presentationKey` is derived only from `MediaItem` constructor fields (id, source url,
     // media type), so an equal list always yields equal keys: caching cannot go stale when the
     // data changes. The list itself stays the cache key, never the rail title or route.
     val itemKeys = remember(items) { items.map { it.presentationKey } }
-    val currentKeys by rememberUpdatedState(itemKeys)
+    val entryTargetKeys = remember(itemKeys, entryRequester != null) {
+        if (entryRequester != null) itemKeys.toHashSet() else emptySet()
+    }
+    val currentKeys = rememberUpdatedState(itemKeys)
     RegisterLazyFocusRegion(model, region, state, itemKeys)
-    var activeKey by remember { mutableStateOf(saved ?: itemKeys.first()) }
-    val traversal = remember(route, region) { RailFocusTraversal(activeKey) }
-    val active = itemKeys.indexOf(activeKey).coerceAtLeast(0)
+    val initialActiveKey = saved ?: itemKeys.first()
+    val activeKey = remember { mutableStateOf(initialActiveKey) }
+    val traversal = remember(route, region) { RailFocusTraversal(initialActiveKey) }
     var movement by remember { mutableStateOf<Job?>(null) }
     val rowVisibility = remember { BringIntoViewRequester() }
-    var rowSize by remember { mutableStateOf(IntSize.Zero) }
-    var focusedKey by remember(route, region) { mutableStateOf<String?>(null) }
-    var visibilityJob by remember { mutableStateOf<Job?>(null) }
-    val railHasFocus = focusedKey != null && focusedKey in itemKeys
+    val rowSize = remember { mutableStateOf(IntSize.Zero) }
+    val focusedKey = remember(route, region) { mutableStateOf<String?>(null) }
+    val visibilityJob = remember { mutableStateOf<Job?>(null) }
+    val railHasFocus by remember(focusedKey, currentKeys) {
+        railMembershipState(focusedKey, currentKeys)
+    }
     fun visibilityTrace(event: String) {
         // Debug-only passive diagnostics. No frame observer, state mutation,
         // focus request, or scroll command is introduced by this trace.
         if (BuildConfig.DEBUG) Log.d("CinemaTVRailVisibility",
             "uptime=${SystemClock.uptimeMillis()} event=$event route=$route currentRoute=${model.focusRoute} " +
-                "region=$region focused=$focusedKey nav=${focusOwner?.hasFocus ?: navigationHasFocus} " +
-                "rowSize=$rowSize requestActive=${visibilityJob?.isActive == true} owner=${focusOwner?.snapshot()}")
+                "region=$region focused=${focusedKey.value} nav=${focusOwner?.hasFocus ?: navigationHasFocus.value} " +
+                "rowSize=${rowSize.value} requestActive=${visibilityJob.value?.isActive == true} owner=${focusOwner?.snapshot()}")
     }
-    LaunchedEffect(route, railHasFocus, effects.reducedMotion, rowSize, navigationHasFocus) {
-        if (railHasFocus && focusedKey != null && focusedKey in currentKeys &&
-            !(focusOwner?.hasFocus ?: navigationHasFocus) && rowSize.height > 0 && model.focusRoute == route) {
+    LaunchedEffect(route, railHasFocus, effects.reducedMotion, rowSize.value, navigationHasFocus.value) {
+        val latestFocusedKey = focusedKey.value
+        val latestKeys = currentKeys.value
+        if (railHasFocus && latestFocusedKey != null && latestFocusedKey in latestKeys &&
+            !(focusOwner?.hasFocus ?: navigationHasFocus.value) && rowSize.value.height > 0 && model.focusRoute == route) {
             val job = currentCoroutineContext().job
-            visibilityJob = job
+            visibilityJob.value = job
             visibilityTrace("request-start")
             try {
                 // The caller modifier is outside LazyRow's horizontal scroller.
@@ -95,12 +102,12 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                 rowVisibility.bringIntoView()
             } finally {
                 visibilityTrace(if (job.isActive) "request-finished" else "request-cancelled")
-                if (visibilityJob === job) visibilityJob = null
+                if (visibilityJob.value === job) visibilityJob.value = null
             }
         }
     }
     fun cancelMovement() {
-        traversal.cancel(activeKey)
+        traversal.cancel(activeKey.value)
         movement?.cancel()
     }
     LaunchedEffect(route, itemKeys) {
@@ -117,38 +124,47 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
         }
         LazyRow(state = state, modifier = Modifier.fillMaxWidth()
                 .bringIntoViewRequester(rowVisibility)
-                .onSizeChanged { rowSize = it }
+                .onSizeChanged { rowSize.value = it }
                 .focusRestorer(),
             contentPadding = PaddingValues(horizontal = layout.gutter, vertical = 15.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             items(items.size, key = { items[it].presentationKey }) { index ->
                 val item = items[index]
+                val itemKey = item.presentationKey
                 val target = rememberFocusTarget(model, region, item.presentationKey)
+                val isEntryTarget = if (entryRequester == null) false else {
+                    remember(itemKey, itemKeys, entryTargetKeys) {
+                        derivedStateOf {
+                            val active = activeKey.value
+                            active == itemKey || (active !in entryTargetKeys && itemKey == itemKeys.firstOrNull())
+                        }
+                    }.value
+                }
                 FocusMediaCard(item, onFocus = {
-                    activeKey = item.presentationKey
+                    activeKey.value = itemKey
                     if (!traversal.requestingFocus) cancelMovement()
                     model.onMediaFocus(item, region, index)
                 }, onClick = { model.open(item) },
                     portrait = portrait, continueWatching = continueWatching,
                     modifier = Modifier.focusRequester(target)
-                        .then(if (entryRequester != null && index == active) Modifier.focusRequester(entryRequester) else Modifier)
+                        .then(if (isEntryTarget && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                         .cancelRelocationOnFocusLoss()
                         .onFocusChanged { focus ->
                             if (focus.isFocused) {
-                                focusedKey = item.presentationKey
+                                focusedKey.value = itemKey
                                 visibilityTrace("focus-enter")
                             }
-                            else if (focusedKey == item.presentationKey) {
-                                focusedKey = null
+                            else if (focusedKey.value == itemKey) {
+                                focusedKey.value = null
                                 visibilityTrace("focus-leave")
                                 // Let this synchronous focus transaction finish:
                                 // a different card in this row still owns the same
                                 // vertical request, but navigation/another row does not.
                                 scope.launch {
                                     yield()
-                                    if (focusedKey == null) {
+                                    if (focusedKey.value == null) {
                                         visibilityTrace("cancel-after-focus-transaction")
-                                        visibilityJob?.cancel()
+                                        visibilityJob.value?.cancel()
                                     }
                                 }
                             }
@@ -161,7 +177,7 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                                 // target exists. Only consume the key when it accepted it.
                                 cancelMovement()
                                 visibilityTrace("vertical-key:${event.key}")
-                                visibilityJob?.cancel()
+                                visibilityJob.value?.cancel()
                                 onVerticalMove?.invoke(if (event.key == Key.DirectionUp) -1 else 1) == true
                             }
                             else if (event.key !in listOf(Key.DirectionLeft, Key.DirectionRight)) {
@@ -169,21 +185,21 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                                 // existing owners, but invalidate an unfinished move.
                                 cancelMovement()
                                 visibilityTrace("cancel-key:${event.key}")
-                                visibilityJob?.cancel()
+                                visibilityJob.value?.cancel()
                                 false
                             }
                             else {
-                                val move = traversal.move(currentKeys, activeKey,
+                                val move = traversal.move(currentKeys.value, activeKey.value,
                                     if (event.key == Key.DirectionRight) 1 else -1)
                                 if (move != null) {
                                     movement?.cancel()
                                     fun ownership() = FocusRestorationGuard(route, model.focusCoordinator.last(route),
-                                        focusOwner, focusOwner?.hasFocus ?: navigationHasFocus)
+                                        focusOwner, focusOwner?.hasFocus ?: navigationHasFocus.value)
                                     var guard = ownership()
                                     val isCurrent = {
-                                        traversal.isCurrent(move, currentKeys) &&
+                                        traversal.isCurrent(move, currentKeys.value) &&
                                             guard.isCurrent(model.focusRoute, model.focusCoordinator.last(route),
-                                                focusOwner?.hasFocus ?: navigationHasFocus)
+                                                focusOwner?.hasFocus ?: navigationHasFocus.value)
                                     }
                                     val request = {
                                         if (!isCurrent()) false else traversal.requestFocus {
@@ -196,13 +212,13 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                                     // The native event transfers attached focus now, before
                                     // launching a coroutine or awaiting animation/frames.
                                     val transferred = request()
-                                    if (transferred && !needsScroll) traversal.finish(move, activeKey)
+                                    if (transferred && !needsScroll) traversal.finish(move, activeKey.value)
                                     else movement = scope.launch {
                                         try {
                                             coroutineScope {
                                                 val scroll = if (needsScroll) launch {
                                                     if (isCurrent()) {
-                                                        val anchor = currentKeys.indexOf(move.anchorKey)
+                                                        val anchor = currentKeys.value.indexOf(move.anchorKey)
                                                         if (anchor >= 0) {
                                                             if (effects.reducedMotion) state.scrollToItem(anchor)
                                                             else state.animateScrollToItem(anchor)
@@ -218,7 +234,7 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                                                     }
                                                 } finally { scroll?.cancel() }
                                             }
-                                        } finally { traversal.finish(move, activeKey) }
+                                        } finally { traversal.finish(move, activeKey.value) }
                                     }
                                 }
                                 true
@@ -228,3 +244,8 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
         }
     }
 }
+
+
+/** Changes only when focus enters or leaves this rail, not while moving inside it. */
+internal fun railMembershipState(focusedKey: State<String?>, currentKeys: State<List<String>>): State<Boolean> =
+    derivedStateOf { focusedKey.value?.let { it in currentKeys.value } == true }
