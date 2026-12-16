@@ -1,9 +1,11 @@
 # CinemaTV release acceptance scope
 
-Status: **v0.11.0 stable released with the evidence and limits below.**
-Dev **0.11.0-dev.1 / code 20** is the latest published prerelease with its scoped
-acceptance below. The stable feed was refreshed for 0.11.0 and expires on
-2026-12-10 06:43:54 UTC. channel-dev has not been published. Dev11 remains unpublished.
+Status: **Stable v0.11.0 / code 21 is the latest published Stable release.**
+The latest published Dev is **v0.13.0-dev.2 / code 24**. Its feed is public through
+2026-12-23 02:08:45 UTC. The Stable v0.11.0 feed expired on 2026-12-10 06:43:54 UTC.
+Stable **v0.11.1 / code 25** is being prepared; its candidate package, acceptance
+evidence and refreshed Stable feed are not public yet. Dev codes 22 and 23 were
+consumed by unpublished candidates and must not be reused. Dev11 remains unpublished.
 Stable and main contain no personal-account module.
 This is not physical Android TV, codec/HDR or hardware-performance certification.
 A stable channel label does not mean every possible device or workflow was tested.
@@ -36,6 +38,24 @@ A stable channel label does not mean every possible device or workflow was teste
 | Stable final signed SHA-256 (0.8.0) | `5bf5d7ff746ccde281286365e138d12050a67d8ad23d5893b3570b6127607236` |
 | Unpublished acceptance target | `0.8.0-dev.1`, code `11`; not a download/release |
 | Unpublished dev target signed SHA-256 | `1bd9f3f6fb28d7d9c62fb14bfa79682e5a0c6213e79081a132298c1063249262` |
+
+## Stable 0.11.1 candidate (in preparation)
+
+| Item | Planned value |
+|---|---|
+| Version | `0.11.1`, code `25`, channel `stable` |
+| Base | A reviewed short-lived release branch derived from `main`; no full-branch merge from `dev-compose` |
+| Current public upgrade source | Stable `0.11.0` / code `21`, signed APK SHA-256 `e3a6f905d86e75a8ef9472b160658ef7a6f3205ad20a07ca71cf0e6d8d5f055e` |
+| Previous APK | Stable `0.11.0` / code `21`; 62,949,011 bytes; SHA-256 `e3a6f905d86e75a8ef9472b160658ef7a6f3205ad20a07ca71cf0e6d8d5f055e` matches the public Release asset digest |
+| Current Dev ledger | `0.13.0-dev.2` / code `24`; codes 22 and 23 stay consumed and unpublished |
+| Selected code changes | Rail focus isolation; avoid treating poster 0 as adjacent artwork when focus has no matching item; localize player time/progress refresh; skip two focus-restore frames only for an already fully visible non-navigation hero target; retain at most two detail snapshots |
+| Candidate and final hashes | Pending exact-source CI and external signing; do not substitute a PR merge-ref artifact |
+| Stable feed | Preserve the existing `channel-stable/update.json` before publishing a replacement. Do not modify `channel-dev` |
+| Device acceptance | The baseline owner will record same-signature upgrade results against the final signed code25 APK |
+
+Only an exact, clean candidate with passing required CI and a signed manifest may be
+promoted. Until then, code25 is a reservation, not an installable download or an
+active update target.
 
 ## Release provenance (required before publication)
 

@@ -2,16 +2,16 @@
 
 ## 下载与兼容性
 
-- 下载 [v0.11.0 Stable](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0)（code 21），或选择 [v0.11.0-dev.1 Dev](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0-dev.1)（code 20）。核对对应 Release 的 APK SHA-256 与生产证书指纹。历史 v0.7 预览和截图仍保留原版本归属。
+- 下载 [v0.11.0 Stable](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0)（code 21），或选择最新的 [v0.13.0-dev.2 Dev](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2)（code 24）。核对对应 Release 的 APK SHA-256 与生产证书指纹。Stable v0.11.1/code25 正在准备，签名包和更新清单发布前不可作为下载或升级目标。历史 v0.7 预览和截图仍保留原版本归属。
 - 同一 APK 支持 Android TV / Google TV 和 Android 手机；最低 Android 8.0（API 26），包名 `dev.cinematv`。
 - 本次stable APK使用固定生产签名。旧调试预览的签名可能不同，不能保证从旧预览覆盖安装到正式包。
 - 出现 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 时请停止安装，不要为了消除报错直接卸载。卸载会删除本地设置、收藏、片库和观看进度；当前没有通用导出恢复或跨设备同步。
 
 ### 发布通道与升级边界
 
-已公开 Stable `0.11.0 / code 21` 与 Dev `0.11.0-dev.1 / code 20` APK。Stable 更新清单已为 0.11.0 刷新，有效期至 2026年12月10日06:43:54 UTC；过期仅阻止获取更新，不影响已安装 APK 使用。Dev 暂需手动下载，channel-dev 尚未公开。两者包含订阅设置与显式检查/下载更新功能，但 APK 或 feed 发布不代表生产安装全链路通过。两条线（`dev-compose` 与 `main`）都不包含豆瓣个人账号模块（已移除）。
+当前公开 Stable 为 `0.11.0 / code 21`，最新 Dev 为 `0.13.0-dev.2 / code 24`。Stable 清单仍指向 0.11.0，有效期至 2026年12月10日06:43:54 UTC，现已过期；这只会阻止获取更新，不影响已安装 APK 使用。Dev APK 和 `channel-dev` 清单已公开，Dev 清单有效至 2026年12月23日10:08:45（北京时间）。Stable `0.11.1 / code 25` 正在准备，发布前不是可用下载或升级目标。两者包含订阅设置与显式检查/下载更新功能，但 APK 或 feed 发布不代表生产安装全链路通过。两条线（`dev-compose` 与 `main`）都不包含豆瓣个人账号模块（已移除）。
 
-两通道同包名、同证书，不能并排安装。订阅选择不等于已安装通道，只有实际升级后才改变安装版本及图标。只接受更大的 versionCode：当前 Stable code 21 高于 Dev code 20，从 Dev 可升级到 Stable 21；反向从 Stable 21 降回 Dev 20 需要等待更高的 Dev code（22 已预留），不要为切换渠道先卸载。
+两通道同包名、同证书，不能并排安装。订阅选择不等于已安装通道，只有实际升级后才改变安装版本及图标。只接受更大的 versionCode：当前 Dev code 24 不能直接降回 Stable code 21。待 Stable `0.11.1 / code 25` 正式发布后，可从 Dev 24 向前升级；反向切换仍需等待更高 code 的 Dev 包。code22 与 code23 已消费但未发布，不得复用。不要为切换渠道先卸载。
 
 Stable 未明确保存渠道选择时，升级 Dev 后默认渠道变为 Dev。已验证的是在 Dev 内明确选择 Stable 后重启保留，不是升级前明确偏好的迁移，也不代表所有设置或数据兼容。
 

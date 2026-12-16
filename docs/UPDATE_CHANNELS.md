@@ -1,20 +1,23 @@
 # Stable / dev updates
 
-Published APKs are [stable **0.11.0 / code 21**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0)
-and [dev **0.11.0-dev.1 / code 20**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0-dev.1).
+The latest public APKs are [Stable **0.11.0 / code 21**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0)
+and [Dev **0.13.0-dev.2 / code 24**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2).
+The Dev APK is [available here](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.2/CinemaTV-0.13.0-dev.2-code24-dev.apk),
+63,178,387 bytes, SHA-256 `26d864760cd20295ab1649930856032d732a0ad03fcc5d5391735d5d4c94ec2a`.
 Both use the public identity in `release/signing-identity.json`; private signing
-material remains outside GitHub. The stable feed is public and was re-signed for
-0.11.0; it expires on 2026-12-10 06:43:54 UTC.
-The Dev channel requires a manual APK download because channel-dev has not been published.
+material remains outside GitHub. The stable feed is public, but its 0.11.0 manifest
+expired on 2026-12-10 06:43:54 UTC. The Dev feed is public and valid through
+2026-12-23 02:08:45 UTC.
+Stable **0.11.1 / code 25** is being prepared; its package and refreshed Stable feed
+are not published yet.
 Neither line contains the personal-account experiment (removed by `95376a5`); the
 anonymous public-list channel and the diagnostic log ship in both.
 This release APK explicitly enables user-initiated update checks. Ordinary builds
 still default to disabled network updates, and debug APKs always disable them.
 
 APK publication and active feed verification are separate records. Verify each
-endpoint and manifest expiry before describing its feed as live. The
-final production APKs have not yet completed a remote feed/download/installer
-end-to-end acceptance run. Existing preview pipelines remain unchanged. The
+endpoint and manifest expiry before describing its feed as live. Final production
+APK and installer acceptance are tracked separately for every release. Existing preview pipelines remain unchanged. The
 obsolete production workflow is a fail-closed notice with no signing-secret
 references or publication permissions.
 
@@ -93,9 +96,9 @@ The public stable manifest expires at **2026-12-10 06:43:54 UTC**. Its exact
 payload-byte signature and publicly downloaded bytes were independently verified;
 the live `channel-stable/update.json` is 1,933 bytes with SHA-256
 `02cd42989fe1af76db03cec2b6abf5bc78c682bf57c7f901fac6806d831b53a4`.
-The prepared Dev manifest is not public and has no active feed validity period
-to report. Expiry blocks obtaining updates from a manifest, not use of an already
-installed APK; remote retrieval checks are not the final-APK installer workflow.
+The Dev code24 manifest is public through **2026-12-23 02:08:45 UTC**. Expiry blocks
+obtaining updates from a manifest, not use of an already installed APK; remote
+retrieval checks are not the final-APK installer workflow.
 
 Expired feeds need a newly signed manifest, even if the latest APK is unchanged.
 First-ever install still needs an independently verified download and certificate.
@@ -246,30 +249,41 @@ export/import migration needs to exist before offering a data-preserving move.
 
 ## Public unsigned candidate transfer
 
-The following is the candidate path used for the published stable 0.11.0 and dev
-0.11.0-dev.1 builds. Earlier Dev12 was built separately with the account-candidate
-workflow; that module has since been removed, and no account candidate path is
-current.
+The following is the candidate path for Stable 0.11.1 and the legacy Dev-channel
+safety fixture exercised from this stable line. The current published Dev release
+is 0.13.0-dev.2 / code 24 from `dev-compose`; the fixture below is not that release
+and must never be signed or published. Earlier Dev12 was built separately with the
+account-candidate workflow; that module has since been removed.
 
 `build-unsigned-candidate.sh` supports these two entries in one global
 versionCode sequence:
 
 | Invocation | Channel | Version | Code | Output | Published |
 |---|---|---|---|---|---|
-| no argument (unchanged default), or `stable` | stable | `0.11.0` | `21` | `candidate/` | yes, `v0.11.0` |
-| `dev` | dev | `0.11.0-dev.1` | `20` | `candidate-dev/` | yes, `v0.11.0-dev.1` |
+| no argument (unchanged default), or `stable` | stable | `0.11.1` | `25` | `candidate/` | candidate only; publish after acceptance |
+| `dev` | dev safety fixture | `0.11.0-dev.1` | `20` | `candidate-dev/` | no; legacy test artifact only |
 
-The stable candidate is built from `main`, which carries the accepted `dev-compose`
-payload. The personal-account module was removed from both lines by `95376a5`; the
-Gradle stable guard remains as a regression fence even though those paths are absent. Codes 10 (`v0.8.0`), 12 (`v0.8.0-dev.2`), 13 (the archived TV Web build),
+The Stable candidate is built from a reviewed short-lived branch derived from
+`main`; it includes only explicitly accepted cherry-picks and never merges the
+development branch. The personal-account module was removed from both lines by
+`95376a5`; the Gradle stable guard remains as a regression fence even though those
+paths are absent. Codes 10 (`v0.8.0`), 12 (`v0.8.0-dev.2`), 13 (the archived TV Web build),
 14 (`v0.9.0-dev.2`), 15 (`v0.9.0-dev.3`), 16 (`v0.9.0`), 17 (`v0.9.0-dev.4`),
-18 (`v0.9.0-dev.5`), 19 (`v0.10.0`), 20 (`v0.11.0-dev.1`) and 21 (`v0.11.0`) are
-public. Code 21 is the highest published stable build and code 20 the highest
-published Dev build. 22 is reserved for the next Dev candidate; no other candidate
-may reuse it.
+18 (`v0.9.0-dev.5`), 19 (`v0.10.0`), 20 (`v0.11.0-dev.1`), 21 (`v0.11.0`) and
+24 (`v0.13.0-dev.2`) have public release records. Codes 22 (`v0.12.0-dev.1`) and
+23 (`v0.13.0-dev.1`) were consumed by unpublished Dev candidates and must not be
+reused. Code 25 is reserved for Stable `0.11.1`; it is not an installable package
+until the exact candidate is accepted and published. The `dev` invocation above
+exists only to keep the stable-line channel-safety fixture; it is not a new Dev
+version reservation.
 
-The dedicated stable and dev CI jobs check out the exact workflow SHA (the tested
-merge commit on a PR), not a moving branch. Each builds release bytes with the
+The dedicated stable and dev CI jobs check out the exact workflow SHA, not a moving
+branch. PR-generated unsigned artifacts are validation outputs only: their
+`sourceCommit` may be the synthetic PR merge ref and they must not be signed. For a
+release candidate, dispatch this same workflow on the reviewed stable branch's
+actual head and retain that receipt. After the normal PR merge, provenance must
+confirm the tested source is an ancestor of the release tag and that the recorded
+`app/src`, `backdrop/src` and build configuration trees match. Each candidate builds release bytes with the
 updater enabled and explicit `cinematvUnsignedCandidate=true`. This mode rejects
 every signing credential and outputs an unsigned, non-installable artifact labeled
 **NOT FOR INSTALLATION**. Its receipt records source commit/tree, originating PR

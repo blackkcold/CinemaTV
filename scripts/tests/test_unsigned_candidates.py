@@ -127,13 +127,13 @@ print((pathlib.Path(os.environ['ANDROID_HOME']) / 'manifest.xml').read_text())
                          '-PcinematvUpdatesEnabled=true', ':app:testReleaseUnitTest', ':app:lintRelease']:
             self.assertIn(expected, build_args)
 
-    def test_default_stable_reservation_and_receipt_remain_compatible(self):
-        self.check_candidate([], 'stable', 21, '0.11.0', 'candidate')
+    def test_default_stable_candidate_uses_the_next_global_code(self):
+        self.check_candidate([], 'stable', 25, '0.11.1', 'candidate')
 
     def test_explicit_stable_reservation(self):
-        self.check_candidate(['stable'], 'stable', 21, '0.11.0', 'candidate')
+        self.check_candidate(['stable'], 'stable', 25, '0.11.1', 'candidate')
 
-    def test_dev_reservation_and_provenance(self):
+    def test_legacy_dev_safety_fixture_keeps_its_non_release_metadata(self):
         self.check_candidate(['dev'], 'dev', 20, '0.11.0-dev.1', 'candidate-dev')
 
     def test_invalid_arguments_reject_before_build(self):
