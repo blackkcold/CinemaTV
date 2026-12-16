@@ -52,7 +52,7 @@ class ReleaseDocsTest(unittest.TestCase):
     def test_stable_candidate_reserves_code25_without_claiming_publication(self):
         checklist = self.read('docs/RELEASE_CHECKLIST.md')
         for value in ('0.11.1', 'code `25`', '0.13.0-dev.2', 'code `24`',
-                      'code `21`', 'code 22', 'code 23',
+                      'code `21`', 'codes 22 and 23',
                       'e3a6f905d86e75a8ef9472b160658ef7a6f3205ad20a07ca71cf0e6d8d5f055e'):
             self.assertIn(value, checklist)
         readme = self.read('README.md')
