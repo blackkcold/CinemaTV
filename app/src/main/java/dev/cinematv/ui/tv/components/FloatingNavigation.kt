@@ -31,6 +31,8 @@ import dev.cinematv.CinemaViewModel
 import dev.cinematv.Page
 import dev.cinematv.ui.icons.CinemaSymbol
 import dev.cinematv.ui.shared.CinemaBrandStartup
+import dev.cinematv.ui.shared.openSettingsTask
+import dev.cinematv.domain.navigation.SettingsTarget
 import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 import dev.cinematv.ui.typography.CinemaTvText as Text
@@ -42,7 +44,6 @@ private val MAIN_TABS = listOf("精选" to Page.HOME, "电影" to Page.MOVIES, "
 private val NAV_ICONS = listOf(
     Triple("搜索", CinemaSymbol.Search, Page.SEARCH),
     Triple("片库", CinemaSymbol.Library, Page.LIBRARY),
-    Triple("设置", CinemaSymbol.Settings, Page.SETTINGS),
 )
 
 @Composable
@@ -61,8 +62,9 @@ fun FloatingNavigation(model: CinemaViewModel, onFocusWithin: (Boolean) -> Unit,
         .focusGroup(),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         CinemaBrandStartup(Modifier.width(120.dp).height(29.dp))
+        NavSettingsAction(model)
         MainNavigationTabs(model)
-        Row(Modifier.width(136.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.width(84.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             NAV_ICONS.forEach { (label, symbol, destination) ->
                 NavIcon(label, symbol, model, destination)
             }
@@ -130,5 +132,26 @@ private fun NavIcon(label: String, icon: CinemaSymbol, model: CinemaViewModel, d
             .then(if (selected) Modifier.focusRequester(navigation) else Modifier)
             .focusProperties { canFocus = true; down = content }, selected = selected, icon = icon,
             role = TvGlassRole.NAVIGATION) { model.navigate(destination) }
+    }
+}
+
+
+@Composable
+private fun NavSettingsAction(model: CinemaViewModel) {
+    val selected = model.page == Page.SETTINGS
+    val navigation = LocalNavigationFocus.current
+    val content = LocalContentFocus.current
+    GlassAction(
+        "\u8bbe\u7f6e",
+        Modifier.width(82.dp).height(39.dp)
+            .semantics { contentDescription = "打开设置" }
+            .then(if (selected) Modifier.focusRequester(navigation) else Modifier)
+            .focusProperties { canFocus = true; down = content }
+            .testTag("tv-settings-action"),
+        selected = selected,
+        icon = CinemaSymbol.Settings,
+        role = TvGlassRole.NAVIGATION
+    ) {
+        model.openSettingsTask(SettingsTarget.SERVER_CONNECTION)
     }
 }

@@ -1,9 +1,12 @@
 package dev.cinematv
 
+import android.content.Context
 import android.os.Bundle
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -16,17 +19,29 @@ import dev.cinematv.ui.typography.LocalCinemaNoto
 import dev.cinematv.ui.typography.NotoRegion
 import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
+import dev.cinematv.data.LibreTvRepository
+import dev.cinematv.data.library.LocalMediaLibrary
 import dev.cinematv.ui.tv.TvRootApp
 
 /** Non-exported debug-only host. Fixtures live exclusively in androidTest. */
 class TvTestActivity : ComponentActivity() {
-    val model: CinemaViewModel by viewModels()
+    private val modelFactory = object : ViewModelProvider.Factory {
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            require(modelClass.isAssignableFrom(CinemaViewModel::class.java))
+            val library = libraryFactoryForTest?.invoke(applicationContext)
+            val repository = library?.let { LibreTvRepository(application, it) } ?: LibreTvRepository(application)
+            @Suppress("UNCHECKED_CAST")
+            return CinemaViewModel(application, repository) as T
+        }
+    }
+    val model: CinemaViewModel by viewModels { modelFactory }
     @Volatile var decodedScene: String? = null
     @Volatile var bundledFontsReady = false
     @Volatile var fontLoadFailures: Set<String> = emptySet()
     // Optional configuration injection, without replacing the root or choosing
     // focus. The default preserves the original platform Density instance.
     var testFontScaleOverride by mutableStateOf<Float?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         dev.cinematv.diagnostics.DiagnosticLog.install(this)
@@ -49,5 +64,10 @@ class TvTestActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    companion object {
+        /** Optional per-test injection; null leaves unrelated UI lanes on the persistent library. */
+        @Volatile internal var libraryFactoryForTest: ((Context) -> LocalMediaLibrary)? = null
     }
 }

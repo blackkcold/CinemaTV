@@ -57,6 +57,7 @@ class ContentRailTraversalTest {
     private val top = FocusRequester()
     private val bottom = FocusRequester()
     private val destination = FocusRequester()
+    private val continueMode = mutableStateOf(false)
     private val original = (0..23).map { index ->
         MediaItem("rail-$index", "Rail movie $index", poster = "android.resource://dev.cinematv/${R.drawable.qa_poster}",
             backdrop = "android.resource://dev.cinematv/${R.drawable.qa_scene_warm}", year = "2026")
@@ -100,7 +101,8 @@ class ContentRailTraversalTest {
                             .onFocusChanged { owner.update(it.isFocused); navFocused = it.isFocused }, onClick = {})
                     }
                     if (model.page == Page.HOME) {
-                        ContentRail("Traversal", items.value, model, portrait = true, entryRequester = entry)
+                        ContentRail("Traversal", items.value, model, portrait = true,
+                            continueWatching = continueMode.value, entryRequester = entry)
                         GlassAction("Other control", Modifier.fillMaxWidth().height(44.dp).testTag("bottom")
                             .focusRequester(bottom).focusProperties { up = entry }, onClick = {})
                     } else {
@@ -141,6 +143,23 @@ class ContentRailTraversalTest {
             assertEquals(original[index + 1].presentationKey, focusedKey())
             assertEquals("Visible focus must not wait for a Compose frame", time, rule.mainClock.currentTime)
         }
+        // Keep the no-frame contract for the ordinary 24-card rail above. Switching
+        // the same focused rail into Continue mode now allows one Compose frame to
+        // mount only the active card's real details action.
+        rule.runOnUiThread { continueMode.value = true }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        assertContinueDetailsOnly(3)
+        key(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithTag("continue-details-3").assertIsFocused()
+        key(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        card(3).assertIsFocused()
+        key(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithTag("continue-details-3").assertIsFocused()
+        key(AndroidKeyEvent.KEYCODE_DPAD_CENTER)
+        rule.waitUntil(5_000) {
+            model.page == Page.DETAIL && model.selected?.presentationKey == original[3].presentationKey
+        }
     }
 
     @Test fun horizontalFocusKeepsRailTitleStableAndEntryRequestTracksActiveKey() {
@@ -153,12 +172,14 @@ class ContentRailTraversalTest {
             rule.onNodeWithText("Traversal").assertExists()
         }
 
+        // Exercise the actual vertical route back into the rail. The entry requester
+        // must now point at the last focused logical key rather than the first card.
         key(AndroidKeyEvent.KEYCODE_DPAD_UP)
         rule.onNodeWithTag("top").assertIsFocused()
         key(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
         card(2).assertIsFocused()
 
-        // If the logical target disappears, entry falls back to the first current card.
+        // If that logical key disappears, preserve the existing first-item fallback.
         key(AndroidKeyEvent.KEYCODE_DPAD_UP)
         rule.onNodeWithTag("top").assertIsFocused()
         rule.runOnUiThread {
@@ -187,14 +208,14 @@ class ContentRailTraversalTest {
 
         rule.runOnIdle { focusedKey.value = "second" }
         rule.waitForIdle()
-        assertEquals("Moving between keys in the same rail must not invalidate its observer.",
+        assertEquals("Moving between keys in the same rail must not invalidate its visibility observer.",
             initialCompositions, compositions.get())
         rule.onNodeWithText("rail focused").assertExists()
 
         rule.runOnIdle { currentKeys.value = listOf("first") }
         rule.waitForIdle()
         val afterKeyRemoval = compositions.get()
-        assertTrue("Removing the focused key from this rail must invalidate its observer.",
+        assertTrue("Removing the focused key from this rail must invalidate its visibility observer.",
             afterKeyRemoval > initialCompositions)
         rule.onNodeWithText("outside rail").assertExists()
 
@@ -209,6 +230,13 @@ class ContentRailTraversalTest {
         rule.waitForIdle()
         assertTrue("Leaving the rail must update its visibility observer.", compositions.get() > afterKeyRestore)
         rule.onNodeWithText("outside rail").assertExists()
+    }
+
+    private fun assertContinueDetailsOnly(focusedIndex: Int) {
+        repeat(4) { index ->
+            val action = rule.onNodeWithTag("continue-details-$index")
+            if (index == focusedIndex) action.assertExists() else action.assertDoesNotExist()
+        }
     }
 
     @Test fun crossingViewportKeepsSmoothScrollAndFocusesTheExactStableKey() {

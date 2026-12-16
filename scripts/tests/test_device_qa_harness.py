@@ -56,11 +56,11 @@ class DeviceMatrixTest(unittest.TestCase):
             {"name": 'phone', "target": 'google_apis', "api": 30, "size": '1080x1920', "density": 420,
              "classes": 'dev.cinematv.MobileNavigationSmokeTest,dev.cinematv.OfficialLibreTvPlaybackAcceptanceTest,dev.cinematv.MobilePlaybackSmokeTest,dev.cinematv.data.LocalMediaLibraryTest,dev.cinematv.data.LocalWorkAssociationPersistenceTest,dev.cinematv.data.RepositoryContractTest,dev.cinematv.data.LibreTvProtocolTest,dev.cinematv.MobileWorkNavigationTest,dev.cinematv.MobileManualWorkAssociationTest,dev.cinematv.MobileLibraryCatalogControlsTest,dev.cinematv.MobileRecommendationDashboardTest,dev.cinematv.MobileGlassButtonTest,dev.cinematv.CinemaBrandStartupTest,dev.cinematv.ui.typography.NotoFontsDeviceTest'},
             {"name": 'tv1080', "target": 'default', "api": 33, "size": '1920x1080', "density": 320,
-             "classes": 'dev.cinematv.TvUiRegressionTest,dev.cinematv.OfficialLibreTvPlaybackAcceptanceTest,dev.cinematv.TvWorkNavigationTest,dev.cinematv.TvManualWorkAssociationTest,dev.cinematv.TvLibraryCatalogControlsTest,dev.cinematv.TvRecommendationDashboardTest,dev.cinematv.GlassMaterialSmokeTest,dev.cinematv.ui.typography.NotoFontsDeviceTest,dev.cinematv.FocusMediaCardMotionTest,dev.cinematv.InterruptedFocusRestorationTest,dev.cinematv.GlassActionLayoutTest,dev.cinematv.ContentRailTraversalTest,dev.cinematv.ContentRailVisibilityTest,dev.cinematv.FocusBoundRelocationTest,dev.cinematv.TvPageStateTest'},
+             "classes": 'dev.cinematv.TvUiRegressionTest,dev.cinematv.TvSettingsNavigationTest,dev.cinematv.TvPlaybackPreflightUiTest,dev.cinematv.OfficialLibreTvPlaybackAcceptanceTest,dev.cinematv.TvWorkNavigationTest,dev.cinematv.TvManualWorkAssociationTest,dev.cinematv.TvLibraryCatalogControlsTest,dev.cinematv.TvRecommendationDashboardTest,dev.cinematv.GlassMaterialSmokeTest,dev.cinematv.ui.typography.NotoFontsDeviceTest,dev.cinematv.FocusMediaCardMotionTest,dev.cinematv.InterruptedFocusRestorationTest,dev.cinematv.GlassActionLayoutTest,dev.cinematv.ContentRailTraversalTest,dev.cinematv.ContentRailVisibilityTest,dev.cinematv.FocusBoundRelocationTest,dev.cinematv.TvPageStateTest,dev.cinematv.TvHomeExitWindowTest,dev.cinematv.LibraryHistoryUiTest'},
             {"name": 'tv4k', "target": 'default', "api": 33, "size": '3840x2160', "density": 640,
-             "classes": 'dev.cinematv.TvUiRegressionTest,dev.cinematv.TvWorkNavigationTest,dev.cinematv.TvManualWorkAssociationTest,dev.cinematv.TvLibraryCatalogControlsTest,dev.cinematv.TvRecommendationDashboardTest,dev.cinematv.GlassMaterialSmokeTest,dev.cinematv.ui.typography.NotoFontsDeviceTest,dev.cinematv.TvPageStateTest'},
+             "classes": 'dev.cinematv.TvUiRegressionTest,dev.cinematv.TvSettingsNavigationTest,dev.cinematv.TvPlaybackPreflightUiTest,dev.cinematv.TvWorkNavigationTest,dev.cinematv.TvManualWorkAssociationTest,dev.cinematv.TvLibraryCatalogControlsTest,dev.cinematv.TvRecommendationDashboardTest,dev.cinematv.GlassMaterialSmokeTest,dev.cinematv.ui.typography.NotoFontsDeviceTest,dev.cinematv.TvPageStateTest'},
             {"name": 'tvNative', "target": 'google-tv', "api": 33, "size": '1920x1080', "density": 320,
-             "classes": 'dev.cinematv.TvLaunchSmokeTest,dev.cinematv.MainActivityPathSmokeTest,dev.cinematv.TvRouteBackTest,dev.cinematv.TvImeBackTest,dev.cinematv.TvPlayerBackLadderTest,dev.cinematv.ui.TvPlayerProgressCompositionTest,dev.cinematv.TvFocusReturnTest,dev.cinematv.TvStatusDialogTest,dev.cinematv.playback.NativePlaybackSessionTest,dev.cinematv.SourceSubscriptionsUiTest#nativeTvRemoteCanReadLongPreviewAndFailedRefreshKeepsImportedSources,dev.cinematv.GlassMaterialSmokeTest'},
+             "classes": 'dev.cinematv.TvLaunchSmokeTest,dev.cinematv.MainActivityPathSmokeTest,dev.cinematv.TvSettingsNavigationTest,dev.cinematv.TvPlaybackPreflightUiTest,dev.cinematv.TvRouteBackTest,dev.cinematv.TvImeBackTest,dev.cinematv.TvPlayerBackLadderTest,dev.cinematv.ui.TvPlayerProgressCompositionTest,dev.cinematv.TvStatusDialogTest,dev.cinematv.playback.NativePlaybackSessionTest,dev.cinematv.SourceSubscriptionsUiTest#nativeTvRemoteCanReadLongPreviewAndFailedRefreshKeepsImportedSources,dev.cinematv.GlassMaterialSmokeTest'},
             {"name": 'tv29', "target": 'default', "api": 29, "size": '1920x1080', "density": 320,
              "classes": 'dev.cinematv.GlassMaterialSmokeTest,dev.cinematv.TvFieldChipTest,dev.cinematv.ui.typography.NotoFontsDeviceTest'},
             {"name": 'tv31', "target": 'default', "api": 31, "size": '1920x1080', "density": 320,
@@ -228,7 +228,8 @@ if name == "ps":
 class DeviceRunnerTest(unittest.TestCase):
     def run_harness(self, *, gradle=0, evidence=0, goldens=0, setup=0, setup_command="size",
                     diagnostics=0, tv=False, four_k=False, exported=False, device_evidence=False,
-                    real_timeout=False, window=None, conflict_evidence=False, official=None, viewport=None):
+                    real_timeout=False, window=None, conflict_evidence=False, official=None, viewport=None,
+                    target=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             binaries = root / "bin"
@@ -256,6 +257,8 @@ class DeviceRunnerTest(unittest.TestCase):
                        MOCK_DEVICE_EVIDENCE=str(int(device_evidence)),
                        MOCK_REAL_TIMEOUT=str(int(real_timeout)),
                        MOCK_CONFLICT_EVIDENCE=str(int(conflict_evidence)))
+            if target is not None:
+                env["CINEMA_TARGET"] = target
             if window is not None:
                 env["MOCK_WINDOW"] = window
             classes = "dev.cinematv.TvUiRegressionTest" if tv else "dev.cinematv.MobileNavigationSmokeTest"
@@ -453,15 +456,55 @@ class DeviceRunnerTest(unittest.TestCase):
             "-Pandroid.testInstrumentationRunnerArguments.class=dev.cinematv.MobileNavigationSmokeTest",
         ]])
 
-    def test_only_4k_receives_forty_minute_instrumentation_budget(self):
-        for viewport, tv, expected in (("1080x1920", False, "12m"), ("1920x1080", True, "12m"),
-                                       ("1920x1080", False, "12m"), ("3840x2160", True, "40m")):
-            with self.subTest(viewport=viewport, tv=tv):
-                code, _, _, _ = self.run_harness(viewport=viewport, tv=tv)
+    def test_extended_instrumentation_budget_is_scoped_to_4k_and_tv1080_targets(self):
+        cases = (("1080x1920", False, "phone", "12m"),
+                 ("1920x1080", True, "tv1080", "22m"),
+                 ("1920x1080", True, "tvNative", "12m"),
+                 ("1920x1080", False, "tv29", "12m"),
+                 ("3840x2160", True, "tv4k", "40m"))
+        for viewport, tv, target, expected in cases:
+            with self.subTest(viewport=viewport, tv=tv, target=target):
+                code, _, _, _ = self.run_harness(viewport=viewport, tv=tv, target=target,
+                                                 four_k=target == "tv4k")
                 self.assertEqual(code, 0)
                 invocation = [args for args in self.calls["timeout"] if "gradle" in args]
                 self.assertEqual(len(invocation), 1)
                 self.assertEqual(invocation[0][:4], ["--signal=TERM", "--kill-after=30s", expected, "gradle"])
+
+    def test_tv1080_budget_retains_failure_and_real_timeout_propagation(self):
+        for status, real_timeout in ((7, False), (124, True)):
+            with self.subTest(status=status, real_timeout=real_timeout):
+                code, stages, diagnostics, _ = self.run_harness(
+                    gradle=0 if real_timeout else status, real_timeout=real_timeout,
+                    tv=True, target="tv1080")
+                self.assertEqual(code, status)
+                self.assertIn(f"instrumentation\t{status}\t", stages)
+                self.assertIn(f"device-total\t{status}\t", stages)
+                self.assertNotIn("goldens\t", stages)
+                self.assertTrue(diagnostics)
+                self.assertIn("live-log-stopped", self.files)
+                invocation = [args for args in self.calls["timeout"] if "gradle" in args]
+                self.assertEqual(invocation[0][:4], ["--signal=TERM", "--kill-after=30s", "22m", "gradle"])
+
+    def test_tv1080_trace_and_heartbeat_cover_official_stage_and_summaries(self):
+        code, stages, _, _ = self.run_harness(tv=True, target="tv1080", official=0)
+        self.assertEqual(code, 0)
+        self.assertIn("instrumentation\t0\t", stages)
+        self.assertIn("official-instrumentation\t0\t", stages)
+        calls = self.calls["timeout"]
+        self.assertTrue(any(args[:4] == ["--signal=TERM", "--kill-after=30s", "22m", "gradle"] for args in calls))
+        self.assertTrue(any(args[:4] == ["--signal=TERM", "--kill-after=10s", "9m", "python3"] for args in calls))
+        self.assertTrue(any(args[:4] == ["--signal=TERM", "--kill-after=5s", "39m", "adb"] for args in calls))
+        self.assertTrue(any(args[:4] == ["--signal=TERM", "--kill-after=5s", "41m", "python3"] for args in calls))
+        self.assertIn("evidence-export\t0\t", stages)
+        self.assertIn("evidence\t0\t", stages)
+        self.assertIn("goldens\t0\t", stages)
+        self.assertIn("live-log-stopped", self.files)
+        workflow = (SCRIPTS.parent / ".github/workflows/tv-smoke.yml").read_text()
+        self.assertIn("timeout-minutes: ${{ matrix.name == 'tv1080' && 75 || 45 }}", workflow)
+        self.assertIn("timeout-minutes: ${{ matrix.name == 'tv4k' && 55 || (matrix.name == 'tv1080' && 50 || (matrix.name == 'tvNative' && 30 || 25)) }}", workflow)
+        target_wrapper = (SCRIPTS / "run-device-qa-target.sh").read_text()
+        self.assertIn('export CINEMA_TARGET="$TARGET"', target_wrapper)
 
     def test_4k_budget_retains_failure_and_actual_timeout_propagation(self):
         for status, real_timeout in ((7, False), (124, True)):
@@ -492,8 +535,8 @@ class DeviceRunnerTest(unittest.TestCase):
         self.assertIn('kill "$QA_HEARTBEAT_PID"', source)
         self.assertIn('wait "$QA_HEARTBEAT_PID"', source)
         workflow = (SCRIPTS.parent / ".github/workflows/tv-smoke.yml").read_text()
-        self.assertIn("timeout-minutes: ${{ matrix.name == 'tv4k' && 55 || (matrix.name == 'tvNative' && 30 || 25) }}", workflow)
-        self.assertIn('timeout-minutes: 45', workflow)
+        self.assertIn("timeout-minutes: ${{ matrix.name == 'tv4k' && 55 || (matrix.name == 'tv1080' && 50 || (matrix.name == 'tvNative' && 30 || 25)) }}", workflow)
+        self.assertIn("timeout-minutes: ${{ matrix.name == 'tv1080' && 75 || 45 }}", workflow)
 
     def test_process_budgets_keep_kill_grace_and_stage_limits(self):
         self.run_harness(tv=True, gradle=7, device_evidence=True)

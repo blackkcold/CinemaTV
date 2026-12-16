@@ -3,13 +3,13 @@ package dev.cinematv.ui.tv
 /** A deterministic, saveable LRU window for detail-page UI snapshots. */
 internal data class DetailRouteWindow(
     val retained: List<String>,
-    val evicted: List<String>,
+    val evicted: List<String>
 )
 
 internal fun retainRecentDetailRoute(
     previous: List<String>,
     currentRoute: String,
-    maximum: Int = 2,
+    maximum: Int = 2
 ): DetailRouteWindow {
     require(maximum > 0) { "At least the active detail route must be retained" }
     val ordered = previous.asSequence()

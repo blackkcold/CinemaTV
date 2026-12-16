@@ -57,9 +57,21 @@ private fun catalogControls(rule: ComposeContentTestRule, activity: ComponentAct
             model.refreshCatalog()
             model.navigate(Page.MOVIES)
         }
-        rule.waitUntil(15000) { model.movieBrowse.pages == 1 && model.seriesBrowse.pages == 1 && !model.movieBrowse.loading }
+        rule.waitUntil(15000) {
+            model.page == Page.MOVIES && model.movieBrowse.pages == 1 && model.seriesBrowse.pages == 1 &&
+                !model.movieBrowse.loading
+        }
         rule.runOnIdle { assertEquals(2, model.browseMovies.size); assertTrue(model.movieBrowse.canLoadMore) }
         if (tv) {
+            // Model changes can settle before the Compose page and its focus effects.
+            // Wait passively for the actual page root and All filter focus before using D-pad.
+            rule.waitUntil(5_000) {
+                runCatching {
+                    rule.onNodeWithTag("tv-page-movies").assertExists()
+                    rule.onNodeWithText("全部").assertIsFocused()
+                    true
+                }.getOrDefault(false)
+            }
             // The first row's title must fit before focus scrolls the grid. Paging
             // above the grid previously pushed every portrait caption below screen.
             val caption = rule.onNodeWithText("Paging fixture movie 0", useUnmergedTree = true)
@@ -91,11 +103,22 @@ private fun catalogControls(rule: ComposeContentTestRule, activity: ComponentAct
             rule.runOnIdle { assertEquals(4, model.browseMovies.size); assertFalse(model.movieBrowse.canLoadMore) }
             if (tv) rule.onNodeWithText("本次加载结束").assertIsFocused()
             rule.runOnIdle { model.navigate(Page.SEARCH); model.query = "Paging fixture"; model.search() }
-            rule.waitUntil(15000) { !model.busy && model.movieSearchBrowse.pages == 1 && model.seriesSearchBrowse.pages == 1 }
+            rule.waitUntil(15000) {
+                !model.busy && !model.searchLoading && !model.searchCatalogLoading &&
+                    model.movieSearchBrowse.pages == 1 && model.seriesSearchBrowse.pages == 1
+            }
             val before = model.results.size
             activate(rule.onNodeWithText("加载更多目录"), tv)
-            rule.waitUntil(15000) { !model.searchCatalogLoading && model.movieSearchBrowse.pages == 2 && model.seriesSearchBrowse.pages == 2 }
-            rule.runOnIdle { assertTrue(model.results.size > before); assertFalse(model.canLoadSearchCatalog) }
+            rule.waitUntil(15000) {
+                !model.busy && !model.searchLoading && !model.searchCatalogLoading &&
+                    model.movieSearchBrowse.pages == 2 && model.seriesSearchBrowse.pages == 2 &&
+                    model.results.size > before && model.results.any { it.title == "Paging fixture series 3" }
+            }
+            rule.runOnIdle {
+                assertTrue("The second catalog page must reach visible search results", model.results.size > before)
+                assertTrue("New series page content must be searchable", model.results.any { it.title == "Paging fixture series 3" })
+                assertFalse(model.canLoadSearchCatalog)
+            }
             if (tv) rule.onNodeWithText("本次加载结束").assertIsFocused()
             assertTrue(server.catalogRequests.any { it.contains("offset=2") && it.contains("query=Paging") })
         }
@@ -164,6 +187,11 @@ private fun discoveryCatalogControls(rule: ComposeContentTestRule, activity: Com
 private fun libraryControls(rule: ComposeContentTestRule, activity: ComponentActivity, tv: Boolean) {
     val model = ViewModelProvider(activity)[CinemaViewModel::class.java]
     UiFixtureServer(activity).use { server ->
+        fun remote(key: Key) {
+            val dialogOpen = rule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()
+            val target = if (dialogOpen) rule.onNode(isDialog()) else rule.onRoot()
+            target.performKeyInput { pressKey(key) }
+        }
         val item = MediaItem("cleanup-${server.base}", "Cleanup fixture", isTv = true, seasonNumber = 1,
             source = TvSource("cleanup", "Offline fixture", "${server.base}/provider"),
             episodes = listOf("${server.base}/stream.mp4?episode=0", "${server.base}/stream.mp4?episode=1"),
@@ -209,9 +237,41 @@ private fun libraryControls(rule: ComposeContentTestRule, activity: ComponentAct
         // Removing a status must preserve the independent favorite and BOTH episode checkpoints.
         rule.runOnIdle { model.open(item) }
         rule.waitUntil(15000) { !model.busy && model.selected?.id == item.id }
-        if (tv) activate(rule.onNodeWithText("片库状态").performScrollTo(), true)
+        if (tv) {
+            // Follow the visible action row into More, then use the dialog's real D-pad path.
+            // The status control is below the first viewport of the lazy dialog list.
+            rule.onNodeWithTag("detail-play").assertIsFocused()
+            val more = rule.onNodeWithTag("detail-more")
+            repeat(8) {
+                if (runCatching { more.assertIsFocused(); true }.getOrDefault(false)) return@repeat
+                remote(Key.DirectionRight)
+            }
+            more.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.waitUntil(5_000) {
+                runCatching { rule.onNodeWithText("返回详情").assertIsFocused(); true }.getOrDefault(false)
+            }
+            val status = rule.onNodeWithText("片库状态")
+            var reachedStatus = false
+            repeat(12) {
+                if (runCatching { status.assertIsFocused(); true }.getOrDefault(false)) {
+                    reachedStatus = true
+                } else if (!reachedStatus) {
+                    remote(Key.DirectionDown)
+                    rule.waitForIdle()
+                }
+            }
+            assertTrue("The lazy More dialog must expose library status through D-pad traversal", reachedStatus)
+            status.assertIsFocused()
+                .performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.waitUntil(5_000) {
+                runCatching { rule.onNodeWithText("取消").assertIsFocused(); true }.getOrDefault(false)
+            }
+        }
         val remove = rule.onNodeWithText(if (tv) "移除片库状态" else "移除片库状态（保留收藏和进度）")
-        activate(if (tv) remove else remove.performScrollTo(), tv)
+        if (tv) {
+            remote(Key.DirectionUp)
+            remove.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        } else activate(remove.performScrollTo(), false)
         rule.waitUntil(15000) { !model.hasLibraryStatus(item) }
         rule.runOnIdle {
             assertTrue(model.repo.isFavorite(item))
@@ -245,6 +305,8 @@ private fun libraryControls(rule: ComposeContentTestRule, activity: ComponentAct
             // Follow the remote path to reveal it; performScrollTo cannot locate an
             // uncomposed button. Focus also proves the new history reached the UI.
             rule.onNodeWithText("全部").assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+            rule.onNodeWithText("管理观看记录").assertIsFocused()
+            remote(Key.DirectionDown)
             rule.onNodeWithText(trigger).assertIsFocused()
         }
         openConfirmation()

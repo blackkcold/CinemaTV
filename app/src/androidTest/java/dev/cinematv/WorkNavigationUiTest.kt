@@ -57,23 +57,73 @@ private fun workNavigationScenario(rule: ComposeContentTestRule, activity: Compo
         assertEquals(3, initial.seasons.size)
         assertEquals(2, initial.currentSeason!!.sources.size)
         assertFalse(initial.seasons.flatMap { it.sources }.any { it.item.source?.key == "d" })
-        fun revealPanel() { rule.onNodeWithText("季与片源").performScrollTo(); rule.waitForIdle() }
+        fun remote(key: Key) { rule.onRoot().performKeyInput { pressKey(key) } }
+        fun revealPanel() {
+            if (!tv) {
+                rule.onNodeWithText("季与片源").performScrollTo()
+                rule.waitForIdle()
+                return
+            }
+            // Reach the direct season/source action from the default Play focus with real D-pad
+            // movement, then activate it. The panel must be reachable without traversing 36 episodes.
+            rule.onNodeWithTag("detail-play").assertIsFocused()
+            val rightSteps = 2 + if (model.episodeProgress(model.selected!!.lastEpisode)?.let {
+                it.positionMs > 0L && !it.completed
+            } == true) 1 else 0 // source plus optional Restart, then the direct action
+            repeat(rightSteps) { remote(Key.DirectionRight) }
+            rule.onNodeWithTag("detail-work-navigation").assertIsFocused()
+                .performKeyInput { pressKey(Key.DirectionCenter) }
+            val route = model.focusRoute
+            val targetSeason = model.workNavigation!!.selectedSeasonId
+            try {
+                rule.waitUntil(10_000) {
+                    model.focusCoordinator.last(route)?.region == "work-seasons"
+                }
+            } catch (failure: Throwable) {
+                val focus = model.focusCoordinator.last(route)
+                val targetAttached = rule.onAllNodesWithTag("work-seasons:$targetSeason")
+                    .fetchSemanticsNodes().isNotEmpty()
+                throw AssertionError(
+                    "Season panel focus timed out: route=$route target=$targetSeason " +
+                        "focus=$focus targetAttached=$targetAttached " +
+                        "seasonKeys=${model.workNavigation?.seasons?.map { it.id }}",
+                    failure,
+                )
+            }
+            rule.onNodeWithTag("work-seasons:$targetSeason").assertIsFocused()
+        }
         fun choose(tag: String) {
             // A startup connection notice from the previously closed fixture can still
             // cover the bottom of the phone viewport. Let the real notice dismiss first.
             if (!tv) rule.waitUntil(10000) { model.message.isBlank() }
-            revealPanel()
-            // performScrollTo only moves the closest scrollable ancestor. Revealing the
-            // heading can leave both rails below the phone viewport; scrolling a child
-            // option then moves its horizontal LazyRow without revealing it vertically.
-            val railTag = if (tag.startsWith("work-seasons:")) "work-seasons-rail" else "work-sources-rail"
-            rule.onNodeWithTag(railTag).performScrollTo().performScrollToNode(hasTestTag(tag))
-            val node = rule.onNodeWithTag(tag).assertIsDisplayed()
+            if (tv && model.focusCoordinator.last(model.focusRoute)?.region !in
+                setOf("work-seasons", "work-sources")) revealPanel()
             if (tv) {
-                node.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus) { it() }
-                node.assertIsFocused()
+                val region = if (tag.startsWith("work-seasons:")) "work-seasons" else "work-sources"
+                val id = tag.removePrefix("$region:")
+                val navigation = model.workNavigation!!
+                val itemKeys = if (region == "work-seasons") navigation.seasons.map { it.id }
+                    else navigation.currentSeason?.sources?.map { it.id }.orEmpty()
+                val targetIndex = itemKeys.indexOf(id)
+                assertTrue("Requested $tag must remain in the current work projection", targetIndex >= 0)
+                var bookmark = model.focusCoordinator.last(model.focusRoute)
+                if (bookmark?.region != region) {
+                    remote(if (region == "work-seasons") Key.DirectionUp else Key.DirectionDown)
+                    rule.waitUntil(5_000) { model.focusCoordinator.last(model.focusRoute)?.region == region }
+                    bookmark = model.focusCoordinator.last(model.focusRoute)
+                }
+                val currentIndex = itemKeys.indexOf(bookmark?.itemKey)
+                assertTrue("D-pad must focus an item in $region before traversal", currentIndex >= 0)
+                val horizontal = if (targetIndex >= currentIndex) Key.DirectionRight else Key.DirectionLeft
+                repeat(kotlin.math.abs(targetIndex - currentIndex)) { remote(horizontal); rule.waitForIdle() }
+                val node = rule.onNodeWithTag(tag).assertIsFocused().assertIsDisplayed()
                 node.performKeyInput { pressKey(Key.DirectionCenter) }
-            } else node.performClick()
+            } else {
+                revealPanel()
+                val railTag = if (tag.startsWith("work-seasons:")) "work-seasons-rail" else "work-sources-rail"
+                rule.onNodeWithTag(railTag).performScrollTo().performScrollToNode(hasTestTag(tag))
+                rule.onNodeWithTag(tag).assertIsDisplayed().performClick()
+            }
             rule.waitUntil(15000) { !model.busy }
             rule.waitForIdle()
             rule.onNodeWithTag(tag).assertIsSelected()

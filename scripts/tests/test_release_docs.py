@@ -84,6 +84,24 @@ class ReleaseDocsTest(unittest.TestCase):
             self.assertIn(value, evidence)
         self.assertNotIn('Pending', evidence)
 
+    def test_stable_0_12_0_code26_is_reserved_and_not_published(self):
+        candidate = self.normalized('docs/releases/v0.12.0.md').lower()
+        for value in ('0.12.0', 'code 26', 'dev.cinematv', 'api 26',
+                      '0.11.1 / code 25', '0.13.0-dev.2 / code 24', '22 and 23'):
+            self.assertIn(value, candidate)
+        self.assertIn('not published', candidate)
+        self.assertNotIn('releases/tag/v0.12.0', candidate)
+
+        channels = self.normalized('docs/UPDATE_CHANNELS.md').lower()
+        self.assertIn('0.11.1 / code 25', channels)
+        self.assertIn('0.12.0 / code 26', channels)
+        self.assertIn('0.13.0-dev.2 / code 24', channels)
+        self.assertIn('has not been published', channels)
+        checklist = self.normalized('docs/RELEASE_CHECKLIST.md').lower()
+        self.assertIn('0.12.0', checklist)
+        self.assertIn('code 26', checklist)
+        self.assertIn('has not been published', checklist)
+
     def test_upgrade_preference_and_downgrade_limits_remain_explicit(self):
         install = self.read('docs/INSTALL.md')
         for value in ('Dev code 24 可向前升级到 Stable code 25',

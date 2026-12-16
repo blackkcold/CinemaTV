@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.cinematv.data.library.CinemaLibraryDatabase
 import dev.cinematv.data.library.LegacyLibraryImport
 import dev.cinematv.data.library.LocalMediaLibrary
+import dev.cinematv.playback.PlaybackAlternativeResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -112,6 +113,184 @@ class RepositoryContractTest {
         assertEquals("", repo.persistenceWarning)
         assertTrue(store.snapshot.ready)
         assertEquals(episodes, store.snapshot.records.single().item.episodes)
+    }
+
+    @Test fun readOnlyDetailUsesTheRealAdapterButDoesNotCacheOrApplyProgress() = runBlocking {
+        val store = library()
+        val repo = repository(store)
+        val episodes = listOf("${this@RepositoryContractTest.server.base}/synthetic-video.mp4?episode=0")
+        server.respond(detailResponse(listOf("Synthetic named episode"), episodes))
+
+        val detail = repo.detailReadOnly(sourceItem())
+
+        assertEquals(episodes, detail.episodes)
+        assertEquals(listOf("Synthetic named episode"), detail.episodeNames)
+        assertTrue("Preflight must not write library entries", store.snapshot.records.isEmpty())
+        assertEquals("/api/detail", server.takeRequest().uri.path)
+    }
+
+    @Test fun mediaProbeUsesOnlyBoundedUnauthenticatedRangeAndRecognizedBytes() = runBlocking {
+        val repo = repository()
+        val mp4 = ByteArray(24).apply {
+            this[4] = 'f'.code.toByte(); this[5] = 't'.code.toByte()
+            this[6] = 'y'.code.toByte(); this[7] = 'p'.code.toByte()
+        }
+        server.respondBytes(206, "video/mp4", mp4)
+
+        val result = repo.probeMediaEndpoint("${server.base}/synthetic-video.mp4")
+        val request = server.takeRequest()
+
+        assertEquals(MediaEndpointDisposition.MEDIA_BYTES_AVAILABLE, result.disposition)
+        assertEquals("GET", request.method)
+        assertEquals("bytes=0-${MediaEndpointProbePolicy.MAX_RANGE_BYTES - 1}", request.headers["range"])
+        assertFalse("Media probes must not forward LibreTV cookies", request.headers.containsKey("cookie"))
+        assertFalse("Media probes must not forward authorization", request.headers.containsKey("authorization"))
+    }
+
+    @Test fun successfulProbeIsShortLivedAndFailureCanInvalidateIt() = runBlocking {
+        val repo = repository()
+        val url = "${server.base}/synthetic-video.mp4?episode=cache-check"
+        val mp4 = ByteArray(24).apply {
+            this[4] = 'f'.code.toByte(); this[5] = 't'.code.toByte()
+            this[6] = 'y'.code.toByte(); this[7] = 'p'.code.toByte()
+        }
+        server.respondBytes(206, "video/mp4", mp4)
+
+        assertEquals(MediaEndpointDisposition.MEDIA_BYTES_AVAILABLE, repo.probeMediaEndpoint(url).disposition)
+        assertEquals("First probe must reach loopback", "/synthetic-video.mp4", server.takeRequest().uri.path)
+        assertEquals(MediaEndpointDisposition.MEDIA_BYTES_AVAILABLE, repo.probeMediaEndpoint(url).disposition)
+        assertNull("A short-lived positive result avoids repeated detail scans", server.pollRequest(150))
+
+        repo.invalidateMediaProbe(url)
+        assertEquals(MediaEndpointDisposition.MEDIA_BYTES_AVAILABLE, repo.probeMediaEndpoint(url).disposition)
+        assertEquals("A failed playback/explicit retest can force fresh bytes", "/synthetic-video.mp4",
+            server.takeRequest().uri.path)
+    }
+
+    @Test fun hlsProbeReadsOnlySameOriginChildAndARealMediaEntry() = runBlocking {
+        val repo = repository()
+        val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nvideo/variant.m3u8\n".toByteArray()
+        val variant = "#EXTM3U\n#EXTINF:4.0,\nsegment.ts\n#EXT-X-ENDLIST\n".toByteArray()
+        val transportStream = ByteArray(377).apply {
+            this[0] = 0x47.toByte(); this[188] = 0x47.toByte(); this[376] = 0x47.toByte()
+        }
+        server.respondPath("/master.m3u8", 200, "application/vnd.apple.mpegurl", master)
+        server.respondPath("/video/variant.m3u8", 200, "application/vnd.apple.mpegurl", variant)
+        server.respondPath("/video/segment.ts", 206, "video/mp2t", transportStream)
+
+        val result = repo.probeMediaEndpoint("${server.base}/master.m3u8")
+
+        assertEquals(MediaEndpointDisposition.HLS_PLAYLIST_AVAILABLE, result.disposition)
+        assertEquals(listOf("/master.m3u8", "/video/variant.m3u8", "/video/segment.ts"),
+            List(3) { server.takeRequest().uri.path })
+    }
+
+    @Test fun encryptedAndCrossOriginHlsRemainUnknownWithoutFollowingKeyOrMediaUris() = runBlocking {
+        val repo = repository()
+        val encrypted = "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:4.0,\nsegment.ts\n".toByteArray()
+        val remoteChild = "#EXTM3U\n#EXTINF:4.0,\nhttps://media.invalid/segment.ts\n".toByteArray()
+        server.respondPath("/encrypted.m3u8", 200, "application/vnd.apple.mpegurl", encrypted)
+        server.respondPath("/remote.m3u8", 200, "application/vnd.apple.mpegurl", remoteChild)
+
+        assertEquals(MediaEndpointDisposition.UNKNOWN,
+            repo.probeMediaEndpoint("${server.base}/encrypted.m3u8").disposition)
+        assertEquals("/encrypted.m3u8", server.takeRequest().uri.path)
+        assertEquals(MediaEndpointDisposition.UNKNOWN,
+            repo.probeMediaEndpoint("${server.base}/remote.m3u8").disposition)
+        assertEquals("/remote.m3u8", server.takeRequest().uri.path)
+        assertNull("The probe must never request a key or a cross-origin URI", server.pollRequest(150))
+    }
+
+    @Test fun realLibreTvSearchDecodeProducesOnlyCandidatesUntilEpisodeIdentityIsKnown() = runBlocking {
+        val repo = repository()
+        repo.addSource("Synthetic A", "${server.base}/provider/a")
+        repo.addSource("Synthetic B", "${server.base}/provider/b")
+        val sources = repo.sources().filter { it.enabled }
+        assertEquals(2, sources.size)
+        val searchItems = JSONArray(sources.map { source ->
+            JSONObject().put("name", "Synthetic series").put("vodId", "listing-${source.name}")
+                .put("sourceKey", source.key).put("sourceUrl", source.url)
+                .put("type", "tv").put("year", "2026").put("season", 2)
+                .put("actors", JSONArray(listOf("Synthetic actor")))
+        })
+        server.respondSearch(JSONObject().put("list", searchItems).put("failures", JSONArray()))
+
+        val decoded = repo.searchSnapshot("Synthetic series").items
+
+        assertEquals(2, decoded.size)
+        assertTrue("LibreTV list decoding does not fabricate global metadata IDs", decoded.all { it.metadataIds.isEmpty() })
+        assertTrue(decoded.all { it.episodes.isEmpty() && it.episodeIds.isEmpty() })
+        assertEquals("/api/search", server.takeRequest().uri.path)
+        server.respond(detailResponse(listOf("Synthetic named episode"),
+            listOf("${server.base}/synthetic-video.mp4")))
+        val detailed = decoded.map { repo.detailReadOnly(it) }
+        val match = PlaybackIdentityPolicy.evaluate(detailed[0], 0, detailed[1], 0)
+
+        assertEquals(WorkIdentityEvidence.STRICT_CATALOG_CANDIDATE, match.work)
+        assertEquals(EpisodeIdentityEvidence.CANDIDATE_ONLY, match.episode)
+        assertFalse("Raw source search data cannot authorize a silent cross-source switch", match.mayAutoSwitchBeforeFirstFrame)
+        assertEquals("/api/detail", server.takeRequest().uri.path)
+        assertEquals("/api/detail", server.takeRequest().uri.path)
+    }
+
+    @Test fun confirmedMappingMakesARealDecodedAlternateReachableForSafePreFrameSwitch() = runBlocking {
+        val repo = repository()
+        repo.addSource("Synthetic A", "${server.base}/provider/a")
+        repo.addSource("Synthetic B", "${server.base}/provider/b")
+        val sources = repo.sources().filter { it.enabled }
+        val searchItems = JSONArray(sources.map { source ->
+            JSONObject().put("name", "Synthetic series").put("vodId", "listing-${source.name}")
+                .put("sourceKey", source.key).put("sourceUrl", source.url)
+                .put("type", "tv").put("year", "2026").put("season", 2)
+                .put("actors", JSONArray(listOf("Synthetic actor")))
+        })
+        server.respondSearch(JSONObject().put("list", searchItems).put("failures", JSONArray()))
+        val decoded = repo.searchSnapshot("Synthetic series").items
+        assertEquals("/api/search", server.takeRequest().uri.path)
+        server.respond(detailResponse(listOf("Synthetic named episode"), listOf("${server.base}/synthetic-video.mp4")))
+        val current = repo.detailReadOnly(decoded[0])
+        val alternate = repo.detailReadOnly(decoded[1])
+        assertEquals("/api/detail", server.takeRequest().uri.path)
+        assertEquals("/api/detail", server.takeRequest().uri.path)
+        assertTrue("The mapping is explicit user data, not an inferred title match",
+            repo.confirmPlaybackEpisodeMapping(current, 0, alternate, 0, sameTimelineConfirmed = false))
+
+        val mp4 = ByteArray(24).apply {
+            this[4] = 'f'.code.toByte(); this[5] = 't'.code.toByte()
+            this[6] = 'y'.code.toByte(); this[7] = 'p'.code.toByte()
+        }
+        server.respondBytes(206, "video/mp4", mp4)
+        val candidates = PlaybackAlternativeResolver(repo).resolve(current, 0).episodeChoices
+
+        assertEquals(1, candidates.size)
+        assertEquals(EpisodeIdentityEvidence.USER_CONFIRMED, candidates.single().match.episode)
+        assertTrue(candidates.single().canAutoSwitchBeforeFirstFrame)
+        assertFalse("A user-confirmed episode alone does not prove the mid-stream time axis",
+            candidates.single().canAutoSwitchDuringPlayback)
+        assertEquals("/api/search", server.takeRequest().uri.path)
+        assertEquals("/api/detail", server.takeRequest().uri.path)
+        assertEquals("bytes=0-${MediaEndpointProbePolicy.MAX_RANGE_BYTES - 1}", server.takeRequest().headers["range"])
+    }
+
+    @Test fun playbackSearchPayloadIsCappedBeforeRequestAndSkipsWhenNoAlternateSourceExists() = runBlocking {
+        val repo = repository()
+        val urls = (0..3).map { "${server.base}/provider/$it" }
+        urls.forEachIndexed { index, url -> repo.addSource("Synthetic $index", url) }
+        server.respondSearch(JSONObject().put("list", JSONArray()).put("failures", JSONArray()))
+
+        repo.searchSnapshotForPlayback("Synthetic work", excludedSourceUrls = setOf(urls.first()))
+        val request = server.takeRequest()
+        val sentSources = JSONObject(request.body).getJSONArray("sources")
+        assertEquals("Recovery must bound work before POST, not filter after searching all sources", 2, sentSources.length())
+        assertEquals(urls[1], sentSources.getJSONObject(0).getString("url"))
+        assertEquals(urls[2], sentSources.getJSONObject(1).getString("url"))
+        assertFalse(sentSources.toString().contains(urls.first()))
+        assertFalse(sentSources.toString().contains(urls.last()))
+
+        urls.drop(1).forEach { repo.setSourceEnabled(it, false) }
+        val empty = repo.searchSnapshotForPlayback("Synthetic work", excludedSourceUrls = setOf(urls.first()))
+        assertTrue(empty.complete)
+        assertNull("No enabled alternate means no network request", server.pollRequest(150))
     }
 
     @Test fun episodeNamesKeepBlankDuplicateAndBeyondFiftiethPositions() = runBlocking {
@@ -365,7 +544,12 @@ class RepositoryContractTest {
             .put("rating", 8.5).put("ratingScale", 10).put("ratingSource", ratingSource)
             .put("topRank", 12).put("topSource", "Douban")))
 
-    private data class CapturedRequest(val method: String, val uri: Uri, val headers: Map<String, String>)
+    private data class CapturedRequest(
+        val method: String,
+        val uri: Uri,
+        val headers: Map<String, String>,
+        val body: String = ""
+    )
 
     /** One connection at a time is enough for these sequential repository contract calls. */
     private class ContractServer : AutoCloseable {
@@ -374,6 +558,11 @@ class RepositoryContractTest {
         private val failure = AtomicReference<Throwable?>()
         @Volatile private var running = true
         @Volatile private var body = "{}".toByteArray(Charsets.UTF_8)
+        @Volatile private var searchBody: ByteArray? = null
+        @Volatile private var mediaBody: ByteArray? = null
+        @Volatile private var mediaStatusCode = 200
+        @Volatile private var mediaContentType = "application/octet-stream"
+        private val mediaResponses = java.util.concurrent.ConcurrentHashMap<String, Triple<Int, String, ByteArray>>()
         val base = "http://127.0.0.1:${socket.localPort}"
         private val worker = Thread({
             while (running) {
@@ -385,11 +574,28 @@ class RepositoryContractTest {
             }
         }, "repository-contract-http").apply { isDaemon = true; start() }
 
-        fun respond(json: JSONObject) { body = json.toString().toByteArray(Charsets.UTF_8) }
+        fun respond(json: JSONObject) {
+            body = json.toString().toByteArray(Charsets.UTF_8)
+        }
+
+        fun respondSearch(json: JSONObject) { searchBody = json.toString().toByteArray(Charsets.UTF_8) }
+
+        fun respondBytes(status: Int, type: String, bytes: ByteArray) {
+            mediaBody = bytes
+            mediaStatusCode = status
+            mediaContentType = type
+        }
+
+        fun respondPath(path: String, status: Int, type: String, bytes: ByteArray) {
+            require(path.startsWith("/"))
+            mediaResponses[path] = Triple(status, type, bytes)
+        }
 
         fun takeRequest(): CapturedRequest = requireNotNull(requests.poll(5, TimeUnit.SECONDS)) {
             "Expected a local repository request; fixture failure: ${failure.get()}"
         }
+
+        fun pollRequest(timeoutMs: Long): CapturedRequest? = requests.poll(timeoutMs, TimeUnit.MILLISECONDS)
 
         private fun handle(client: Socket) {
             client.soTimeout = 3000
@@ -402,10 +608,25 @@ class RepositoryContractTest {
                 if (header.isEmpty()) break
                 headers[header.substringBefore(':').trim().lowercase(Locale.ROOT)] = header.substringAfter(':').trim()
             }
-            requests.put(CapturedRequest(request[0], Uri.parse(request[1]), headers))
-            val response = body
+            val requestBody = buildString {
+                repeat(headers["content-length"]?.toIntOrNull()?.coerceIn(0, 1_000_000) ?: 0) {
+                    val next = reader.read()
+                    if (next < 0) return@repeat
+                    append(next.toChar())
+                }
+            }
+            requests.put(CapturedRequest(request[0], Uri.parse(request[1]), headers, requestBody))
+            val path = Uri.parse(request[1]).path
+            val (response, code, type) = when (path) {
+                "/api/search" -> Triple(searchBody ?: body, 200, "application/json; charset=utf-8")
+                "/api/detail" -> Triple(body, 200, "application/json; charset=utf-8")
+                else -> mediaResponses[path]?.let { (status, contentType, bytes) ->
+                    Triple(bytes, status, contentType)
+                } ?: Triple(mediaBody ?: body, mediaStatusCode, mediaContentType)
+            }
+            val reason = when (code) { 206 -> "Partial Content"; 403 -> "Forbidden"; else -> "OK" }
             client.getOutputStream().apply {
-                write(("HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n" +
+                write(("HTTP/1.1 $code $reason\r\nContent-Type: $type\r\n" +
                     "Content-Length: ${response.size}\r\nConnection: close\r\n\r\n").toByteArray(Charsets.US_ASCII))
                 write(response)
                 flush()

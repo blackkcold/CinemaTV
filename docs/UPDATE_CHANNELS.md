@@ -11,6 +11,10 @@ material remains outside GitHub. The Stable 0.11.1 feed is public and valid thro
 Stable **0.11.1 / code 25** is the current published Stable release. The fixed
 Stable feed readback was 2,573 bytes with SHA-256
 `eb06d1ff2c9a5f2ae0d9bdf32dfa8cc22eebfe11c5734134c1c354219f2f2e47`.
+Stable **0.12.0 / code 26** is reserved as the next candidate and has not been
+published. Until signed bytes and release/feed readback are verified, Stable
+remains 0.11.1 / code 25. Dev remains 0.13.0-dev.2 / code 24. Codes 22 and 23
+were consumed by unpublished candidates and cannot be reused.
 Neither line contains the personal-account experiment (removed by `95376a5`); the
 anonymous public-list channel and the diagnostic log ship in both.
 This release APK explicitly enables user-initiated update checks. Ordinary builds
@@ -259,19 +263,20 @@ export/import migration needs to exist before offering a data-preserving move.
 
 ## Unsigned candidate transfer
 
-The following records the build inputs used for Stable 0.11.1 and the legacy
-Dev-channel safety fixture. Stable code25 has since been published; never rerun the
-same version/code to create or replace a release. The current published Dev release
-is 0.13.0-dev.2 / code 24 from `dev-compose`; the fixture below is not that release
-and must never be signed or published. Historical Dev12 was built separately; its
-account experiment was removed from both current lines.
+The default and `stable` entries below reserve Stable 0.12.0 / code 26. This is a
+candidate reservation only, not a published release. Stable 0.11.1 / code 25 remains
+the latest published Stable and must never be rebuilt or replaced under the same
+version. The current published Dev release is 0.13.0-dev.2 / code 24 from
+`dev-compose`; the legacy `dev` fixture below is not that release and must never be
+signed or published. Historical Dev12 was built separately; its account experiment
+was removed from both current lines.
 
 `build-unsigned-candidate.sh` supports these two entries in one global
 versionCode sequence:
 
 | Invocation | Channel | Version | Code | Output | Published |
 |---|---|---|---|---|---|
-| no argument (unchanged default), or `stable` | stable | `0.11.1` | `25` | `candidate/` | historical input; already released, do not reissue |
+| no argument, or `stable` | stable | `0.12.0` | `26` | `candidate/` | reserved candidate; not published |
 | `dev` | dev safety fixture | `0.11.0-dev.1` | `20` | `candidate-dev/` | no; legacy test artifact only |
 
 The Stable candidate is built from a reviewed short-lived branch derived from
@@ -282,11 +287,12 @@ paths are absent. Codes 10 (`v0.8.0`), 12 (`v0.8.0-dev.2`), 13 (the archived TV 
 14 (`v0.9.0-dev.2`), 15 (`v0.9.0-dev.3`), 16 (`v0.9.0`), 17 (`v0.9.0-dev.4`),
 18 (`v0.9.0-dev.5`), 19 (`v0.10.0`), 20 (`v0.11.0-dev.1`), 21 (`v0.11.0`),
 24 (`v0.13.0-dev.2`) and 25 (`v0.11.1`) have public release records. Codes 22
-and 23 were consumed by unpublished Dev candidates and must not be reused: v0.12.0-dev.1 used
-code 22 and v0.13.0-dev.1 used code 23. Code 20 is a historical Dev release, not the
-current Stable; code 21 was the previous Stable. The `dev` invocation above
-exists only to keep the stable-line channel-safety fixture; it is not a new Dev
-version reservation.
+and 23 were consumed by unpublished Dev candidates and must not be reused:
+v0.12.0-dev.1 used code 22 and v0.13.0-dev.1 used code 23. Code 26 is reserved
+for Stable 0.12.0, which is not published. Code 20 is a historical Dev release,
+not the current Dev; code 21 is a historical Stable release. The `dev` invocation
+above exists only to keep the stable-line channel-safety fixture; it is not a new
+Dev version reservation.
 
 The dedicated stable and dev CI jobs check out the exact workflow SHA, not a moving
 branch. PR-generated unsigned artifacts are validation outputs only: their

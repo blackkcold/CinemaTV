@@ -28,80 +28,67 @@ EXPECTED_MASKS = {
     # visible. Same 60x36 size and same x band: moved, never expanded.
     "11-settings.png": [[410, 482, 555, 530], [455, 218, 515, 254]],
 }
-# Exact values from the individually reviewed 80a91e3 artifact bytes, not values
-# derived from the current manifest under test. Tuples are raw SHA, baseline SHA.
-# Current reviewed baseline: both viewports were recaptured after the reading-scrim
-# change. Each row keeps the raw capture SHA and the normalized baseline SHA.
+# Exact values from the individually reviewed CI artifact and normalized preview bytes.
+# Tuples are raw capture SHA and baseline PNG SHA.
+# The 2026-12-14 refreshed baselines come from one reviewed CI run. Exact values
+# are copied from the raw artifacts and normalized, unmasked preview PNGs.
 BASELINES = {
-        "tv1080": {
-        "source": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
-        "run": 45942087491,
-        "artifact": 15174690731,
-        "date": "2026-11-27",
+    "tv1080": {
+        "source": "a7afd12e4efe0fe628d44badc2af3f9833269552",
+        "run": 49297029293,
+        "artifact": 16757502115,
+        "date": "2026-12-14",
         "size": [1920, 1080],
     },
-
-        "tv4k": {
-        "source": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
-        "run": 45942087491,
-        "artifact": 15174735855,
-        "date": "2026-11-27",
+    "tv4k": {
+        "source": "a7afd12e4efe0fe628d44badc2af3f9833269552",
+        "run": 49297029293,
+        "artifact": 16759339066,
+        "date": "2026-12-14",
         "size": [3840, 2160],
     },
-
 }
 
-# A screen may be re-captured later than the manifest default when a theme, font or
-# line-specific source change moves only that screen. The comparison script already
-# reads the per-screen sourceCommit/workflowRun override; record the exact capture here.
-SCREEN_OVERRIDES = {
-    ("tv1080", "11-settings.png"): {
-        "source": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
-        "run": 45942087491,
-        "artifact": 15174690731,
-        "date": "2026-11-27",
-        "size": [1920, 1080],
-    },
-    ("tv4k", "11-settings.png"): {
-        "source": "6fe7aa13953afa72bae8d52d974f0d63ba716073",
-        "run": 45942087491,
-        "artifact": 15174735855,
-        "date": "2026-11-27",
-        "size": [3840, 2160],
+LATEST_REFRESH = {
+    "source": "d3f788942c3c2a6fb895697a0862fedfde5fc94d",
+    "run": 49465993926,
+    "date": "2026-12-15",
+    "artifacts": {"tv1080": 16847240069, "tv4k": 16847450703},
+    "zipSha256": {
+        "tv1080": "37324267713a4ef77770f221ad813beee5d7e1af85678dff129284810c8131ee",
+        "tv4k": "9af28b61c710a5e8e1a6a0a405fb84c3c21564d296997b58de3735e6c5c6330c",
     },
 }
 
 CAPTURES = {
-        "tv1080": {
-        "01-home.png": ("c16836f0b53c77131161ba9fc66fdccaf821145f3297de5c88d3b52836a510c5",
-                        "555dd5023fb66f9f31909d01e0b2779fccae46b89caaa52fb2df3c2398736ce8"),
-        "03-detail.png": ("b39f3f5f8d5baa55bae211aa22c3506bf1cec56b8658b709595b4e211658eab0",
-                        "a23f40b7032b123de2fd67c60e3c4a491008fcf515935b2ab37bcfd771345ef6"),
-        "05-movies.png": ("7c7b05b2c3f74ce6d9f2cd5f73c9fdb8d56820986e6c39174380940e1c235e75",
-                        "85bdc6051b5c6162b1f54c08d15f275a605f267912bbaf5c2462a012c0e66195"),
-        "06-series.png": ("1f3c58f97ea078902eb8cffb1f9c6f29c121d29582526bf0eb7072b7b33595ce",
-                        "f6456c0033dfec859ac6dd62c74e09db63eba3fb0967ebfa01b363a6aeacf458"),
-        "07-discovery.png": ("8b3f6dacb6923f66c0e98f1ae2af7e05bf71ce0569957c38d28c2418bf60cded",
-                        "ee653c30f932864731d049c71c0bb2a6e6fc5b0d01e1967541d73dcf6c1bfb71"),
-        "11-settings.png": ("3048b420a7e07441338124bcd4c31dddb06665af0b0fb11bec05eacd4905cd90",
-                        "fd7ebc909973a92384e0e58e4395e6ab72557f688f6dab585ee266895253798a"),
+    "tv1080": {
+        "01-home.png": ("bcff1b732d43b446411353f89951d60e404dec745dec7589ad1ea55277a6bcdf",
+                        "74c397529960efb423119d8d420bab0f6f6356b4d45ccf89fdf6e8d6dd939689"),
+        "03-detail.png": ("91c0a65c8d35ed207eb421d7dd596815185b3d8d582fd6869ca59dd11a778f38",
+                        "84adffa6560721b78b54e30c2be24f9ee87d07d094be2b0eba14fa9f39ab2f37"),
+        "05-movies.png": ("bd66643fb86712bbc963c1a02d680b8ebb3f014b540674c14d6878d7a8a48565",
+                        "ff532e3ec0f2d46305b1350f7d17773450ce596367a5d58d9af5a8777225c607"),
+        "06-series.png": ("58a418b5e490d19f122d2843306a1d8144f07702e9f960d183ff21c94fdfdd84",
+                        "44510f08e706fa2777affd14b061b1147e86219e5c09aeaf256bd8de7f93dfe8"),
+        "07-discovery.png": ("9284c91fb24ead1272be30ab3d8ac65ddcc4a369e5e72016e3fba8666149288d",
+                        "e63b1f899b34c92d16c16ffd6987062ef47a054dd391403c3a52309559288347"),
+        "11-settings.png": ("dcb83ee2f66e7407eb93a59de4ea1d64e855fdc4abc898ac86abdd93899a7614",
+                        "fa73c8b8f7f583a0d7619f578698714874f54ccf99b65f02f7eb6349c5e5ac36"),
     },
-
-        "tv4k": {
-        "01-home.png": ("a92438b55759d9f164ecafb666d1109973b4909f66444ba9f93a240f5e09fb0f",
-                        "a8a41e808614feba17250038a4e39e0465e7ea418ad3e70c7c95f1b702fbea27"),
-        "03-detail.png": ("bab388cfa7415c8e74abe7ff859bd4036baea4e8e222d0eca42567a28bda1a44",
-                        "f6648fc432b864ebc666e5621d497105a21fad4a252a19a9ff8bf79bfab17c6c"),
-        "05-movies.png": ("d8adf8b981b60ae1c1fd29027d45f2b0a0e942390b3eb07b2584845380a86f0c",
-                        "5b1ac4afe3c83313c6457a8efc9ad24c5ea55889983a786b6f2138be38356bb1"),
-        "06-series.png": ("8f24535d369ce58f1e06f9f1708c651ab2698ebccaff181665d866853cd3bad4",
-                        "228f33adbc78a3e8bb96e9a533f6858eef762c2eaf1e2fbbf541c823bdbedc4e"),
-        "07-discovery.png": ("bf6fa13db3706a0722f5d11eff97653ee55da6c52455c3db253e4e3ebfe0556a",
-                        "7050a176f33d241f46d8552370af8dc542f050caf7d5ac747744495dfa780700"),
-        "11-settings.png": ("cc481d7ec2aeaa3a3870ba0a77409e1470fc6165b8b7b4aaa07cf05113d5105d",
-                        "5e080d425a5e0648f2379492905a4430f46fdff9c99631f967fca5d84eeafaf3"),
+    "tv4k": {
+        "01-home.png": ("434aa7daeaf770a1bcbd2fef6b37049c67a106e91d0e3790574fec3e8d0a3800",
+                        "5cd032b80fe42ef079d3f38c16c9dccdbf47b7a9ec1a527baeb12e17d3cd42ad"),
+        "03-detail.png": ("7df182084c4b7b9bdab643a0112626d939674f6c4c3b3f532946479690b647ab",
+                        "613e1d1a385a1d71a606056c8bb9f5573e2bd56156272126abc862157b7d7ff3"),
+        "05-movies.png": ("8356132a4e426df89af4f8d13a8b97c7400cd89a9fd9125e75568e2add943a17",
+                        "6a834ade808abc20930350a1f0181ba636e9ec88a4f01105c33acd508175acfd"),
+        "06-series.png": ("edbaa8e8bd7c8ea939df0204f4473571542e0dcca0ead7e2c4d4c9271a6e70e5",
+                        "5d9af91a04176923b2818db10a7792bc7490f31b89f08fb1ec4632eb00386d28"),
+        "07-discovery.png": ("d34825b7de2bab1d2a75809ae6a545c659a601133097f3eb5b45a60c657f3a31",
+                        "f530942d9fc8ab4e62d23da40d5cabb5d02fbdfecdee421686a7a367260ca64b"),
+        "11-settings.png": ("db956bfbfb3db385e53c77e9036aa80ab5c9eed86a85dddcdc495e2cc6ac0339",
+                        "6acd67aa58243b2b5e4448bf6304b96175e22e9508ee3ceb06632a8d074a008d"),
     },
-
 }
 
 # The 2026-11-05 settings bytes, kept only because REVIEW.md's superseded ledger
@@ -235,16 +222,18 @@ class GoldenProvenanceTest(unittest.TestCase):
             self.assertEqual(list(captures), list(SCREENS))
             for row in manifest["screens"]:
                 with self.subTest(viewport=viewport, screen=row["file"]):
-                    expected = SCREEN_OVERRIDES.get((viewport, row["file"]), baseline)
+                    refreshed = row["file"] in ("03-detail.png", "11-settings.png")
+                    expected = LATEST_REFRESH if refreshed else baseline
                     self.assertEqual(row["sourceCommit"], expected["source"])
                     self.assertEqual(row["workflowRun"], expected["run"])
                     self.assertEqual(compare.baseline_provenance(manifest, row), {
                         "baselineSourceCommit": expected["source"], "baselineWorkflowRun": expected["run"],
                     })
-                    self.assertEqual(row["artifactId"], expected["artifact"])
-                    self.assertEqual(row["rawCaptureSize"], expected["size"])
+                    artifact = LATEST_REFRESH["artifacts"][viewport] if refreshed else baseline["artifact"]
+                    self.assertEqual(row["artifactId"], artifact)
+                    self.assertEqual(row["rawCaptureSize"], baseline["size"])
                     self.assertEqual((row["rawCaptureSha256"], row["baselineSha256"]), captures[row["file"]])
-                    self.assertEqual(row["reviewedDate"], expected["date"])
+                    self.assertEqual(row["reviewedDate"], LATEST_REFRESH["date"] if refreshed else baseline["date"])
                     self.assertGreater(len(row["reviewReason"]), 100)
             self.assertEqual(len({row["reviewReason"] for row in manifest["screens"]}), 6)
 
@@ -321,6 +310,72 @@ class GoldenProvenanceTest(unittest.TestCase):
             self.assertIn(required, review)
         for name in SCREENS:
             self.assertIn(f"`{name}`", review)
+
+    def test_december_refresh_records_failed_ci_run_and_exact_artifacts(self):
+        review = (ROOT / "design/ui/goldens/REVIEW.md").read_text()
+        section = review.split("\n## Native TV experience refresh · 2026-12-14", 1)[1]
+        for required in ("a7afd12e4efe0fe628d44badc2af3f9833269552", "49297029293",
+                         "16757502115", "16759339066",
+                         "31bc36ce4385a27355fd9770f41974436b84129fa2d61f2fcc3234710b6f7cf2",
+                         "f94b16ac4298086aff7bde4ce4411760ccdb26fec309cee094bb5d76cb52f363",
+                         "The source run remains failed", "one instrumentation failure",
+                         "tv4k reported two", "0.020", "0.08",
+                         "physical television behavior", "agent-reviewed 回归基线",
+                         "用户尚未逐张目视确认", "焦点框落在“全部”筛选项"):
+            self.assertIn(required, section)
+        for viewport, baseline in BASELINES.items():
+            manifest = read_manifest(viewport)
+            self.assertEqual(manifest["sourceCommit"], baseline["source"])
+            self.assertEqual(manifest["workflowRun"], baseline["run"])
+            self.assertEqual(manifest["reviewedDate"], baseline["date"])
+            self.assertEqual({row["file"]: row["masks"] for row in manifest["screens"]}, EXPECTED_MASKS)
+
+    def test_december_15_refresh_records_only_reviewed_detail_and_settings(self):
+        review = (ROOT / "design/ui/goldens/REVIEW.md").read_text()
+        section = review.split("\n## Detail and settings refresh · 2026-12-15", 1)[1]
+        for required in (
+                LATEST_REFRESH["source"], str(LATEST_REFRESH["run"]),
+                *(str(value) for value in LATEST_REFRESH["artifacts"].values()),
+                *LATEST_REFRESH["zipSha256"].values(),
+                "77/77", "28/28", "The source run remains failed",
+                "0.036567 / 0.112473", "0.035665 / 0.108098",
+                "0.052271 / 0.105968", "0.050958 / 0.098025",
+                "Pillow 11.3.0", "mean ≤ 0.020", "changed ≤ 0.08",
+                "Superseded 2026-12-14 per-screen records"):
+            self.assertIn(required, section)
+        for viewport, baseline in BASELINES.items():
+            manifest = read_manifest(viewport)
+            for row in manifest["screens"]:
+                if row["file"] in ("03-detail.png", "11-settings.png"):
+                    self.assertEqual(row["sourceCommit"], LATEST_REFRESH["source"])
+                    self.assertEqual(row["workflowRun"], LATEST_REFRESH["run"])
+                    self.assertEqual(row["artifactId"], LATEST_REFRESH["artifacts"][viewport])
+                    self.assertEqual(row["reviewedDate"], LATEST_REFRESH["date"])
+                else:
+                    self.assertEqual(row["sourceCommit"], baseline["source"])
+                    self.assertEqual(row["workflowRun"], baseline["run"])
+                    self.assertEqual(row["artifactId"], baseline["artifact"])
+                    self.assertEqual(row["reviewedDate"], baseline["date"])
+        superseded = {
+            "tv1080": {
+                "03-detail.png": ("5d225b89c031e00244e8d9d2397e9981a6fe90c9696bc44e7c8033482ba11aa4",
+                                  "1c6c15534399cb33f123ee427d19d541746c62db011679a5fcc8e4ed530fd479"),
+                "11-settings.png": ("e2658eaf39d9ab240b28a8dfd641a2184758e08b456153ff67d0d824e203aad2",
+                                    "05fa222d3a48eec20b86c136872733b81e2191f13ebc325a2a6852b36a7998d1"),
+            },
+            "tv4k": {
+                "03-detail.png": ("e8018d8983e96f9feed38c401b50499d3d8859f2a9b736520348f6e495b35f3e",
+                                  "5a63d36f981e5f5c4e949e17a11b2377ed68128ff270f3140842807e6288ab5d"),
+                "11-settings.png": ("00491a51dc7db700f306acf37e4cc08413debe9088d876aed167d7691fd6512e",
+                                    "9b249c59d3736b4380cf35100c75638705d25ba76755e91eb7ca3c36a1ec0986"),
+            },
+        }
+        for viewport, screens in superseded.items():
+            for name, hashes in screens.items():
+                with self.subTest(viewport=viewport, screen=name):
+                    self.assertIn(f"{viewport}/{name}", section)
+                    for value in hashes:
+                        self.assertIn(value, section)
 
     def test_settings_review_preserves_prior_history_and_exact_capture_evidence(self):
         review = (ROOT / "design/ui/goldens/REVIEW.md").read_text()

@@ -38,7 +38,7 @@ class TvPlayerProgressCompositionTest {
             Column(Modifier.width(700.dp)) {
                 BasicText("player shell", Modifier.testTag("player-shell"))
                 PlaybackTimeReadout(position, duration)
-                PlaybackProgressControl(position, duration, onSeek = { seekDeltas.add(it) })
+                PlaybackProgressControl(position, duration, sessionKey = 7L, onSeek = { seekDeltas.add(it) })
             }
         }
         rule.waitForIdle()

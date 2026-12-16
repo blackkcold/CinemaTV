@@ -69,6 +69,7 @@ RAIL_TRAVERSAL = [("dev.cinematv.ContentRailTraversalTest", method) for method i
 
 RAIL_VISIBILITY = [("dev.cinematv.ContentRailVisibilityTest", method) for method in (
     "reducedMotionToggleKeepsFocusedCaptionVisibleAndHorizontalAnchor",
+    "homeHeroCollapsesAndRestoresAcrossNativeUpDownAndActivation",
     "nativeNavigationCancelsPendingVerticalVisibilityRequest",
     "normalMotionTraversalAndDetailBackKeepWholeCardVisible",
     "oversizedFontScaleRailSettlesWithoutRepeatedVerticalScroll",

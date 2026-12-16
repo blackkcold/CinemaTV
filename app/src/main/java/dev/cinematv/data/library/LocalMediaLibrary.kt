@@ -134,6 +134,16 @@ class LocalMediaLibrary(
         }
     }
 
+    /** First-frame viewing state is conditional and atomic, so explicit user statuses always win. */
+    suspend fun markWatchingIfUnclassified(item: MediaItem) = mutate {
+        require(item.id.isNotBlank()) { "A watched item needs a provider ID" }
+        val saved = currentItemOrBootstrapLocked(item)
+        val entry = entryLocked(saved)
+        if (entry.status == null) {
+            dao.upsertEntry(entry.copy(status = LibraryStatus.WATCHING.name, updatedAt = now()))
+        }
+    }
+
     /** Transaction-level compare-and-swap also guards against another library instance/device import. */
     suspend fun associateWork(source: MediaItem, target: MediaItem, season: Int?, revision: String,
         reviewedMembers: List<MediaItem> = listOf(target)) = mutateAssociation {

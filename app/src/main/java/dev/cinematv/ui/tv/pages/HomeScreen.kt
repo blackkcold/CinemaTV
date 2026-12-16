@@ -1,6 +1,11 @@
 package dev.cinematv.ui.tv.pages
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,17 +14,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import dev.cinematv.ui.typography.CinemaTvText as Text
 import dev.cinematv.ui.tv.design.TvColors
 import dev.cinematv.CinemaViewModel
 import dev.cinematv.FocusCoordinator
 import dev.cinematv.ui.shared.presentationKey
+import dev.cinematv.ui.shared.metadataLine
+import dev.cinematv.ui.shared.followConnectionAction
+import dev.cinematv.ui.shared.label
+import dev.cinematv.data.MediaItem
 import dev.cinematv.ui.tv.components.TvEmptyState
 import dev.cinematv.Page
-import dev.cinematv.isUsable
+import dev.cinematv.ConnectionAction
 import dev.cinematv.ConnectionCopy
+import dev.cinematv.ConnectionState
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.tv.components.*
 import dev.cinematv.ui.tv.focus.*
@@ -29,13 +44,18 @@ import kotlinx.coroutines.launch
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-fun HomeScreen(model: CinemaViewModel) {
-    val history = model.history()
+fun HomeScreen(
+    model: CinemaViewModel,
+    onHeroItemChanged: (dev.cinematv.data.MediaItem?) -> Unit = {},
+    onHeroFocusChanged: (Boolean) -> Unit = {},
+) {
+    val continueItems = model.continueWatching()
     val discovery = model.discovery
     val discoveryTitle = "发现 · 搜索「${discovery.query}」"
     val state = rememberTvListState(model, "page")
     val firstRail = remember { FocusRequester() }
     val entry = LocalContentFocus.current
+    val heroFocusTarget = rememberFocusTarget(model, HomeRegions.HERO, "primary")
     val layout = LocalTvLayout.current
     val itemBringIntoViewSpec = LocalBringIntoViewSpec.current
     val route = model.focusRoute
@@ -45,13 +65,19 @@ fun HomeScreen(model: CinemaViewModel) {
     val navHasFocus = rememberUpdatedState(LocalNavigationHasFocus.current)
     val scope = rememberCoroutineScope()
     val emptyTarget = rememberFocusTarget(model, HomeRegions.EMPTY, "primary")
+    var heroCollapsed by remember(model.focusRoute) { mutableStateOf(false) }
+    var focusedHomeRailKey by remember(model) { mutableStateOf<String?>(null) }
     var verticalJob by remember { mutableStateOf<Job?>(null) }
     // Monotonic request identity: a coroutine that already passed its checks still aborts
     // when a newer request (or a data refresh) superseded it.
     var requestToken by remember { mutableStateOf(0L) }
-    val hasLocalRails = history.isNotEmpty() || model.featured.isNotEmpty() || model.tvShows.isNotEmpty()
+    val hasLocalRails = continueItems.isNotEmpty() || model.featured.isNotEmpty() || model.tvShows.isNotEmpty()
     val hasRail = hasLocalRails || discovery.items.isNotEmpty()
+    val homeCardWidth = (layout.width * .194f).coerceIn(178.dp, 188.dp)
     val showsEmptyState = !hasRail && !discovery.loading
+    val isFirstConnection = model.connectionState == ConnectionState.Unconfigured
+    val connectionAction = ConnectionCopy.action(model.connectionState, model.sourceCapabilities)
+    val emptyActionInteractive = showsEmptyState && !isFirstConnection && connectionAction != ConnectionAction.WAIT
     // The hero is a manual, independent shelf: available movies first, then series,
     // then the bounded discovery result for a LibreTV-only install. It never auto-advances.
     val heroItems = when {
@@ -60,6 +86,10 @@ fun HomeScreen(model: CinemaViewModel) {
         discovery.items.isNotEmpty() -> discovery.items.take(8)
         else -> emptyList()
     }
+    val homeItemsByKey = remember(continueItems, model.featured, model.tvShows, discovery.items) {
+        (continueItems + model.featured + model.tvShows + discovery.items)
+            .associateBy { it.presentationKey }
+    }
     // Only a discovery shelf has unverified media types, and it says so.
     val heroEyebrow = if (model.featured.isEmpty() && model.tvShows.isEmpty() &&
         discovery.items.isNotEmpty()) "发现 · 类型未确认" else ""
@@ -67,19 +97,19 @@ fun HomeScreen(model: CinemaViewModel) {
     // has nothing else; never on a status line or an uncomposed node.
     val heroBelow = when {
         hasRail -> firstRail
-        showsEmptyState -> emptyTarget
+        emptyActionInteractive -> emptyTarget
         else -> null
     }
-    val historyKeys = history.map { it.presentationKey }
+    val historyKeys = continueItems.map { it.presentationKey }
     val featuredKeys = model.featured.map { it.presentationKey }
     val seriesKeys = model.tvShows.map { it.presentationKey }
     val discoveryKeys = discovery.items.map { it.presentationKey }
     val rows = HomeFocusTraversal.rows(historyKeys, featuredKeys, seriesKeys, discoveryKeys,
-        heroInteractive = true, emptyInteractive = showsEmptyState)
+        heroInteractive = true, emptyInteractive = emptyActionInteractive)
 
     /** Read the rows again inside a key handler: composition order is not a contract. */
     fun currentRows(): List<HomeRow> {
-        val historyNow = model.history()
+        val historyNow = model.continueWatching()
         return HomeFocusTraversal.rows(
             historyKeys = historyNow.map { it.presentationKey },
             featuredKeys = model.featured.map { it.presentationKey },
@@ -87,7 +117,9 @@ fun HomeScreen(model: CinemaViewModel) {
             discoveryKeys = model.discovery.items.map { it.presentationKey },
             heroInteractive = true,
             emptyInteractive = historyNow.isEmpty() && model.featured.isEmpty() &&
-                model.tvShows.isEmpty() && model.discovery.items.isEmpty() && !model.discovery.loading,
+                model.tvShows.isEmpty() && model.discovery.items.isEmpty() && !model.discovery.loading &&
+                model.connectionState != ConnectionState.Unconfigured &&
+                ConnectionCopy.action(model.connectionState, model.sourceCapabilities) != ConnectionAction.WAIT,
         )
     }
 
@@ -144,8 +176,13 @@ fun HomeScreen(model: CinemaViewModel) {
                 val fullyVisible = info != null &&
                     info.offset >= state.layoutInfo.viewportStartOffset &&
                     info.offset + info.size <= state.layoutInfo.viewportEndOffset
-                val visibleHeroExpansion = !fromNavigation && target.region == HomeRegions.HERO &&
-                    fullyVisible && requestIsCurrent()
+                // Up from a focused rail can target the compact hero summary, which is
+                // already mounted and fully visible above that rail. Skip only the initial
+                // settle frames for this content-owned, no-scroll path. Navigation entry,
+                // offscreen targets, and every other vertical move keep the original wait.
+                val visibleHeroExpansion = !fromNavigation &&
+                    target.region == HomeRegions.HERO && heroCollapsed && fullyVisible &&
+                    requestIsCurrent()
                 if (!fullyVisible) state.scrollToItem(rowIndex)
                 if (!visibleHeroExpansion) {
                     withFrameNanos { }
@@ -160,6 +197,16 @@ fun HomeScreen(model: CinemaViewModel) {
                     // navigation entry falls back to the hero, still under the same guard.
                     if (fromNavigation) recoverHomeEntry { requestIsCurrent() }
                     return@launch
+                }
+                if (target.region == HomeRegions.HERO && heroCollapsed) {
+                    // Expand before resolving the stable primary key. Requesting the compact
+                    // summary first would focus a node that is immediately removed by expand.
+                    heroCollapsed = false
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    if (!requestIsCurrent() || state.layoutInfo.visibleItemsInfo.none { it.key == row.key }) {
+                        return@launch
+                    }
                 }
                 val result = registry.restore(route,
                     FocusCoordinator.Bookmark(target.region, target.itemKey, target.fallbackIndex),
@@ -243,27 +290,54 @@ fun HomeScreen(model: CinemaViewModel) {
         LazyColumn(state = state, modifier = Modifier.fillMaxSize().padding(top = layout.contentTop).testTag("tv-page-home"), contentPadding = PaddingValues(bottom = 45.dp)) {
             item(key = "hero") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
-                    if (heroItems.isEmpty()) {
-                        CinemaHero(null, model, belowFocus = heroBelow)
-                    } else {
-                        TvHero(heroItems.size, Modifier.height(layout.heroHeight)) { page ->
-                            CinemaHero(heroItems[page], model, eyebrow = heroEyebrow, belowFocus = heroBelow)
+                    Box(Modifier.fillMaxWidth().focusGroup()
+                        .onFocusChanged {
+                            if (it.hasFocus) heroCollapsed = false
+                            onHeroFocusChanged(it.hasFocus)
+                        }) {
+                        // The VM intentionally delays artwork/backdrop changes by 210ms.
+                        // A compact label follows the native focus event immediately while
+                        // the root artwork keeps that debounce to avoid rapid image churn.
+                        val currentHomeItem = focusedHomeRailKey?.let(homeItemsByKey::get)
+                            ?: model.focused ?: heroItems.firstOrNull()
+                        if (heroCollapsed && currentHomeItem != null) {
+                            HomeRailFocusHeader(currentHomeItem, model, heroFocusTarget, layout.gutter)
+                        } else if (heroItems.isEmpty()) {
+                            SideEffect { onHeroItemChanged(null) }
+                            CinemaHero(null, model, belowFocus = heroBelow, primaryTarget = heroFocusTarget)
+                        } else {
+                            TvHero(heroItems.size, Modifier.height(layout.heroHeight)) { page ->
+                                val heroItem = heroItems[page]
+                                SideEffect { onHeroItemChanged(heroItem) }
+                                CinemaHero(heroItem, model, eyebrow = heroEyebrow, belowFocus = heroBelow,
+                                    primaryTarget = heroFocusTarget)
+                            }
                         }
                     }
                 }
             }
-            if (history.isNotEmpty()) item(key = "continue") {
+            if (continueItems.isNotEmpty()) item(key = "continue") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
-                    ContentRail("继续观看", history, model, continueWatching = true, entryRequester = firstRail,
+                    ContentRail("继续观看", continueItems, model, continueWatching = true, entryRequester = firstRail,
+                        cardWidth = homeCardWidth,
                         regionKey = HomeRegions.CONTINUE,
+                        onRailFocusChanged = {
+                            if (it) heroCollapsed = true else focusedHomeRailKey = null
+                        },
+                        onFocusedItemChanged = { focusedHomeRailKey = it.presentationKey },
                         onVerticalMove = { requestVertical(HomeRegions.CONTINUE, it) })
                 }
             }
             if (model.featured.isNotEmpty()) item(key = "movies") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
-                    ContentRail("为你精选", model.featured, model, portrait = true,
-                        entryRequester = firstRail.takeIf { history.isEmpty() },
+                    ContentRail("为你精选", model.featured, model, portrait = false,
+                        cardWidth = homeCardWidth,
+                        entryRequester = firstRail.takeIf { continueItems.isEmpty() },
                         regionKey = HomeRegions.FEATURED,
+                        onRailFocusChanged = {
+                            if (it) heroCollapsed = true else focusedHomeRailKey = null
+                        },
+                        onFocusedItemChanged = { focusedHomeRailKey = it.presentationKey },
                         onVerticalMove = { requestVertical(HomeRegions.FEATURED, it) },
                         action = {
                             GlassAction("查看全部", Modifier.height(36.dp)) { model.navigate(Page.MOVIES) }
@@ -272,17 +346,28 @@ fun HomeScreen(model: CinemaViewModel) {
             }
             if (model.tvShows.isNotEmpty()) item(key = "series") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
-                    ContentRail("值得追的好故事", model.tvShows, model, portrait = true, entryRequester = firstRail.takeIf { history.isEmpty() && model.featured.isEmpty() },
+                    ContentRail("值得追的好故事", model.tvShows, model, portrait = false,
+                        cardWidth = homeCardWidth,
+                        entryRequester = firstRail.takeIf { continueItems.isEmpty() && model.featured.isEmpty() },
                         regionKey = HomeRegions.SERIES,
+                        onRailFocusChanged = {
+                            if (it) heroCollapsed = true else focusedHomeRailKey = null
+                        },
+                        onFocusedItemChanged = { focusedHomeRailKey = it.presentationKey },
                         onVerticalMove = { requestVertical(HomeRegions.SERIES, it) })
                 }
             }
             if (discovery.items.isNotEmpty()) item(key = "discover") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
                     Column {
-                        ContentRail(discoveryTitle, discovery.items, model, portrait = true,
+                        ContentRail(discoveryTitle, discovery.items, model, portrait = false,
+                            cardWidth = homeCardWidth,
                             entryRequester = firstRail.takeIf { !hasLocalRails },
                             regionKey = HomeRegions.DISCOVERY,
+                            onRailFocusChanged = {
+                                if (it) heroCollapsed = true else focusedHomeRailKey = null
+                            },
+                            onFocusedItemChanged = { focusedHomeRailKey = it.presentationKey },
                             onVerticalMove = { requestVertical(HomeRegions.DISCOVERY, it) })
                         Row(Modifier.padding(start = layout.gutter, top = 2.dp)) {
                             GlassAction(if (discovery.loading) "正在搜索…" else "换一批",
@@ -293,19 +378,47 @@ fun HomeScreen(model: CinemaViewModel) {
             }
             if (showsEmptyState) item(key = "home-empty") {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
-                    val usable = model.connectionState.isUsable
-                    TvEmptyState(
-                        title = if (usable) "还没有可看的推荐" else "先连接影视服务",
-                        detail = ConnectionCopy.summary(model.connectionState) + " · 搜索以发现内容",
-                        modifier = Modifier.padding(horizontal = layout.gutter, vertical = 24.dp),
-                        action = {
-                            GlassAction(if (usable) "开始搜索" else "连接影视服务",
-                                Modifier.focusRequester(emptyTarget).width(150.dp).height(44.dp), prominent = true,
-                                onFocus = { model.focusCoordinator.remember(route, HomeRegions.EMPTY, "primary") }) {
-                                model.navigate(if (usable) Page.SEARCH else Page.SETTINGS)
-                            }
+                    val connection = model.connectionState
+                    val capabilities = model.sourceCapabilities
+                    val action = ConnectionCopy.action(connection, capabilities)
+                    if (connection == ConnectionState.Unconfigured) {
+                        TvEmptyState(
+                            title = "第一次使用",
+                            detail = "在「设置 → 连接服务」填写你的 LibreTV 服务地址，再选择「连接 / 刷新」。",
+                            modifier = Modifier.padding(horizontal = layout.gutter, vertical = 24.dp)
+                                .testTag("home-unconfigured-guidance"),
+                        )
+                    } else {
+                        val title = when (action) {
+                            ConnectionAction.SEARCH -> "还没有可看的推荐"
+                            ConnectionAction.OPEN_LIVE -> "直播订阅已就绪"
+                            ConnectionAction.EDIT_SOURCES -> "先添加点播源"
+                            ConnectionAction.EDIT_CONNECTION -> "检查影视服务连接"
+                            ConnectionAction.WAIT -> "正在连接影视服务"
                         }
-                    )
+                        val detail = ConnectionCopy.summary(connection, capabilities) + when (action) {
+                            ConnectionAction.SEARCH -> " · 可搜索影片与剧集"
+                            ConnectionAction.OPEN_LIVE -> " · 可以先打开直播频道"
+                            ConnectionAction.EDIT_SOURCES -> " · 添加后可搜索和浏览"
+                            else -> ""
+                        }
+                        TvEmptyState(
+                            title = title,
+                            detail = detail,
+                            modifier = Modifier.padding(horizontal = layout.gutter, vertical = 24.dp),
+                            action = if (action == ConnectionAction.WAIT) null else {
+                                {
+                                    GlassAction(action.label(),
+                                        Modifier.focusRequester(emptyTarget).width(174.dp).height(44.dp)
+                                            .testTag("home-empty-primary"),
+                                        prominent = true,
+                                        onFocus = { model.focusCoordinator.remember(route, HomeRegions.EMPTY, "primary") }) {
+                                        model.followConnectionAction(action)
+                                    }
+                                }
+                            }
+                        )
+                    }
                 }
             }
             if (!hasRail && model.busy && !discovery.loading) item(key = "home-loading") {
@@ -337,6 +450,46 @@ fun HomeScreen(model: CinemaViewModel) {
                     Text(model.catalogAttribution, color = TvColors.Secondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = layout.gutter, vertical = 16.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomeRailFocusHeader(
+    item: MediaItem,
+    model: CinemaViewModel,
+    target: FocusRequester,
+    gutter: androidx.compose.ui.unit.Dp,
+) {
+    var focused by remember(item.presentationKey) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    val metadata = item.metadataLine().ifBlank { if (item.isTv) "剧集" else "电影" }
+    Row(
+        Modifier.fillMaxWidth().height(82.dp).padding(horizontal = gutter)
+            .background(Brush.horizontalGradient(
+                0f to TvColors.Surface.copy(alpha = .92f),
+                .38f to TvColors.Surface.copy(alpha = .66f),
+                .72f to TvColors.Surface.copy(alpha = .2f),
+                1f to Color.Transparent,
+            ), shape)
+            .then(if (focused) Modifier.border(2.dp, TvColors.Text, shape) else Modifier)
+            .focusRequester(target)
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) model.focusCoordinator.remember(
+                    model.focusRoute, HomeRegions.HERO, "primary")
+            }
+            .clickable { model.open(item) }
+            .testTag("home-focused-summary")
+            .padding(end = 22.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(item.title, color = TvColors.Text, fontSize = 27.sp, lineHeight = 32.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("home-focused-summary-title"))
+            Text(metadata, color = TvColors.Secondary, fontSize = 14.sp, lineHeight = 18.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

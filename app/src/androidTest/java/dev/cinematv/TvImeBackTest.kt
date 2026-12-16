@@ -22,15 +22,32 @@ class TvImeBackTest {
     @Test fun twoSystemBacksLeaveSearchAfterEditing() {
         rule.runOnIdle { rule.activity.model.navigate(Page.SEARCH) }
         rule.waitForIdle()
-        rule.onNodeWithTag("search-field-shell").requestFocus()
-        rule.onNodeWithTag("search-field-shell").performKeyInput { pressKey(Key.DirectionCenter) }
+        val editor = rule.onNodeWithTag("search-field-shell")
+        rule.waitUntil(10_000) {
+            rule.activity.hasWindowFocus() &&
+                rule.onAllNodesWithTag("search-field-shell").fetchSemanticsNodes().isNotEmpty()
+        }
+        editor.assertIsDisplayed()
+        editor.requestFocus()
+        rule.waitUntil(10_000) { runCatching { editor.assertIsFocused(); true }.getOrDefault(false) }
+        editor.performKeyInput { pressKey(Key.DirectionCenter) }
         val view = rule.activity.window.decorView
         fun imeVisible() = ViewCompat.getRootWindowInsets(view)
             ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        rule.waitUntil(10_000) { imeVisible() }
+        fun awaitIme(expected: Boolean, stage: String) {
+            runCatching { rule.waitUntil(10_000) { imeVisible() == expected } }.onFailure { timeout ->
+                val editorFocused = runCatching { editor.assertIsFocused(); true }.getOrDefault(false)
+                val windowState = rule.runOnUiThread {
+                    val insets = ViewCompat.getRootWindowInsets(view)
+                    "windowFocus=${view.hasWindowFocus()}, imeVisible=${insets?.isVisible(WindowInsetsCompat.Type.ime())}, insets=$insets"
+                }
+                throw AssertionError("IME visibility timed out at $stage; editorFocused=$editorFocused; $windowState", timeout)
+            }
+        }
+        awaitIme(expected = true, stage = "after editor Center")
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-        rule.waitUntil(10_000) { !imeVisible() }
+        awaitIme(expected = false, stage = "after first system Back")
         // Let the IME window finish dismissing before the next system Back.
         Thread.sleep(500)
         rule.waitForIdle()

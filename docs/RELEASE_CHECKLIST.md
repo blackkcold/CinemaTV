@@ -5,7 +5,9 @@ The latest published Dev is **v0.13.0-dev.2 / code 24**. Its feed is public thro
 2026-12-23 02:08:45 UTC. The Stable v0.11.0 feed expired on 2026-12-10 06:43:54 UTC.
 Stable **v0.11.1 / code 25** is published and its Stable feed was read back and verified
 through 2026-12-23 06:48:03 UTC. Codes 22 and 23 were consumed by unpublished candidates
-and must not be reused.
+and must not be reused. Stable **v0.12.0 / code 26** is reserved as a candidate and
+has not been published. The published status above remains unchanged until release
+acceptance and public readback are complete.
 Code 20 belongs to the historical Dev 0.11.0-dev.1 release; code 21 was the prior
 Stable release. Stable and main contain no personal-account module.
 This is not physical Android TV, codec/HDR or hardware-performance certification.
@@ -63,6 +65,22 @@ The candidate workflow's overall run was not all green because a documentation
 contract check failed; do not label that run wholly successful. The required CI,
 post-merge checks, final signed bytes and public feed readback are recorded in
 [`docs/evidence/2026-12-16-release-v0.11.1.md`](evidence/2026-12-16-release-v0.11.1.md).
+
+## Stable 0.12.0 / code 26 candidate reservation
+
+| Item | Current status |
+|---|---|
+| Version / channel | `0.12.0`, code `26`, Stable |
+| Package / minimum Android version | `dev.cinematv` / API 26 |
+| Current published Stable | `0.11.1`, code `25` |
+| Current published Dev | `0.13.0-dev.2`, code `24` |
+| Codes 22 and 23 | Consumed by unpublished candidates; do not reuse |
+| Candidate APK, source receipt and CI run | Pending candidate workflow |
+| Signature, publication and Stable feed readback | Not performed; no release claim |
+
+This reservation records the next global version code only. Update it from verified
+candidate and release evidence after those steps occur. Do not replace the published
+0.11.1 record above with candidate data.
 
 ## Release provenance (required before publication)
 

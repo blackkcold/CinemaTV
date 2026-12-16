@@ -3,7 +3,7 @@ package dev.cinematv.ui.tv
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class DetailRouteStateRetentionTest {
+class BoundedDetailRouteStateTest {
     @Test fun keepsOnlyTheTwoMostRecentDetailSessionsAcrossLongBrowsing() {
         val first = retainRecentDetailRoute(emptyList(), "DETAIL:movie-1")
         val second = retainRecentDetailRoute(first.retained, "DETAIL:movie-2")
@@ -20,7 +20,7 @@ class DetailRouteStateRetentionTest {
     @Test fun revisitingADetailPromotesItWithoutEvictingThePlayerReturnState() {
         val update = retainRecentDetailRoute(
             listOf("DETAIL:movie-1", "DETAIL:movie-2"),
-            "DETAIL:movie-1",
+            "DETAIL:movie-1"
         )
 
         assertEquals(emptyList<String>(), update.evicted)
@@ -30,7 +30,7 @@ class DetailRouteStateRetentionTest {
     @Test fun nonDetailRoutesDoNotGrowTheDetailWindow() {
         val update = retainRecentDetailRoute(
             listOf("DETAIL:movie-1", "DETAIL:movie-2", "invalid"),
-            "SEARCH",
+            "SEARCH"
         )
 
         assertEquals(listOf("DETAIL:movie-1", "DETAIL:movie-2"), update.retained)

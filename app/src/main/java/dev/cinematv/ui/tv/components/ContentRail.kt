@@ -9,11 +9,14 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -30,11 +33,16 @@ import dev.cinematv.CinemaViewModel
 import dev.cinematv.BuildConfig
 import dev.cinematv.data.MediaItem
 import dev.cinematv.ui.shared.presentationKey
+import dev.cinematv.ui.shared.watchProgress
 import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 
 @Composable
-fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, portrait: Boolean = false, continueWatching: Boolean = false, entryRequester: FocusRequester? = null, action: (@Composable () -> Unit)? = null,
+fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, portrait: Boolean = false, continueWatching: Boolean = false, historyEntries: Boolean = false, entryRequester: FocusRequester? = null, action: (@Composable () -> Unit)? = null,
+    cardWidth: Dp? = null,
+    onRailFocusChanged: ((Boolean) -> Unit)? = null,
+    /** The currently focused card; emitted at focus transfer without waiting for artwork debounce. */
+    onFocusedItemChanged: ((MediaItem) -> Unit)? = null,
     /** Stable semantic key for bookmarks; the title is display copy and may change. */
     regionKey: String? = null,
     /**
@@ -58,22 +66,19 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
     // media type), so an equal list always yields equal keys: caching cannot go stale when the
     // data changes. The list itself stays the cache key, never the rail title or route.
     val itemKeys = remember(items) { items.map { it.presentationKey } }
-    val entryTargetKeys = remember(itemKeys, entryRequester != null) {
+    val itemKeySet = remember(itemKeys, entryRequester != null) {
         if (entryRequester != null) itemKeys.toHashSet() else emptySet()
     }
     val currentKeys = rememberUpdatedState(itemKeys)
     RegisterLazyFocusRegion(model, region, state, itemKeys)
-    val initialActiveKey = saved ?: itemKeys.first()
-    val activeKey = remember { mutableStateOf(initialActiveKey) }
-    val traversal = remember(route, region) { RailFocusTraversal(initialActiveKey) }
+    val activeKey = remember { mutableStateOf(saved ?: itemKeys.first()) }
+    val traversal = remember(route, region) { RailFocusTraversal(activeKey.value) }
     var movement by remember { mutableStateOf<Job?>(null) }
     val rowVisibility = remember { BringIntoViewRequester() }
     val rowSize = remember { mutableStateOf(IntSize.Zero) }
     val focusedKey = remember(route, region) { mutableStateOf<String?>(null) }
     val visibilityJob = remember { mutableStateOf<Job?>(null) }
-    val railHasFocus by remember(focusedKey, currentKeys) {
-        railMembershipState(focusedKey, currentKeys)
-    }
+    val railHasFocus by remember(focusedKey, currentKeys) { railMembershipState(focusedKey, currentKeys) }
     fun visibilityTrace(event: String) {
         // Debug-only passive diagnostics. No frame observer, state mutation,
         // focus request, or scroll command is introduced by this trace.
@@ -125,6 +130,7 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
         LazyRow(state = state, modifier = Modifier.fillMaxWidth()
                 .bringIntoViewRequester(rowVisibility)
                 .onSizeChanged { rowSize.value = it }
+                .onFocusChanged { onRailFocusChanged?.invoke(it.hasFocus) }
                 .focusRestorer(),
             contentPadding = PaddingValues(horizontal = layout.gutter, vertical = 15.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -132,24 +138,36 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                 val item = items[index]
                 val itemKey = item.presentationKey
                 val target = rememberFocusTarget(model, region, item.presentationKey)
+                val detailsTarget = remember(region, item.presentationKey) { FocusRequester() }
+                var detailsFocused by remember(route, region, item.presentationKey) { mutableStateOf(false) }
+                var cardFocused by remember(route, region, item.presentationKey) { mutableStateOf(false) }
+                val showDetailsAction = continueWatching && (cardFocused || detailsFocused)
                 val isEntryTarget = if (entryRequester == null) false else {
-                    remember(itemKey, itemKeys, entryTargetKeys) {
+                    val isEntryTargetState = remember(itemKey, itemKeys, itemKeySet) {
                         derivedStateOf {
                             val active = activeKey.value
-                            active == itemKey || (active !in entryTargetKeys && itemKey == itemKeys.firstOrNull())
+                            active == itemKey || (active !in itemKeySet && itemKey == itemKeys.firstOrNull())
                         }
-                    }.value
+                    }
+                    isEntryTargetState.value
                 }
                 FocusMediaCard(item, onFocus = {
+                    cardFocused = true
+                    onFocusedItemChanged?.invoke(item)
                     activeKey.value = itemKey
+                    detailsFocused = false
                     if (!traversal.requestingFocus) cancelMovement()
                     model.onMediaFocus(item, region, index)
-                }, onClick = { model.open(item) },
+                }, onClick = {
+                    if (!continueWatching || !model.resumeContinueWatching(item)) model.open(item)
+                },
                     portrait = portrait, continueWatching = continueWatching,
                     modifier = Modifier.focusRequester(target)
+                        .then(if (continueWatching) Modifier.focusProperties { down = detailsTarget } else Modifier)
                         .then(if (isEntryTarget && entryRequester != null) Modifier.focusRequester(entryRequester) else Modifier)
                         .cancelRelocationOnFocusLoss()
                         .onFocusChanged { focus ->
+                            cardFocused = focus.isFocused
                             if (focus.isFocused) {
                                 focusedKey.value = itemKey
                                 visibilityTrace("focus-enter")
@@ -178,7 +196,13 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                                 cancelMovement()
                                 visibilityTrace("vertical-key:${event.key}")
                                 visibilityJob.value?.cancel()
-                                onVerticalMove?.invoke(if (event.key == Key.DirectionUp) -1 else 1) == true
+                                when {
+                                    continueWatching && event.key == Key.DirectionDown && !detailsFocused ->
+                                        runCatching { detailsTarget.requestFocus() }.getOrDefault(false) ||
+                                            onVerticalMove?.invoke(1) == true
+                                    continueWatching && event.key == Key.DirectionUp && detailsFocused -> false
+                                    else -> onVerticalMove?.invoke(if (event.key == Key.DirectionUp) -1 else 1) == true
+                                }
                             }
                             else if (event.key !in listOf(Key.DirectionLeft, Key.DirectionRight)) {
                                 // Vertical navigation, activation and Back retain their
@@ -239,12 +263,26 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                                 }
                                 true
                             }
-                        }.width(if (portrait) layout.posterWidth else layout.landscapeWidth))
+                        }.width(cardWidth ?: if (portrait) layout.posterWidth else layout.landscapeWidth),
+                    selected = itemKey == model.selected?.presentationKey,
+                    statusLabel = if (historyEntries && item.watchProgress?.let { it >= .95f } == true) "已看完" else null,
+                    secondaryAction = if (showDetailsAction) {
+                        {
+                            GlassAction("详情", Modifier.testTag("continue-details-$index")
+                                .focusRequester(detailsTarget).focusProperties { up = target }
+                                .onFocusChanged {
+                                    detailsFocused = it.isFocused
+                                    if (it.isFocused) model.focusCoordinator.remember(route, region,
+                                        item.presentationKey, index)
+                                }.width(78.dp).height(36.dp)) {
+                                model.open(item)
+                            }
+                        }
+                    } else null)
             }
         }
     }
 }
-
 
 /** Changes only when focus enters or leaves this rail, not while moving inside it. */
 internal fun railMembershipState(focusedKey: State<String?>, currentKeys: State<List<String>>): State<Boolean> =
