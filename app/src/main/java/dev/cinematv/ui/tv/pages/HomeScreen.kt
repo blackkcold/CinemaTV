@@ -144,9 +144,13 @@ fun HomeScreen(model: CinemaViewModel) {
                 val fullyVisible = info != null &&
                     info.offset >= state.layoutInfo.viewportStartOffset &&
                     info.offset + info.size <= state.layoutInfo.viewportEndOffset
+                val visibleHeroExpansion = !fromNavigation && target.region == HomeRegions.HERO &&
+                    fullyVisible && requestIsCurrent()
                 if (!fullyVisible) state.scrollToItem(rowIndex)
-                withFrameNanos { }
-                withFrameNanos { }
+                if (!visibleHeroExpansion) {
+                    withFrameNanos { }
+                    withFrameNanos { }
+                }
                 // The row must be composed now, and must still exist with the same stable
                 // key: a row that vanished while we waited gets no stale request.
                 val arrived = state.layoutInfo.visibleItemsInfo.any { it.key == row.key }
