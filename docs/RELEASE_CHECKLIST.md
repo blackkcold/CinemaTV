@@ -1,15 +1,13 @@
 # CinemaTV release acceptance scope
 
-Status: **Stable v0.11.1 / code 25 is the latest published Stable release.**
+Status: **Stable v0.12.0 / code 26 is the latest published Stable release.**
 The latest published Dev is **v0.13.0-dev.2 / code 24**. Its feed is public through
-2026-12-23 02:08:45 UTC. The Stable v0.11.0 feed expired on 2026-12-10 06:43:54 UTC.
-Stable **v0.11.1 / code 25** is published and its Stable feed was read back and verified
-through 2026-12-23 06:48:03 UTC. Codes 22 and 23 were consumed by unpublished candidates
-and must not be reused. Stable **v0.12.0 / code 26** is reserved as a candidate and
-has not been published. The published status above remains unchanged until release
-acceptance and public readback are complete.
-Code 20 belongs to the historical Dev 0.11.0-dev.1 release; code 21 was the prior
-Stable release. Stable and main contain no personal-account module.
+2026-12-23 02:08:45 UTC. Stable v0.12.0 and its signed Stable feed were read back
+and verified on 2026-12-16. The Stable feed is valid through 2026-12-23 09:22:04 UTC.
+Stable v0.11.1 / code 25 is the previous published Stable release. The older Stable 0.11.0 feed expired on 2026-12-10 06:43:54 UTC. Codes 22 and 23
+were consumed by unpublished candidates and must not be reused. Code 20 belongs to
+historical Dev 0.11.0-dev.1; code 21 was Stable 0.11.0. Stable and main contain no
+personal-account module.
 This is not physical Android TV, codec/HDR or hardware-performance certification.
 A stable channel label does not mean every possible device or workflow was tested.
 
@@ -42,7 +40,7 @@ A stable channel label does not mean every possible device or workflow was teste
 | Unpublished acceptance target | `0.8.0-dev.1`, code `11`; not a download/release |
 | Unpublished dev target signed SHA-256 | `1bd9f3f6fb28d7d9c62fb14bfa79682e5a0c6213e79081a132298c1063249262` |
 
-## Stable 0.11.1 / code 25 release record
+## Previous Stable 0.11.1 / code 25 release record
 
 | Item | Verified value |
 |---|---|
@@ -66,21 +64,28 @@ contract check failed; do not label that run wholly successful. The required CI,
 post-merge checks, final signed bytes and public feed readback are recorded in
 [`docs/evidence/2026-12-16-release-v0.11.1.md`](evidence/2026-12-16-release-v0.11.1.md).
 
-## Stable 0.12.0 / code 26 candidate reservation
+## Stable 0.12.0 / code 26 release record
 
-| Item | Current status |
+| Item | Verified value |
 |---|---|
-| Version / channel | `0.12.0`, code `26`, Stable |
-| Package / minimum Android version | `dev.cinematv` / API 26 |
-| Current published Stable | `0.11.1`, code `25` |
-| Current published Dev | `0.13.0-dev.2`, code `24` |
-| Codes 22 and 23 | Consumed by unpublished candidates; do not reuse |
-| Candidate APK, source receipt and CI run | Pending candidate workflow |
-| Signature, publication and Stable feed readback | Not performed; no release claim |
+| Version / channel | 0.12.0, code 26, Stable |
+| Package / minimum Android version | dev.cinematv / API 26 |
+| Candidate build source / tree | 60ea7dd83717ebd5f27627409e9cc96ab0c72a8e / 79b805266462711661d6a23684222c16d2255e88 |
+| Stable merge / release commit | b2a240830b4c7a0e7c88d5fa1b4bda90e07ec111; annotated tag v0.12.0 object e83253f63384e0009721cdb0216fb67ea2e842fc peels to that commit and tree |
+| Pull request | [#89](https://github.com/blackkcold/CinemaTV/pull/89), merged normally to main |
+| Required PR workflows | Android no-Node [49750422865](https://github.com/blackkcold/CinemaTV/actions/runs/49750422865), Android TV APK [49750422781](https://github.com/blackkcold/CinemaTV/actions/runs/49750422781), update-channel safety [49750422633](https://github.com/blackkcold/CinemaTV/actions/runs/49750422633), recommendation dashboard UI [49750422713](https://github.com/blackkcold/CinemaTV/actions/runs/49750422713), diagnostics synthetic safety [49750422635](https://github.com/blackkcold/CinemaTV/actions/runs/49750422635); final required runs passed |
+| Actual-head candidate | [update-channels run 49750491015](https://github.com/blackkcold/CinemaTV/actions/runs/49750491015), job 153260589487; unsigned Stable candidate succeeded for source 60ea7dd |
+| APK | CinemaTV-0.12.0-code26-stable.apk, 63,178,387 bytes; SHA-256 7d5a19843e3801aebb1c1e377e63d796fa21806e9b36bad58a809f8605da737a |
+| Signing identity | Fixed public certificate SHA-256 0798f1686a28ae4a386a376efcabba3a4c4bb547de760210d944a58455092e8c; one signer; v2/v3 and 16 KB alignment passed |
+| Public Release assets | APK and cinematv-signing-cert.pem were downloaded and matched byte-for-byte to verified originals. PEM: 1,873 bytes, SHA-256 bf66f379f1ecc327ecc7c3862aae5c674146637b1d5ad51ea1962ce0f29e5ea5. SHA256SUMS.txt: 192 bytes, SHA-256 87b464b68d3b421962484dfe84217cda5d948b482d1f55bae3fbffda67130235. |
+| Stable feed | Public channel-stable/update.json readback at 2026-12-16 09:32:32 UTC; 1,429 bytes; SHA-256 1f87ab426585100f374daf899e95ee7d2e958a2faf02e28ae232ef92d19e33c5; signature verified; valid through 2026-12-23 09:22:04 UTC |
+| Dev feed | Not changed by this release |
+| AVD upgrade | Google TV API34 AVD, Stable code25 to code26 via one adb install -r; installed base.apk SHA-256 matches the signed APK. Public UI showed version/channel, Settings navigation, Back to Home and the existing synthetic Continue Watching item. |
+| Known limits | One AVD only; no physical-TV certification, complete Room/history migration, media playback certification, HDR/codec breadth or hardware-performance claim |
 
-This reservation records the next global version code only. Update it from verified
-candidate and release evidence after those steps occur. Do not replace the published
-0.11.1 record above with candidate data.
+The full versioned record, including the distinction between row visibility and
+exact progress migration, is in [the v0.12.0 acceptance record](evidence/2026-12-16-release-v0.12.0.md).
+The previous Stable 0.11.1 record above is retained as historical evidence.
 
 ## Release provenance (required before publication)
 

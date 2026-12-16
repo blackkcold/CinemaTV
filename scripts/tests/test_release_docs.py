@@ -9,7 +9,7 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-STABLE_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.1'
+STABLE_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.12.0'
 DEV_RELEASE = 'https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2'
 
 
@@ -26,7 +26,7 @@ class ReleaseDocsTest(unittest.TestCase):
             with self.subTest(document=path):
                 text = self.read(path)
                 self.assertIn('main', text)
-                self.assertIn('0.11.1', text)
+                self.assertIn('0.12.0', text)
                 for stale in ('channel-dev冻结', 'channel-dev未启用本次发布',
                               '开发通道等待后续候选', 'contains only production-signed stable',
                               'channel-dev publication is frozen', 'only stable is published'):
@@ -53,20 +53,20 @@ class ReleaseDocsTest(unittest.TestCase):
                 for advertised in ('开发者选项 · Dev', '开启豆瓣账号实验', '关闭并清理豆瓣账号'):
                     self.assertNotIn(advertised, text)
 
-    def test_stable_code25_is_published_with_exact_release(self):
-        checklist = self.read('docs/RELEASE_CHECKLIST.md')
-        for value in ('0.11.1', 'code `25`', '0.13.0-dev.2', 'code `24`',
-                      'code `21`', 'codes 22 and 23',
-                      'e3a6f905d86e75a8ef9472b160658ef7a6f3205ad20a07ca71cf0e6d8d5f055e',
-                      '97a9f1af0076cf4141722587643c28d0dcb22c421a185287225637f497fb9067',
-                      'through 2026-12-23 06:48:03 UTC'):
+    def test_current_stable_code26_is_published_with_exact_release(self):
+        checklist = self.normalized('docs/RELEASE_CHECKLIST.md')
+        for value in ('0.12.0', 'code 26', '0.13.0-dev.2', 'code 24',
+                      '0.11.1', 'code 25',
+                      '7d5a19843e3801aebb1c1e377e63d796fa21806e9b36bad58a809f8605da737a',
+                      '1f87ab426585100f374daf899e95ee7d2e958a2faf02e28ae232ef92d19e33c5',
+                      '2026-12-23 09:22:04 UTC'):
             self.assertIn(value, checklist)
         readme = self.read('README.md')
         self.assertIn(STABLE_RELEASE, readme)
         self.assertIn(DEV_RELEASE, readme)
-        self.assertIn('code 25', self.normalized('README.md'))
-        self.assertIn('releases/download/v0.11.1/CinemaTV-0.11.1-code25-stable.apk', readme)
-        self.assertNotIn('code25 正在准备', readme)
+        self.assertIn('code 26', self.normalized('README.md'))
+        self.assertIn('releases/download/v0.12.0/CinemaTV-0.12.0-code26-stable.apk', readme)
+        self.assertNotIn('code26 正在准备', readme)
 
     def test_stable_0_11_1_note_and_evidence_record_published_facts(self):
         notes = self.read('docs/releases/v0.11.1.md')
@@ -84,33 +84,39 @@ class ReleaseDocsTest(unittest.TestCase):
             self.assertIn(value, evidence)
         self.assertNotIn('Pending', evidence)
 
-    def test_stable_0_12_0_code26_is_reserved_and_not_published(self):
-        candidate = self.normalized('docs/releases/v0.12.0.md').lower()
+    def test_stable_0_12_0_code26_is_published_and_read_back(self):
+        notes = self.normalized('docs/releases/v0.12.0.md').lower()
         for value in ('0.12.0', 'code 26', 'dev.cinematv', 'api 26',
-                      '0.11.1 / code 25', '0.13.0-dev.2 / code 24', '22 and 23'):
-            self.assertIn(value, candidate)
-        self.assertIn('not published', candidate)
-        self.assertNotIn('releases/tag/v0.12.0', candidate)
-
+                      '0.11.1 / code 25', '0.13.0-dev.2 / code 24',
+                      '7d5a19843e3801aebb1c1e377e63d796fa21806e9b36bad58a809f8605da737a',
+                      'published'):
+            self.assertIn(value, notes)
+        self.assertIn('releases/tag/v0.12.0', notes)
         channels = self.normalized('docs/UPDATE_CHANNELS.md').lower()
-        self.assertIn('0.11.1 / code 25', channels)
         self.assertIn('0.12.0 / code 26', channels)
         self.assertIn('0.13.0-dev.2 / code 24', channels)
-        self.assertIn('has not been published', channels)
+        self.assertIn('current published stable release', channels)
+        self.assertIn('1f87ab426585100f374daf899e95ee7d2e958a2faf02e28ae232ef92d19e33c5', channels)
+        self.assertNotIn('stable 0.12.0 / code 26 is reserved', channels)
         checklist = self.normalized('docs/RELEASE_CHECKLIST.md').lower()
-        self.assertIn('0.12.0', checklist)
-        self.assertIn('code 26', checklist)
-        self.assertIn('has not been published', checklist)
+        self.assertIn('latest published stable release', checklist)
+        self.assertIn('tag object', checklist)
+        self.assertIn('e83253f63384e0009721cdb0216fb67ea2e842fc', checklist)
+        evidence = self.read('docs/evidence/2026-12-16-release-v0.12.0.md')
+        self.assertIn('Status: published', evidence)
+        self.assertIn('2026-12-16 09:32:32 UTC', evidence)
+        self.assertIn('adb install -r', evidence)
+        self.assertIn('does not certify physical-tv performance', evidence.lower())
 
     def test_upgrade_preference_and_downgrade_limits_remain_explicit(self):
         install = self.read('docs/INSTALL.md')
-        for value in ('Dev code 24 可向前升级到 Stable code 25',
-                      '从 Stable code 25 切回 Dev 必须等待更高 code 的 Dev 包', '卸载'):
-            self.assertIn(value, install)
+        for value in ('Dev code 24 可向前升级到 Stable code 26',
+                      '从 Stable code 26 切回 Dev 必须等待更高 code 的 Dev 包', '卸载'):
+            self.assertIn(value, self.normalized('docs/INSTALL.md'))
         channels = self.read('docs/UPDATE_CHANNELS.md')
         self.assertNotIn('Updates retain Room data and preferences.', channels)
-        self.assertIn('do not\n  guarantee complete Room or preference migration', channels)
-        self.assertIn('pre-upgrade explicit preference migration was\nnot tested', channels)
+        self.assertIn('do not guarantee complete Room or preference migration', self.normalized('docs/UPDATE_CHANNELS.md'))
+        self.assertIn('pre-upgrade explicit preference migration was not tested', self.normalized('docs/UPDATE_CHANNELS.md'))
         self.assertIn('wait for a higher-code stable APK, without uninstalling', channels)
         self.assertIn('If stable has no explicitly saved channel preference, upgrading to dev12 changes the build default to Dev.',
                       self.normalized('docs/UPDATE_CHANNELS.md'))
@@ -123,7 +129,7 @@ class ReleaseDocsTest(unittest.TestCase):
                       self.read('docs/evidence/2026-12-16-release-v0.11.1.md'))
         self.assertIn('The Dev feed is public', channels)
         self.assertIn('2026-12-23 02:08:45 UTC', channels)
-        self.assertIn('0.11.1 / code 25', channels)
+        self.assertIn('0.12.0 / code 26', channels)
         self.assertIn('v0.12.0-dev.1', channels)
         self.assertIn('v0.13.0-dev.1', channels)
         self.assertIn('unpublished Dev candidates', channels)
