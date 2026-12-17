@@ -20,6 +20,8 @@ class DocsOnlyChangeTest(unittest.TestCase):
             ["design/ui/goldens/tv1080/11-settings.png"],
             ["docs/a.md", "design/ui/goldens/tv4k/manifest.json"],
             ["scripts/tests/test_release_docs.py"],
+            ["scripts/tests/test_readme_assets.py"],
+            ["README.md", "docs/images/tv-home.png", "scripts/tests/test_readme_assets.py"],
         ):
             with self.subTest(paths=paths):
                 self.assertTrue(docs.is_docs_only(paths))
