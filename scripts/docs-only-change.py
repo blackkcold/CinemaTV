@@ -10,7 +10,10 @@ import sys
 
 DOC_PREFIXES = ("docs/", "design/ui/goldens/")
 DOC_SUFFIXES = (".md",)
-DOC_CONTRACT_TESTS = frozenset({"scripts/tests/test_release_docs.py"})
+DOC_CONTRACT_TESTS = frozenset({
+    "scripts/tests/test_release_docs.py",
+    "scripts/tests/test_readme_assets.py",
+})
 UPDATE_CHANNEL_TRIGGERS = frozenset({
     "docs/UPDATE_CHANNELS.md",
     "scripts/tests/test_release_docs.py",

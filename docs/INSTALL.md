@@ -2,7 +2,7 @@
 
 ## 下载与兼容性
 
-- 下载 [v0.12.0 Stable](https://github.com/blackkcold/CinemaTV/releases/tag/v0.12.0)（code 26），或选择最新的 [v0.13.0-dev.2 Dev](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2)（code 24）。核对对应 Release 的 APK SHA-256 与生产证书指纹。Stable APK 为 63,178,387 bytes，SHA-256 为 `7d5a19843e3801aebb1c1e377e63d796fa21806e9b36bad58a809f8605da737a`。历史 Stable 与 v0.7 预览和截图仍保留原版本归属。
+- 下载 [v0.12.0 Stable](https://github.com/blackkcold/CinemaTV/releases/tag/v0.12.0)（code 26），或选择最新的 [v0.13.0-dev.2 Dev](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2)（code 24）。核对对应 Release 的 APK SHA-256 与生产证书指纹。Stable APK 为 63,178,387 bytes，SHA-256 为 `7d5a19843e3801aebb1c1e377e63d796fa21806e9b36bad58a809f8605da737a`。历史发布记录与归档截图保留原版本归属；当前界面截图见[截图说明](images/README.md)。
 - 同一 APK 支持 Android TV / Google TV 和 Android 手机；最低 Android 8.0（API 26），包名 `dev.cinematv`。
 - 本次stable APK使用固定生产签名。旧调试预览的签名可能不同，不能保证从旧预览覆盖安装到正式包。
 - 出现 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 时请停止安装，不要为了消除报错直接卸载。卸载会删除本地设置、收藏、片库和观看进度；当前没有通用导出恢复或跨设备同步。
@@ -20,8 +20,8 @@ Stable 未明确保存渠道选择时，升级 Dev 后默认渠道变为 Dev。�
 ## 首次使用
 
 1. 通过 U 盘、设备文件管理器，或 `adb install -r CinemaTV-0.12.0-code26-stable.apk` 安装。
-2. 打开设置 →「连接与账户」，输入自建 LibreTV 地址；如服务需要密码，完成登录。
-3. 使用服务器已配置的片源，或在「片源与订阅」添加有权访问的 Apple CMS JSON API。
+2. 打开设置 →「连接服务」，输入自建 LibreTV 地址；如服务需要密码，完成登录。
+3. 使用服务器已配置的片源，或在「片源与直播」添加有权访问的 Apple CMS JSON API。
 4. 直播添加 M3U 订阅；XMLTV 节目单地址可选。只有可访问的订阅和媒体流才可播放。
 5. 电视使用方向键、OK 和返回键；手机使用独立触控页面，播放器随系统方向切换。
 
@@ -31,11 +31,11 @@ APK 不提供默认公共片源、账号或媒体内容。公网连接请使用 
 
 首页优先使用来源提供的横版剧照。配置可选的独立 [TV BFF](../backend/tv-bff/README.md)，可按片名、年份和电影/剧集类型保守匹配 TMDB 元数据；歧义结果会被拒绝。
 
-在服务端设置 `LIBRETV_URL`、可选 `LIBRETV_PASSWORD`、`BFF_ACCESS_TOKEN`（至少16字符）和 `TMDB_READ_ACCESS_TOKEN`，再在客户端「连接与账户」填写 BFF 地址和令牌。客户端不会向 TMDB 发送播放地址。
+在服务端设置 `LIBRETV_URL`、可选 `LIBRETV_PASSWORD`、`BFF_ACCESS_TOKEN`（至少16字符）和 `TMDB_READ_ACCESS_TOKEN`，再在客户端「连接服务」填写 BFF 地址和令牌。客户端不会向 TMDB 发送播放地址。
 
 v0.8 使用同一 Compose 场景的 Basic / Blur / Full 分档玻璃和电视卡片动效。Blur 需要 API31+，Full 为 API33+ 的显式选择；自动模式遵循窗口、硬件绘制、内存、电量/温度和渲染失败保护。API26–30、视频 Surface 与独立弹窗使用 Basic，不采样视频画面。缺少合格横图时使用原创氛围背景。减少动态控制动画，与材质选择分别设置。
 
-详见 [玻璃实现与降级](GLASS_PRODUCTION.md) 和 [电视动效](MOTION_PRODUCTION.md)。这些是实现与适配边界，不是设备帧率承诺。旧 [V4 说明](GLASS_V4.md) 与 README 画廊对应 v0.7 预览，不能标作 v0.8 的图像或性能证据。
+详见 [玻璃实现与降级](GLASS_PRODUCTION.md) 和 [电视动效](MOTION_PRODUCTION.md)。这些是实现与适配边界，不是设备帧率承诺。旧 [V4 说明](GLASS_V4.md) 是历史实现记录；当前界面截图与来源见[截图说明](images/README.md)，不能当作性能或真机认证证据。
 
 ## 已发布功能
 

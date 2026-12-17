@@ -231,5 +231,6 @@ installation rather than uninstalling. See [installation instructions](INSTALL.m
 
 Preview automation uses debug signatures and its own exact-tree promotion checks.
 Those results remain attributed to those versions and do not become production
-signature or physical-device evidence. README screenshots remain explicitly
-labelled **v0.7.0-preview**; do not relabel them as v0.8 captures.
+signature or physical-device evidence. README shows the current UI captures from
+the reviewed visual baselines; the older preview gallery is archived under
+`docs/images/archive/v0.7.0-preview/` with its original version attribution.
