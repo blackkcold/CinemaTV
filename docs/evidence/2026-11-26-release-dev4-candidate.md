@@ -91,7 +91,7 @@ Python 全量套件的失败全部归于两个与本版无关的原因，均已�
 
 固定身份证书 SHA-256 应为
 `0798f1686a28ae4a386a376efcabba3a4c4bb547de760210d944a58455092e8c`
-（别名 `cinematv-release-20261105-v2`，密钥在 1Password `AgentKey Vault`，从不进仓库、Actions、产物或日志）。
+（别名 `cinematv-release-20261105-v2`，密钥保存在维护者受控的 1Password 密钥库，从不进仓库、Actions、产物或日志）。
 
 **当前阻塞：1Password CLI 授权超时。** 探测链：
 
@@ -101,7 +101,7 @@ NM request: NmRequestAuthorization
 [ERROR] authorization timeout
 ```
 
-1Password 应用在运行、账户 `blackkcold@outlook.com` 已配置；`op vault list`、`op item list` 均返回 `authorization timeout`，即授权请求已发出但未在应用侧获得批准。该步骤只能由人在 GUI 完成，不允许把主密码管道进 `op signin`。
+1Password 应用在运行、维护者账户已配置；`op vault list`、`op item list` 均返回 `authorization timeout`，即授权请求已发出但未在应用侧获得批准。该步骤只能由人在 GUI 完成，不允许把主密码管道进 `op signin`。
 
 签名完成后需追加：签名 APK 字节数、SHA-256、`apksigner verify` v2/v3 结果、`zipalign -c -P 16`、ZIP 条目保留情况，以及 Release 资产。
 

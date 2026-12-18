@@ -6,7 +6,7 @@ import dev.cinematv.data.ratings.RatingSources
 
 /** Pure snapshot merge policy; provenance and licensed content travel as one bundle. */
 internal object MediaSnapshotMerger {
-    fun merge(old: MediaItem, fresh: MediaItem): MediaItem {
+    fun merge(old: MediaItem, fresh: MediaItem, nowMs: Long = System.currentTimeMillis()): MediaItem {
         // A new catalog record replaces its metadata bundle atomically. Otherwise old licensed
         // artwork/actors could survive while being relabelled with a new unlicensed provider.
         val hasCatalogUpdate = fresh.catalogProvider.isNotBlank() || fresh.catalogAttribution.isNotBlank() ||
@@ -17,13 +17,12 @@ internal object MediaSnapshotMerger {
         fun values(current: List<String>, previous: List<String>) =
             if (hasCatalogUpdate) current else current.ifEmpty { previous }
         fun mergeRatings(previous: List<Rating>, current: List<Rating>): List<Rating> {
-            // Ratings are per source: a fresh TMDB score must not erase an existing Douban score.
-            // A fresh entry replaces the same (source, kind); absent sources survive until their
-            // own expiry is evaluated at display time.
+            // Fresh scores take priority and fresh-only sources get a slot before old sources
+            // fill remaining positions. Expired entries are dropped instead of consuming slots.
             val merged = LinkedHashMap<String, Rating>()
-            previous.forEach { merged[key(it)] = it }
             current.forEach { merged[key(it)] = it }
-            return merged.values.take(8)
+            previous.forEach { merged.putIfAbsent(key(it), it) }
+            return merged.values.filter { it.isValid(nowMs) }.take(8)
         }
         val hasPlaylist = fresh.playlistKnown || fresh.episodes.isNotEmpty()
         return fresh.copy(

@@ -161,7 +161,8 @@ object DiagnosticLog {
         done.await()
     }
 
-    fun export(context: Context): File? = DiagnosticExport.create(context, writer?.files().orEmpty())
+    fun export(context: Context, external: Boolean = false): File? =
+        DiagnosticExport.create(context, writer?.files().orEmpty(), external)
 
     fun shareIntent(context: Context, file: File) = DiagnosticExport.shareIntent(context, file)
 }

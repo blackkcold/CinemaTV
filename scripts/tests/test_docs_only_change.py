@@ -19,7 +19,7 @@ class DocsOnlyChangeTest(unittest.TestCase):
             ["README.md", "AGENTS.md"],
             ["design/ui/goldens/tv1080/11-settings.png"],
             ["docs/a.md", "design/ui/goldens/tv4k/manifest.json"],
-            ["scripts/tests/test_release_docs.py"],
+            ["README.md", "docs/images/tv-home.png"],
         ):
             with self.subTest(paths=paths):
                 self.assertTrue(docs.is_docs_only(paths))
@@ -28,7 +28,12 @@ class DocsOnlyChangeTest(unittest.TestCase):
         for paths in (
             ["app/src/main/java/dev/cinematv/MainActivity.kt"],
             ["docs/a.md", "scripts/qa-device-matrix.py"],
+            ["scripts/tests/test_release_docs.py"],
+            ["scripts/tests/test_readme_assets.py"],
             ["scripts/tests/test_release_docs.py", ".github/workflows/android.yml"],
+            ["app/src/main/assets/README.md"],
+            ["scripts/README.md"],
+            ["backend/README.md"],
             [".github/workflows/android.yml"],
             ["gradle/wrapper/gradle-wrapper.properties"],
             [],
@@ -36,19 +41,25 @@ class DocsOnlyChangeTest(unittest.TestCase):
             with self.subTest(paths=paths):
                 self.assertFalse(docs.is_docs_only(paths))
 
-    def test_update_channel_fast_path_is_exact_and_fails_closed(self):
+    def test_update_channel_docs_fast_path_requires_trigger_and_release_whitelist(self):
         for paths in (
             ["docs/UPDATE_CHANNELS.md"],
             ["scripts/tests/test_release_docs.py"],
             ["docs/UPDATE_CHANNELS.md", "scripts/tests/test_release_docs.py"],
+            ["docs/UPDATE_CHANNELS.md", "README.md", "docs/INSTALL.md",
+             "docs/RELEASE_CHECKLIST.md", "docs/releases/v0.12.0.md",
+             "docs/evidence/2026-12-16-release-v0.12.0-candidate.md"],
         ):
             with self.subTest(paths=paths):
                 self.assertTrue(docs.is_update_channel_docs_only(paths))
         for paths in (
             [],
-            ["docs/OTHER.md"],
-            ["scripts/tests/test_release_docs.py", "app/build.gradle.kts"],
+            ["README.md", "docs/releases/v0.12.0.md"],
+            ["docs/UPDATE_CHANNELS.md", "docs/OTHER.md"],
+            ["docs/UPDATE_CHANNELS.md", "docs/evidence/2026-12-16-device-matrix.md"],
             ["docs/UPDATE_CHANNELS.md", ".github/workflows/update-channels.yml"],
+            ["docs/UPDATE_CHANNELS.md", "scripts/tests/test_unsigned_candidates.py"],
+            ["docs/UPDATE_CHANNELS.md", "app/build.gradle.kts"],
         ):
             with self.subTest(paths=paths):
                 self.assertFalse(docs.is_update_channel_docs_only(paths))
@@ -71,7 +82,7 @@ class DocsOnlyChangeTest(unittest.TestCase):
         self.assertEqual(result.stdout, "false\n")
         result = subprocess.run(
             [sys.executable, str(SCRIPTS / "docs-only-change.py"), "--update-channels"],
-            input="docs/UPDATE_CHANNELS.md\n",
+            input="docs/UPDATE_CHANNELS.md\nREADME.md\ndocs/releases/v0.12.0.md\n",
             capture_output=True,
             text=True,
             check=True,

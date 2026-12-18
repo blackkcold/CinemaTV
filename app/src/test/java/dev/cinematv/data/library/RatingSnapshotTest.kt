@@ -7,6 +7,7 @@ import dev.cinematv.data.ratings.RatingSources
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,5 +64,39 @@ class RatingSnapshotTest {
         assertEquals(1, merged.ratings.size)
         assertEquals(7.2, merged.ratings.single().score, 0.0)
         assertEquals(99, merged.ratings.single().votes)
+    }
+
+@Test
+    fun mergeKeepsFreshSourceWhenOldListIsFullAndDropsExpiredEntries() {
+        val expired = Rating("expired", RatingKinds.CRITIC, 9.0, 10, licenseExpiresAt = 50)
+        val olds = (0 until 7).map {
+            Rating("old$it", RatingKinds.CRITIC, 8.0, 10, licenseExpiresAt = Long.MAX_VALUE)
+        } + expired
+        val fresh = Rating("fresh", RatingKinds.CRITIC, 9.5, 10)
+        val merged = MediaSnapshotMerger.merge(
+            item(*olds.toTypedArray()),
+            item(fresh),
+            nowMs = 100L,
+        )
+        assertEquals(8, merged.ratings.size)
+        assertTrue(merged.ratings.any { it.source == "fresh" })
+        assertFalse("Expired old score must not consume a slot", merged.ratings.any { it.source == "expired" })
+    }
+
+    @Test
+    fun mergeFreshAdditionsSurviveAFullListOfValidOldRatings() {
+        val olds = (0 until 8).map {
+            Rating("old$it", RatingKinds.CRITIC, 8.0, 10, licenseExpiresAt = Long.MAX_VALUE)
+        }
+        val fresh = Rating("fresh", RatingKinds.CRITIC, 9.5, 10)
+        val merged = MediaSnapshotMerger.merge(
+            item(*olds.toTypedArray()),
+            item(fresh),
+            nowMs = 100L,
+        )
+        assertEquals(8, merged.ratings.size)
+        assertTrue(merged.ratings.any { it.source == "fresh" })
+        assertTrue("Old entries fill only the remaining slots",
+            merged.ratings.count { it.source.startsWith("old") } == 7)
     }
 }

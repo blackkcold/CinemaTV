@@ -5,6 +5,7 @@ responding frame are all complete. These rules never turn an emulator measuremen
 product-FPS claim.
 """
 from dataclasses import dataclass, field
+import re
 
 PROTOCOL_VERSION = 4
 DEFAULT_ACTIVE_WINDOW_NS = 450_000_000
@@ -72,9 +73,15 @@ def validate_run(run):
         return ["not-an-object"]
     if run.get("schema") != PROTOCOL_VERSION:
         errors.append("protocol-version")
-    for key in ("runId", "sourceSha", "apkSha256", "buildType", "device", "renderer"):
+    for key in ("runId", "buildType", "device", "renderer"):
         if not run.get(key):
             errors.append("missing:" + key)
+    for key, pattern in (("sourceSha", r"[0-9a-f]{40}"), ("apkSha256", r"[0-9a-f]{64}")):
+        value = run.get(key)
+        if not value:
+            errors.append("missing:" + key)
+        elif not isinstance(value, str) or not re.fullmatch(pattern, value):
+            errors.append("invalid:" + key)
     purpose = run.get("purpose")
     if purpose not in PURPOSES:
         errors.append("missing:purpose")

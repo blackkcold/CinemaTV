@@ -115,11 +115,13 @@ presentation DTOs, logs or exported diagnostics.
   entry cannot become an override of an active subscription. Shared preference
   read/modify/write operations for subscriptions and manual sources are serialized.
   Removing a manual entry explicitly reports if a subscribed/default source remains.
-- Limits are 20 saved/advertised subscriptions, 100 VOD and 50 live entries per
-  snapshot, a 2,048-character URL, and bounded response/scan sizes. Search retains
-  its existing 50-enabled-source budget, stated in the native subscription UI.
-  Refresh is explicit; the server-provided interval is shown as a recommendation,
-  without background fetching or importing unreviewed changes.
+- Limits are 20 saved/advertised subscriptions, up to 100 accepted VOD entries and
+  50 accepted live entries per decoded snapshot (extra entries are counted as
+  trimmed rather than stored), and a 2,048-character URL. LibreTV JSON responses are
+  capped at 4,194,304 characters (the metadata catalog read cap is 1,048,576 bytes);
+  Search retains its existing 50-enabled-source budget, stated in the native
+  subscription UI. Refresh is explicit; the server-provided interval is shown as a
+  recommendation, without background fetching or importing unreviewed changes.
 
 `SourceSubscriptionsTest` exercises normalized decoding, limits, URL preservation,
 storage round trips, diffs and invalid output. `LibreTvProtocolTest` adds real

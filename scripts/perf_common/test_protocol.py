@@ -137,6 +137,14 @@ class ProtocolTest(unittest.TestCase):
         summary = protocol.summarize(run)
         self.assertAlmostEqual(1.0, summary.jank_ratio)
 
+    def test_source_and_apk_identity_fields_require_exact_hex_lengths(self):
+        for key, bad in (("sourceSha", "A" * 40), ("sourceSha", "a" * 39),
+                         ("apkSha256", "B" * 64), ("apkSha256", "b" * 63)):
+            with self.subTest(key=key, value=bad):
+                run = base_run()
+                run[key] = bad
+                self.assertIn("invalid:" + key, protocol.summarize(run).errors)
+
 
 if __name__ == "__main__":
     unittest.main()

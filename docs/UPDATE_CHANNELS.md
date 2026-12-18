@@ -261,7 +261,7 @@ versionCode sequence:
 | Invocation | Channel | Version | Code | Output | Published |
 |---|---|---|---|---|---|
 | no argument (unchanged default), or `stable` | stable | `0.11.0` | `21` | `candidate/` | yes, `v0.11.0` |
-| `dev` | dev | `0.13.0-dev.2` | `24` | `candidate-dev/` | published as `v0.13.0-dev.2` |
+| `dev` | dev | `0.13.0-dev.3` | `27` | `candidate-dev/` | candidate preparation only, not published |
 
 The stable candidate is built from `main`, which carries the accepted `dev-compose`
 payload. The personal-account module was removed from both lines by `95376a5`; the
@@ -270,8 +270,11 @@ Gradle stable guard remains as a regression fence even though those paths are ab
 18 (`v0.9.0-dev.5`), 19 (`v0.10.0`), 20 (`v0.11.0-dev.1`) and 21 (`v0.11.0`)
 are recorded releases. Code 22 was consumed by the unpublished 0.12.0-dev.1 unsigned
 candidate; code 23 was consumed by the rejected unpublished 0.13.0-dev.1 candidate;
-code 24 is the published 0.13.0-dev.2 candidate. Reserve code 25 before preparing
-the next Dev APK.
+code 24 is the published 0.13.0-dev.2 candidate; codes 25 and 26 are published
+Stable 0.11.1 and 0.12.0 releases. The next Dev candidate reserves code 27 as
+`0.13.0-dev.3`, and code 28 is reserved for the next Stable `0.12.1`. The
+machine-readable `release/version-ledger.json` records these reservations and is
+validated by `scripts/updates/version-ledger.py`.
 
 The dedicated stable and dev CI jobs check out the exact workflow SHA (the tested
 merge commit on a PR), not a moving branch. Each builds release bytes with the

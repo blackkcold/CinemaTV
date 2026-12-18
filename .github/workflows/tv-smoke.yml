@@ -12,7 +12,7 @@ on:
         description: Select one device for diagnosis, or all for acceptance
         type: choice
         default: all
-        options: [all, phone, tv1080, tv4k, tvNative, tv29, tv31, tv36, compat26]
+        options: [all, phone, tv1080, tv4k, tvNative, tv29, tv31, tv36, compat26, reliability]
   schedule:
     - cron: '40 3 * * 1'
 permissions:
@@ -56,7 +56,7 @@ jobs:
     runs-on: ubuntu-24.04
     # tv1080's 22m suite is followed by the separate 9m official-source test;
     # keep enough outer job time for setup, evidence export and golden checks.
-    timeout-minutes: ${{ matrix.name == 'tv1080' && 75 || 45 }}
+    timeout-minutes: ${{ (matrix.name == 'tv1080' || matrix.name == 'reliability') && 75 || 45 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select-devices.outputs.matrix) }}
@@ -123,7 +123,7 @@ jobs:
         # instrumentation budget is 40m. tv1080 has a 22m suite plus a separate 9m
         # official-source stage and evidence/golden work. Keep tvNative at its own cap
         # even though it uses the same 1080p viewport.
-        timeout-minutes: ${{ matrix.name == 'tv4k' && 55 || (matrix.name == 'tv1080' && 50 || (matrix.name == 'tvNative' && 30 || 25)) }}
+        timeout-minutes: ${{ matrix.name == 'tv4k' && 55 || ((matrix.name == 'tv1080' || matrix.name == 'reliability') && 50 || (matrix.name == 'tvNative' && 30 || 25)) }}
         with:
           api-level: ${{ matrix.api }}
           # TV hosts use AOSP: prior Google-image evidence is a different

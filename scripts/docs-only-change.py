@@ -10,26 +10,53 @@ import sys
 
 DOC_PREFIXES = ("docs/", "design/ui/goldens/")
 DOC_SUFFIXES = (".md",)
-DOC_CONTRACT_TESTS = frozenset({"scripts/tests/test_release_docs.py"})
-UPDATE_CHANNEL_DOCS_ONLY = frozenset({
+NON_DOC_ROOTS = ("app/", "backdrop/", "scripts/", "backend/", ".github/")
+UPDATE_CHANNEL_TRIGGERS = frozenset({
+    "docs/UPDATE_CHANNELS.md",
+    "scripts/tests/test_release_docs.py",
+})
+RELEASE_DOC_FILES = frozenset({
+    "README.md",
+    "docs/INSTALL.md",
+    "docs/RELEASE_CHECKLIST.md",
     "docs/UPDATE_CHANNELS.md",
     "scripts/tests/test_release_docs.py",
 })
 
 
+def normalized_paths(paths):
+    return [path.strip().replace("\\", "/") for path in paths if path.strip()]
+
+
 def is_docs_only(paths):
-    changed = [path.strip() for path in paths if path.strip()]
+    changed = normalized_paths(paths)
     if not changed:
         return False
     return all(
-        path.startswith(DOC_PREFIXES) or path.endswith(DOC_SUFFIXES) or path in DOC_CONTRACT_TESTS
+        path.startswith(DOC_PREFIXES)
+        or (path.endswith(DOC_SUFFIXES) and not path.startswith(NON_DOC_ROOTS))
         for path in changed
     )
 
 
 def is_update_channel_docs_only(paths):
-    changed = [path.strip().replace("\\", "/") for path in paths if path.strip()]
-    return bool(changed) and set(changed).issubset(UPDATE_CHANNEL_DOCS_ONLY)
+    changed = normalized_paths(paths)
+    if not changed or not UPDATE_CHANNEL_TRIGGERS.intersection(changed):
+        return False
+
+    def is_release_evidence(path):
+        return (
+            path.startswith("docs/evidence/")
+            and path.endswith(".md")
+            and any(term in path.rsplit("/", 1)[-1].lower() for term in ("release", "candidate"))
+        )
+
+    return all(
+        path in RELEASE_DOC_FILES
+        or (path.startswith("docs/releases/") and path.endswith(".md"))
+        or is_release_evidence(path)
+        for path in changed
+    )
 
 
 def main():

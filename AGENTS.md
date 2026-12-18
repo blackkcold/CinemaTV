@@ -36,7 +36,7 @@ from `archive/tv-web-5c24360`, never by re-creating the tree.
 ## Current plan and branch state
 
 - Governing plan: `docs/superpowers/plans/2026-11-07-native-tv-consolidation-reviewed.md` (the reviewed revision; it supersedes the original plan wherever they differ).
-- Branch: `dev-compose` @ `0891376` (re-verified 2026-12-02). Ahead/behind counts change on every merge, so read them from git rather than from this file. The native TV surfaces, the reviewed plan, the capture protocol and the refreshed goldens are on this branch. The transitional `dev` branch was retired on 2026-11-25; its tip `7d3ec00` is an ancestor of `dev-compose`. Use `dev-compose` for development and `main` for Stable.
+- Branch: `dev-compose` is the development mainline; its tip moves on every merge, so run `git fetch` and read `origin/dev-compose` from git rather than relying on a hardcoded SHA here. The native TV surfaces, the reviewed plan, the capture protocol and the refreshed goldens are on this branch. The transitional `dev` branch was retired on 2026-11-25; its historical commits remain in `dev-compose`. Use `dev-compose` for development and `main` for Stable.
 - Branch roles: `dev-compose` develops and publishes the Dev channel; `main` holds Stable; the transitional `dev` branch is retired. Dev and Stable share one package name and one signing identity, with a single monotonically increasing versionCode ledger.
 - Baseline tag: `baseline/native-tv-8787e1e` marks the G0 governance state (tested source `6bc1c7f`, identical tree). Never move it.
 - Web archive tag: `archive/tv-web-5c24360` exists (created 2026-11-24; original hybrid APK and fingerprint in the same-named release). G4 deletion was completed 2026-11-25; do not move the tag.
@@ -47,8 +47,8 @@ from `archive/tv-web-5c24360`, never by re-creating the tree.
 
 ## Build/test
 
-Use CI or a provisioned Android toolchain. The repository has no committed `gradlew`;
-CI expects Gradle 8.13.
+Use CI or a provisioned Android toolchain. The repository includes a Gradle 8.13 wrapper (`./gradlew`);
+CI expects Gradle 8.13 and the wrapper distribution verifies its SHA-256.
 
 Native baseline:
 ```sh
@@ -57,11 +57,11 @@ npm --prefix backend/tv-bff test
 ```
 
 Device QA:
-- `scripts/qa-device-matrix.py` / `.github/workflows/tv-smoke.yml`: phone API30, `tvNative` API33 (Android TV image), `tv1080` API33, `tv4k` API33, `tv29`, `tv31`, `tv36` and `compat26` API26. `tv1080`/`tv4k` use phone system images, so `isTv` is false; treat them as component/visual lanes only. Only `tvNative` proves the production television entry.
+- `scripts/qa-device-matrix.py` / `.github/workflows/tv-smoke.yml`: phone API30, `tvNative` API33 (Android TV image), `tv1080` API33, `tv4k` API33, `tv29`, `tv31`, `tv36` and `compat26` API26; dispatch-only `reliability` runs the heavy 20-round playback cycles. `tv1080`/`tv4k` use phone system images, so `isTv` is false; treat them as component/visual lanes only. Only `tvNative` proves the production television entry.
 - Native TV acceptance uses `TvTestActivity` for controlled component/golden tests and a `MainActivity` production-entry smoke test on `tvNative`. `TvTestActivity` alone is not production evidence; a phone image resized to 1080p is not a TV lane.
 - Existing glass frame harness: `scripts/glass-performance/` (glassBenchmark build type, 450 ms windows, three tiers). It checks protocol validity, not product FPS.
 - Native performance harness: `scripts/native-tv-perf/` + `FrameTimingRecorder` + `NativePerfProbe` + `TvNativePerformanceAcceptanceTest`. Valid runs exist on the TV AVD (input → state → drawn frame, measured drawn tier). Always pass `-e glassQuality AUTO|BASIC|BACKDROP|ENHANCED` before `-e tierDirect`; without it the app stays on AUTO and a FULL assertion tests nothing. FULL does draw on an API34 AVD booted with `-gpu host` and `ENHANCED`. `TvFrameTrace` is still unwired. Emulator numbers are E-gate only, never a frame-rate or TV claim.
-- Local toolchain (verified 2026-11-09): JDK 21; `local.properties` points at `/Users/11169285/android-sdk` (platforms 34/35/36/37.0, build-tools 35/36/37, `platform-tools` and `emulator`). AVDs: `cinematv-tv` (Google TV API34, arm64, 1920x1080 @320, 2048 MB), `livis34`, `livisdiy`. Boot `cinematv-tv` with `-gpu host`: an explicit `-gpu swiftshader_indirect` overrides the AVD's `hw.gpu.mode=host` and silently falls back to software rendering (verify with `adb shell dumpsys SurfaceFlinger | grep GLES`). `cmd uimode` has no `television` subcommand on API34, so a phone cannot be switched into TV mode through adb. Gradle 8.13 is unpacked at `$TMPDIR/opencode/gradle2/gradle-8.13`, is not on `PATH`, and the repository has no `gradlew`; call it by absolute path with `--no-daemon`. GNU `timeout` is absent, so device-harness steps that require it run in CI only.
+- Local toolchain (verified 2026-11-09): CI uses JDK 17; the local Mac was verified with JDK 21 as well. Configure `ANDROID_HOME`/`local.properties` generically rather than hardcoding a user home path (platforms 34/35/36/37.0, build-tools 35/36/37, `platform-tools` and `emulator`). AVDs: `cinematv-tv` (Google TV API34, arm64, 1920x1080 @320, 2048 MB), `livis34`, `livisdiy`. Boot `cinematv-tv` with `-gpu host`: an explicit `-gpu swiftshader_indirect` overrides the AVD's `hw.gpu.mode=host` and silently falls back to software rendering (verify with `adb shell dumpsys SurfaceFlinger | grep GLES`). `cmd uimode` has no `television` subcommand on API34, so a phone cannot be switched into TV mode through adb. Use `./gradlew --no-daemon`; a local Gradle 8.13 unpacked at `$TMPDIR/opencode/gradle-8.13` can also be called by absolute path. GNU `timeout` is absent on the local Mac, so device-harness steps that require it run in CI only.
 - Local run hygiene: when a local run finishes, stop every resource it started — the AVD
   (`adb emu kill`, verify no qemu process), any test container (`docker stop` or `rm`), and
   Gradle/Kotlin daemons. They are shared local resources, not background services; only an
@@ -89,10 +89,10 @@ Require:
 
 - `:app:testDebugUnitTest`, `:backdrop:testDebugUnitTest`, `:app:assembleDebug`, `:app:assembleDebugAndroidTest`, `:app:lintDebug` (no new errors), and `backend/tv-bff` tests.
 - Native TV device QA: D-pad/OK/Back on every page, focus restoration after DETAIL/PLAYER/LIBRARY/dialog, player return, no accidental exit.
-- Production TV entry must run on an Android TV image (`ro.build.characteristics` contains `tv`, `isTv=true`) through `MainActivity`; IME Back (first Back hides the keyboard, page unchanged) and the player Back ladder (panel close → hide → show → route; a hidden control surface never exits on the first Back) are part of the gate.
+- Production TV entry must run on an Android TV image through `MainActivity`: either `ro.build.characteristics` contains `tv` (`isTv=true`) or the platform declares `android.hardware.type.television` / `android.software.leanback_only` (API33 Google TV reports `emulator` in characteristics while declaring those features). IME Back (first Back hides the keyboard, page unchanged) and the player Back ladder (panel close → hide → show → route; a hidden control surface never exits on the first Back) are part of the gate.
 - Feature-complete glass is implemented and visually reviewed first; performance limits/degradation are introduced only after G6 measurement, not pre-degraded in G1/G2.
 - Golden recapture and human review; thresholds unchanged.
-- E-gate (emulator) evidence with valid samples and actual renderer, protocol/relative only; T-gate (owner-run physical TV) evidence before any 60fps/product claim.
+- E-gate (emulator) evidence with valid samples and actual renderer, protocol/relative only; an optional T-gate (owner-run physical TV) receipt is needed only before making any 60fps/physical-TV claim, never a release blocker.
 - API26/29/31/33/36 fallback, low-RAM/thermal Basic behavior, and no video Surface sampling.
 - Exact source SHA, APK SHA-256, test scope, device model/SoC/refresh rate/renderer, and known limitations.
 

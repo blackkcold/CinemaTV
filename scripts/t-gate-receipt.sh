@@ -54,10 +54,29 @@ else
   SIGNER="apksigner not found"
 fi
 
-if echo "$CHARACTERISTICS" | grep -q "tv"; then
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+EXPECTED_SIGNER=$(sed -nE 's/.*"certificateSha256"[[:space:]]*:[[:space:]]*"([0-9a-f]{64})".*/\1/p' \
+  "$ROOT/release/signing-identity.json" | head -1)
+SIGNER_LOWER=$(printf '%s' "$SIGNER" | tr 'A-F' 'a-f')
+if [ -z "$EXPECTED_SIGNER" ] || [ "$SIGNER_LOWER" != "$EXPECTED_SIGNER" ]; then
+  echo "T-gate receipt refused: APK signer '$SIGNER' does not match release/signing-identity.json" >&2
+  exit 1
+fi
+
+FEATURES=$("$ADB" shell pm list features 2>/dev/null | tr -d '\r' || true)
+if printf '%s' "$CHARACTERISTICS" | grep -q "tv"; then
   TV_IDENTITY="yes (ro.build.characteristics contains tv)"
+  TV_OK=1
+elif printf '%s\n' "$FEATURES" | grep -Eq 'feature:(android\.hardware\.type\.television|android\.software\.leanback_only)'; then
+  TV_IDENTITY="yes (android.hardware.type.television / android.software.leanback_only)"
+  TV_OK=1
 else
   TV_IDENTITY="NO — this is not a television image"
+  TV_OK=0
+fi
+if [ "$TV_OK" -ne 1 ]; then
+  echo "T-gate receipt refused: no Android TV identity on this device" >&2
+  exit 1
 fi
 
 cat <<EOF
