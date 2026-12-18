@@ -273,9 +273,9 @@ are recorded releases. Code 22 was consumed by the unpublished 0.12.0-dev.1 unsi
 candidate; code 23 was consumed by the rejected unpublished 0.13.0-dev.1 candidate;
 code 24 is the published 0.13.0-dev.2 candidate and code 27 is the published
 0.13.0-dev.3 candidate; codes 25 and 26 are published Stable 0.11.1 and 0.12.0
-releases. Code 28 is reserved for the next Stable `0.12.1`. The machine-readable
-`release/version-ledger.json` records code 27 as published (`nextCode` 28) and that
-reservation, validated by `scripts/updates/version-ledger.py`.
+releases, and code 28 is the published Stable 0.12.1 release. The machine-readable
+`release/version-ledger.json` records codes 27 and 28 as published (`nextCode` 29)
+with no outstanding reservation, validated by `scripts/updates/version-ledger.py`.
 
 The dedicated stable and dev CI jobs check out the exact workflow SHA (the tested
 merge commit on a PR), not a moving branch. Each builds release bytes with the
