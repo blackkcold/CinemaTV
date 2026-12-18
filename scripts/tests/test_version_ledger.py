@@ -24,7 +24,11 @@ class VersionLedgerTest(unittest.TestCase):
             self.assertEqual(result["used"][code]["state"], "published")
         for code in (13, 22, 23):
             self.assertEqual(result["used"][code]["state"], "consumed")
-        self.assertEqual(result["reserved"], {})
+        self.assertEqual(set(result["reserved"]), {27, 28})
+        self.assertEqual(result["reserved"][27]["channel"], "dev")
+        self.assertEqual(result["reserved"][27]["versionName"], "0.13.0-dev.3")
+        self.assertEqual(result["reserved"][28]["channel"], "stable")
+        self.assertEqual(result["reserved"][28]["versionName"], "0.12.1")
 
     def test_used_and_unreserved_codes_are_rejected(self):
         data = LEDGER.load(ROOT / "release/version-ledger.json")
@@ -33,7 +37,9 @@ class VersionLedgerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already consumed"):
             LEDGER.validate_release(data, 22, "0.12.0-dev.1", "dev")
         with self.assertRaisesRegex(ValueError, "not reserved"):
-            LEDGER.validate_release(data, 27, "0.13.0", "stable")
+            LEDGER.validate_release(data, 30, "0.13.1", "stable")
+        with self.assertRaisesRegex(ValueError, "channel mismatch"):
+            LEDGER.validate_release(data, 27, "0.13.0-dev.3", "stable")
 
     def test_explicit_reservation_is_checked_against_channel_and_name(self):
         data = copy.deepcopy(LEDGER.load(ROOT / "release/version-ledger.json"))
