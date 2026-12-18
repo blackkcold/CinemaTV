@@ -19,10 +19,10 @@ case "$CHANNEL" in
   # Public ledger includes 10 (v0.8.0), 12 (v0.8.0-dev.2), 13 (TV Web archive), 14 (v0.9.0-dev.2),
   # 15 (v0.9.0-dev.3), 16 (v0.9.0), 17 (v0.9.0-dev.4), 18 (v0.9.0-dev.5),
   # 19 (v0.10.0), 20 (v0.11.0-dev.1), 21 (v0.11.0), 24 (v0.13.0-dev.2),
-  # 25 (v0.11.1) and 26 (v0.12.0). Codes 22 and 23 were consumed by unpublished Dev candidates.
-  # Code 27 is reserved for Dev 0.13.0-dev.3; code 28 is reserved for Stable 0.12.1.
-  # The `dev` entry below is a legacy mainline safety fixture only; it is not the
-  # current Dev release and must never be published.
+  # 24 (v0.13.0-dev.2), 25 (v0.11.1), 26 (v0.12.0), 27 (v0.13.0-dev.3) and 28 (v0.12.1) are published.
+  # Codes 22 and 23 were consumed by unpublished Dev candidates; reserve a new code
+  # before preparing the next APK. The `dev` entry below is a legacy mainline safety fixture
+  # only; it is not the current Dev release and must never be published.
   dev) VERSION_NAME=0.11.0-dev.1; VERSION_CODE=20; OUTPUT=candidate-dev ;;
   *) echo 'Usage: build-unsigned-candidate.sh [stable|dev]'; exit 2 ;;
 esac
