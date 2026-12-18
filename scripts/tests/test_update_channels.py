@@ -13,15 +13,22 @@ MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 A = "{http://schemas.android.com/apk/res/android}"
 FINGERPRINT = "a" * 64
+TEST_LEDGER = {
+    "schema": 1,
+    "nextCode": 100,
+    "entries": [],
+    "reservations": [{"versionCode": 100}],
+}
 MANIFEST = '''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.cinematv"
  android:versionCode="100" android:versionName="0.7.0-dev.1">
  <uses-sdk android:minSdkVersion="26"/><application android:debuggable="false">
  <meta-data android:name="dev.cinematv.UPDATE_CHANNEL" android:value="dev"/>
+ <meta-data android:name="dev.cinematv.PRIVATE_BUILD" android:value="false"/>
  </application></manifest>'''
 
 
 class UpdateChannelsTest(unittest.TestCase):
-    def prepare(self, manifest=MANIFEST, fingerprint=FINGERPRINT, channel="dev"):
+    def prepare(self, manifest=MANIFEST, fingerprint=FINGERPRINT, channel="dev", ledger=TEST_LEDGER):
         with tempfile.TemporaryDirectory() as directory:
             apk = Path(directory) / "test.apk"
             apk.write_bytes(b"synthetic non-installable APK fixture")
@@ -29,7 +36,8 @@ class UpdateChannelsTest(unittest.TestCase):
                        SimpleNamespace(stdout=manifest)]
             with patch.object(MODULE.subprocess, "run", side_effect=results):
                 return MODULE.prepare(apk, channel, "https://github.com/blackkcold/CinemaTV/releases/download/v0.7.0-dev.1/app.apk",
-                                      fingerprint, "Test-only fixture", 1800000000, "apksigner", "apkanalyzer")
+                                      fingerprint, "Test-only fixture", 1800000000, "apksigner", "apkanalyzer",
+                                      ledger=ledger)
 
     def test_payload_uses_verified_apk_metadata(self):
         result = self.prepare()
@@ -44,9 +52,41 @@ class UpdateChannelsTest(unittest.TestCase):
         for original, modified in [('debuggable="false"', 'debuggable="true"'),
                                    ('android:value="dev"', 'android:value="stable"'),
                                    ('package="dev.cinematv"', 'package="wrong.package"'),
-                                   ('versionCode="100"', 'versionCode="0"')]:
+                                   ('versionCode="100"', 'versionCode="0"'),
+                                   ('android:name="dev.cinematv.PRIVATE_BUILD" android:value="false"',
+                                    'android:name="dev.cinematv.PRIVATE_BUILD" android:value="true"')]:
             with self.subTest(modified=modified), self.assertRaises(ValueError):
                 self.prepare(MANIFEST.replace(original, modified))
+
+    def test_private_build_metadata_must_be_present_and_false(self):
+        without_private = MANIFEST.replace(
+            '<meta-data android:name="dev.cinematv.PRIVATE_BUILD" android:value="false"/>', '')
+        with self.assertRaisesRegex(ValueError, "Private builds"):
+            self.prepare(manifest=without_private)
+        with self.assertRaisesRegex(ValueError, "Private builds"):
+            self.prepare(manifest=MANIFEST.replace(
+                'android:name="dev.cinematv.PRIVATE_BUILD" android:value="false"',
+                'android:name="dev.cinematv.PRIVATE_BUILD" android:value="true"'))
+
+    def test_certificate_defaults_to_release_identity_and_mismatch_fails(self):
+        import json
+        identity = json.loads((ROOT / "release/signing-identity.json").read_text())
+        active = identity["certificateSha256"]
+        self.assertEqual(MODULE.resolve_fingerprint(), active)
+        self.assertEqual(MODULE.resolve_fingerprint(active), active)
+        with self.assertRaisesRegex(ValueError, "differs from release/signing-identity.json"):
+            MODULE.resolve_fingerprint("b" * 64)
+
+    def test_used_and_unreserved_version_codes_are_rejected_by_manifest_prepare(self):
+        repo_ledger = MODULE._load_version_ledger().load(ROOT / "release/version-ledger.json")
+        published = MANIFEST.replace('android:value="dev"', 'android:value="stable"') \
+            .replace('android:versionCode="100"', 'android:versionCode="26"') \
+            .replace('android:versionName="0.7.0-dev.1"', 'android:versionName="0.12.0"')
+        with self.assertRaisesRegex(ValueError, "already published"):
+            self.prepare(manifest=published, channel="stable", ledger=repo_ledger)
+        unreserved = MANIFEST.replace('android:versionCode="100"', 'android:versionCode="27"')
+        with self.assertRaisesRegex(ValueError, "not reserved"):
+            self.prepare(manifest=unreserved, ledger=repo_ledger)
 
     def test_stable_feed_rejects_preview_version_names(self):
         manifest = MANIFEST.replace('android:value="dev"', 'android:value="stable"')
@@ -71,8 +111,9 @@ class UpdateChannelsTest(unittest.TestCase):
         self.assertEqual(diagnostics.get(A + "exported"), "false")
         self.assertEqual(diagnostics.get(A + "grantUriPermissions"), "true")
         diagnostic_paths = ET.parse(ROOT / "app/src/main/res/xml/diagnostic_file_paths.xml").getroot()
+        # Diagnostics sharing exposes only the app-private diagnostics subdirectory.
         self.assertEqual([(item.tag, item.get("path")) for item in diagnostic_paths],
-                         [("external-files-path", "diagnostics/"), ("files-path", "diagnostics/")])
+                         [("files-path", "diagnostics/")])
 
     def test_dev_icon_is_different_but_retains_approved_foreground(self):
         icon = ET.parse(ROOT / "app/src/main/res/mipmap-anydpi-v26/ic_launcher_dev.xml").getroot()
@@ -87,11 +128,13 @@ class UpdateChannelsTest(unittest.TestCase):
         self.assertIn("ApplicationInfo.FLAG_DEBUGGABLE == 0", repo)
         self.assertNotIn("DownloadManager", repo)
 
-    def test_existing_preview_provenance_still_reads_literal_default(self):
+    def test_version_defaults_remain_overridable_by_gradle_properties(self):
         import re
         build = (ROOT / "app/build.gradle.kts").read_text()
         self.assertIsNotNone(re.search(r'versionName = "([^\"]+)"', build))
         self.assertIn('providers.gradleProperty("cinematvVersionName").orNull?.let', build)
+        # Local defaults are non-release metadata; release candidates pass explicit properties.
+        self.assertIn('providers.gradleProperty("cinematvVersionCode").orNull?.let', build)
 
     def test_stable_refuses_unaccepted_personal_account_sources(self):
         build = (ROOT / "app/build.gradle.kts").read_text()

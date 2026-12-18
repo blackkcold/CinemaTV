@@ -38,6 +38,7 @@ class LocalMediaLibrary(
     val snapshots: StateFlow<LibrarySnapshot> = state.asStateFlow()
     val snapshot: LibrarySnapshot get() = state.value
     private var initialized = false
+    private var historyClearedAt: Long = Long.MIN_VALUE
     private val db by lazy(databaseProvider)
     private val dao get() = db.libraryDao()
 
@@ -61,6 +62,7 @@ class LocalMediaLibrary(
                 }
             }
         }
+        db.runInTransaction(Callable { reconcileQuarantinedProgressLocked() })
         refreshLocked()
         initialized = true
         return report
@@ -121,9 +123,10 @@ class LocalMediaLibrary(
         }
     }
 
-    suspend fun saveProgress(item: MediaItem, positionMs: Long, episodeIndex: Int = 0, durationMs: Long = 0L) =
+    suspend fun saveProgress(item: MediaItem, positionMs: Long, episodeIndex: Int = 0, durationMs: Long = 0L,
+        eventAtMs: Long = now()) =
         mutateProgress {
-            if (item.id.isNotBlank()) saveProgressLocked(item, positionMs, episodeIndex, durationMs, now()) else null
+            if (item.id.isNotBlank()) saveProgressLocked(item, positionMs, episodeIndex, durationMs, eventAtMs) else null
         }
 
     /** Refresh descriptive metadata/episode URLs without changing library flags or viewing history. */
@@ -188,10 +191,11 @@ class LocalMediaLibrary(
             check(it.writable && it.revision == revision) { "Association changed or uses an unsupported version" }
         }
 
-    suspend fun clearHistory() = mutate {
+    suspend fun clearHistory(clearedAtMs: Long = now()) = mutate {
         dao.deleteProgress()
         dao.deleteCheckpointEvidence()
         dao.clearHistory()
+        historyClearedAt = maxOf(historyClearedAt, clearedAtMs)
     }
 
     private suspend fun mutate(block: () -> Unit) = withContext(io) {
@@ -212,7 +216,7 @@ class LocalMediaLibrary(
         }
     }
 
-    private fun saveProgressLocked(item: MediaItem, position: Long, index: Int, duration: Long, timestamp: Long): ProgressWrite {
+    private fun saveProgressLocked(item: MediaItem, position: Long, index: Int, duration: Long, timestamp: Long): ProgressWrite? {
         // A late player callback is not a catalog refresh. Keep the newer cached playlist,
         // and never manufacture identity by borrowing its URLs/names for a legacy record.
         val current = currentItemOrBootstrapLocked(item)
@@ -220,10 +224,14 @@ class LocalMediaLibrary(
         val entry = entryLocked(current)
         val identity = CheckpointIdentity.resolve(item, index, current)
         val episodeId = identity.episodeId
+        val old = dao.progress(episodeId)?.toDomain()
+        // A queued write captured before a history clear must not resurrect cleared progress,
+        // and an older event must not overwrite a newer position for the same episode.
+        if (timestamp < historyClearedAt) return null
+        if (old != null && timestamp < old.updatedAt) return null
         val evidenceKey = "checkpoint_evidence:$episodeId"
         if (dao.metadata(evidenceKey) == null)
             dao.upsertMetadata(LibraryMetadataEntity(evidenceKey, MediaItemCodec.encode(item)))
-        val old = dao.progress(episodeId)?.toDomain()
         val progress = EpisodeProgress.record(episodeId, entry.sourceMappingId, safeIndex, position, duration, timestamp, old)
         dao.upsertProgress(EpisodeProgressEntity(progress.episodeId, progress.sourceMappingId,
             progress.episodeIndex, progress.positionMs, progress.durationMs, progress.updatedAt))
@@ -233,8 +241,12 @@ class LocalMediaLibrary(
                 entry.sourceMappingId, safeIndex, item.episodeNames.getOrNull(index) ?: "第${safeIndex + 1}集",
                 item.episodes.getOrNull(index).orEmpty())))
         }
-        dao.upsertEntry(entry.copy(historyAt = timestamp, lastEpisodeIndex = identity.currentIndex ?: -1,
-            updatedAt = maxOf(entry.updatedAt, timestamp)))
+        val historyWins = entry.historyAt == null || timestamp >= entry.historyAt
+        dao.upsertEntry(
+            if (historyWins) entry.copy(historyAt = timestamp, lastEpisodeIndex = identity.currentIndex ?: -1,
+                updatedAt = maxOf(entry.updatedAt, timestamp))
+            else entry.copy(updatedAt = maxOf(entry.updatedAt, timestamp))
+        )
         return ProgressWrite(entry.sourceMappingId, episodeId)
     }
 
@@ -250,7 +262,7 @@ class LocalMediaLibrary(
 
     private fun storeItemLocked(incoming: MediaItem): MediaItem {
         val previous = dao.source(MediaDomainMapper.entryId(incoming))?.itemJson?.let(MediaItemCodec::decode)
-        val item = if (previous == null) incoming else MediaSnapshotMerger.merge(previous, incoming)
+        val item = if (previous == null) incoming else MediaSnapshotMerger.merge(previous, incoming, now())
         if (previous != null) {
             // Preserve one original evidence snapshot per checkpoint, not every URL refresh.
             dao.progressForSource(MediaDomainMapper.entryId(previous)).forEach { checkpoint ->
@@ -258,14 +270,30 @@ class LocalMediaLibrary(
                 if (dao.metadata(key) == null)
                     dao.upsertMetadata(LibraryMetadataEntity(key, MediaItemCodec.encode(previous)))
             }
+            val pairings = if (incoming.playlistKnown || incoming.episodes.isNotEmpty()) {
+                EpisodeCheckpointReconciler.pair(previous, item)
+            } else emptyMap()
+            for ((oldIndex, newIndex) in pairings) {
+                val oldId = MediaDomainMapper.episodeId(previous, oldIndex)
+                val newId = MediaDomainMapper.episodeId(item, newIndex)
+                if (oldId != newId) migrateProgressLocked(oldId, newId, item, newIndex)
+            }
             val entry = dao.entry(MediaDomainMapper.entryId(item))
             if (entry?.historyAt != null) {
-                val oldIdentity = MediaDomainMapper.episodeIdentity(previous, entry.lastEpisodeIndex)
-                val oldId = oldIdentity?.let { MediaDomainMapper.episodeId(previous, entry.lastEpisodeIndex) }
-                val newIndex = item.episodes.indices.firstOrNull { MediaDomainMapper.episodeIdentity(item, it) != null &&
-                    MediaDomainMapper.episodeId(item, it) == oldId }
+                val oldIndex = entry.lastEpisodeIndex
+                val oldId = if (oldIndex in previous.episodes.indices) {
+                    MediaDomainMapper.episodeIdentity(previous, oldIndex)?.let { MediaDomainMapper.episodeId(previous, oldIndex) }
+                } else null
+                val identityFallback = oldId?.let { id ->
+                    item.episodes.indices.firstOrNull { index ->
+                        MediaDomainMapper.episodeIdentity(item, index) != null &&
+                            MediaDomainMapper.episodeId(item, index) == id
+                    }
+                }
                 // -1 is an explicit unresolved last episode; never substitute episode zero.
-                dao.upsertEntry(entry.copy(lastEpisodeIndex = newIndex ?: -1))
+                // Metadata-only refreshes keep the merged playlist, so exact identity fallback
+                // preserves the current episode; URL rotation uses the reconciled pairing.
+                dao.upsertEntry(entry.copy(lastEpisodeIndex = pairings[oldIndex] ?: identityFallback ?: -1))
             }
         }
         val graph = MediaDomainMapper.map(item)
@@ -277,6 +305,63 @@ class LocalMediaLibrary(
             EpisodeEntity(it.id, it.seasonId, it.sourceMappingId, it.index, it.title, it.playbackUrl)
         })
         return item
+    }
+
+    private fun migrateProgressLocked(oldId: String, newId: String, current: MediaItem, newIndex: Int) {
+        val old = dao.progress(oldId)?.toDomain() ?: return
+        val existing = dao.progress(newId)?.toDomain()
+        val oldWins = existing == null || old.updatedAt > existing.updatedAt
+        val winner = if (oldWins) old.copy(episodeId = newId, episodeIndex = newIndex)
+            else existing!!.copy(episodeIndex = newIndex)
+        val loser = if (oldWins) existing else old
+        val duration = if (winner.durationMs == 0L && (loser?.durationMs ?: 0L) > 0L) loser!!.durationMs else winner.durationMs
+        dao.upsertProgress(EpisodeProgressEntity(newId, winner.sourceMappingId, newIndex,
+            winner.positionMs, duration, winner.updatedAt))
+        if (oldId != newId) {
+            val oldEvidence = "checkpoint_evidence:$oldId"
+            val newEvidence = "checkpoint_evidence:$newId"
+            if (dao.metadata(newEvidence) == null) {
+                dao.metadata(oldEvidence)?.let { dao.upsertMetadata(LibraryMetadataEntity(newEvidence, it)) }
+            }
+            dao.deleteMetadata(oldEvidence)
+            dao.deleteEpisode(oldId)
+        }
+        if (oldId != newId) dao.deleteProgress(oldId)
+    }
+
+    /**
+     * Recover checkpoints left quarantined by URL rotation before this reconciler existed.
+     * Uses only the original evidence snapshot attached to each checkpoint; legacy opaque
+     * checkpoints without evidence stay untouched for manual review.
+     */
+    private fun reconcileQuarantinedProgressLocked() {
+        val currentBySource = dao.sources().associate { it.id to MediaItemCodec.decode(it.itemJson) }
+        val activeIds = currentBySource.values.flatMap { item ->
+            item.episodes.indices.mapNotNull { index ->
+                MediaDomainMapper.episodeIdentity(item, index)?.let { MediaDomainMapper.episodeId(item, index) }
+            }
+        }.toSet()
+        for (progress in dao.progressRecords()) {
+            val episodeId = progress.episodeId
+            if (episodeId in activeIds) continue
+            val current = currentBySource[progress.sourceMappingId] ?: continue
+            val evidenceText = dao.metadata("checkpoint_evidence:$episodeId") ?: continue
+            val evidence = runCatching { MediaItemCodec.decode(evidenceText) }.getOrNull() ?: continue
+            if (progress.episodeIndex !in evidence.episodes.indices) continue
+            if (MediaDomainMapper.episodeId(evidence, progress.episodeIndex) != episodeId) continue
+            val pairings = EpisodeCheckpointReconciler.pair(evidence, current)
+            val newIndex = pairings[progress.episodeIndex] ?: continue
+            val newId = MediaDomainMapper.episodeId(current, newIndex)
+            if (newId == episodeId) continue
+            migrateProgressLocked(episodeId, newId, current, newIndex)
+            val entry = dao.entry(progress.sourceMappingId)
+            if (entry?.historyAt != null && entry.lastEpisodeIndex == progress.episodeIndex) {
+                val currentIdAtHistory = current.episodes.indices.firstOrNull { it == entry.lastEpisodeIndex }?.let { index ->
+                    MediaDomainMapper.episodeIdentity(current, index)?.let { MediaDomainMapper.episodeId(current, index) }
+                }
+                if (currentIdAtHistory != episodeId) dao.upsertEntry(entry.copy(lastEpisodeIndex = newIndex))
+            }
+        }
     }
 
     private fun refreshLocked() {
@@ -307,7 +392,9 @@ class LocalMediaLibrary(
         val index = entry.lastEpisodeIndex
         val last = if (entry.historyAt != null && index in source.episodes.indices &&
             MediaDomainMapper.episodeIdentity(source, index) != null) {
-            progress.copy(episodeIndex = index)
+            val lastId = MediaDomainMapper.episodeId(source, index)
+            val lastProgress = if (lastId == write.episodeId) progress else dao.progress(lastId)?.toDomain()
+            lastProgress?.copy(episodeIndex = index)
         } else {
             null
         }

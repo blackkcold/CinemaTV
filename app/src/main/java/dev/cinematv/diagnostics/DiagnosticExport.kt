@@ -20,9 +20,12 @@ object DiagnosticExport {
     /** One export at a time: a second tap must not write the same archive or trim a live one. */
     private val createLock = Any()
 
-    fun create(context: Context, logs: List<File>): File? = synchronized(createLock) {
+    fun create(context: Context, logs: List<File>, external: Boolean = false): File? = synchronized(createLock) {
         runCatching {
-            val dir = context.getExternalFilesDir("diagnostics") ?: File(context.filesDir, "diagnostics")
+            // TV diagnostics are pulled by adb from the app-specific external directory;
+            // phone exports stay private and are shared through the non-exported provider.
+            val externalDir = if (external) context.getExternalFilesDir("diagnostics") else null
+            val dir = externalDir ?: File(context.filesDir, "diagnostics")
             if (!dir.isDirectory && !dir.mkdirs()) return null
             val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.US)
                 .withZone(ZoneId.systemDefault()).format(Instant.now())

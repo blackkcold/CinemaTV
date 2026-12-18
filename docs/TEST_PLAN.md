@@ -12,8 +12,8 @@ and `docs/GLASS_PRODUCTION.md` (the glass contract).
 | JVM unit tests | `:app:testDebugUnitTest` | ViewModel/state machines, identity, persistence helpers | Rendering, focus, glass |
 | Script contracts | `python3 -m unittest discover -s scripts/tests` (plus `perf_common`, `native-tv-perf`, `glass-production`) | Protocol rules, fixtures, CI wiring, golden ledger | Anything on a device |
 | Instrumentation compile | `:app:assembleDebugAndroidTest` | Test code compiles for the exact candidate | That any test ran |
-| Device lanes | `tv-smoke.yml` matrix (`phone`, `tv1080`, `tv4k`, `tvNative`, `tv29`, `tv31`, `tv36`, `compat26`) | D-pad/OK/Back, focus restoration, IME, playback intent, golden screenshots on those viewports | Physical TV behaviour |
-| Native perf E-gate | `scripts/native-tv-perf/` + `FrameTimingRecorder` + `NativePerfProbe` | Input → state → drawn-frame causality, paired latency, drawn glass tier, protocol validity | Frame rate on a TV SoC |
+| Device lanes | `tv-smoke.yml` matrix (`phone`, `tv1080`, `tv4k`, `tvNative`, `tv29`, `tv31`, `tv36`, `compat26`) plus dispatch-only `reliability` | D-pad/OK/Back, focus restoration, IME, playback intent, golden screenshots on those viewports; `reliability` runs the heavy 20-round playback loops | Physical TV behaviour |
+| Native perf E-gate | `scripts/native-tv-perf/` + `FrameTimingRecorder` + `NativePerfProbe`; manual on the TV AVD, not a default CI lane | Input → state → drawn-frame causality, paired latency, drawn glass tier, protocol validity | Frame rate on a TV SoC |
 | T-gate (optional, owner) | Manual run on a physical Android TV | Physical-TV confidence for whoever runs it | Release acceptance; it is not a release gate |
 
 Emulator evidence is E-gate only: protocol/relative, never a 60 fps or TV certification claim.
@@ -82,9 +82,9 @@ Arguments:
 
 | Argument | Meaning |
 |---|---|
-| `sourceSha` | 40-hex commit the APK was built from; the run is rejected otherwise |
-| `apkSha256` | 64-hex installed APK hash; the run is rejected otherwise |
-| `renderer` | Actual renderer description; never inferred |
+| `sourceSha` | 40-hex caller-supplied build commit; format is validated, but it is not independently proven against an installed APK |
+| `apkSha256` | 64-hex installed APK hash; the instrumentation test recomputes it from the installed APK and rejects a mismatch |
+| `renderer` | Caller-recorded renderer description; verify the actual values from `dumpsys SurfaceFlinger`/runtime files when making a claim |
 | `glassQuality` | Sets the persisted preference before measuring: `AUTO`, `BASIC`, `BACKDROP`, `ENHANCED` |
 | `tierDirect` | Fails unless that tier was actually drawn (`FULL`, `BLUR`, `BASIC`) |
 
@@ -93,12 +93,14 @@ Validate it on the host, never by eye:
 
 ```sh
 adb pull /sdcard/Android/data/dev.cinematv/files/native-tv-perf/<uuid>.json run.json
-python3 scripts/native-tv-perf/analyze.py run.json     # exit 0 only when valid
+python3 scripts/native-tv-perf/analyze.py run.json \
+  --apk /path/to/app-release-debug.apk   # optional; recomputes APK SHA-256 and rejects mismatch
 ```
 
-A run is valid only when the identity, scene, purpose, input receipt, applied state and the
-responding frame are all present; `window-overlap`, `response-shared-frame`,
-`not-enough-paired-inputs`, `response-before-state` and `response-outside-window` are hard
+A run is valid only when the identity fields have valid hex formats, the scene, purpose, input receipt,
+applied state and responding frame are all present; `window-overlap`, `response-shared-frame`,
+`not-enough-paired-inputs`, `response-before-state`, `response-outside-window`,
+`invalid:sourceSha`, `invalid:apkSha256`, `apk-sha256-mismatch` and `apk-unreadable` are hard
 failures. The protocol is `scripts/perf_common/protocol.py` v4.
 
 ## Glass tiers
@@ -125,7 +127,7 @@ conclusion. Full is still unproven on TV hardware until a physical run draws it.
 | Catalog, library, work association, dashboard | `TvLibraryCatalogControlsTest`, `TvWorkNavigationTest`, `TvRecommendationDashboardTest` | CI |
 | Glass material invariants | `GlassMaterialSmokeTest`, `GlassActionLayoutTest` | CI |
 | Golden screenshots (6 screens × 1080p/4K) | `TvUiRegressionTest` + `compare-ui-goldens.py` | CI, human review on change |
-| Production entry + perf causality | `TvNativePerformanceAcceptanceTest` on `tvNative` and the local TV AVD | E-gate |
+| Production entry + perf causality | `TvNativePerformanceAcceptanceTest`: manual on the local TV AVD; `native-tv-perf.yml` compiles its test APK only | Manual E-gate; not a default CI lane |
 | Physical TV acceptance | Optional owner run with the receipt template below | Not required; T-gate |
 
 Only `tvNative` (Android TV image, `isTv=true`, production `MainActivity`) is television
@@ -168,8 +170,10 @@ scripts/t-gate-receipt.sh app-release-debug.apk > /tmp/t-gate-receipt.md
 
 It records the model, vendor, Android release, build fingerprint, `ro.build.characteristics`,
 the current configuration, the foreground window, the source commit, the APK SHA-256 and the
-signer SHA-256. A receipt without a television identity (`characteristics` contains `tv`)
-cannot serve as T-gate evidence.
+signer SHA-256. It fails non-zero and writes no receipt when the device lacks a television
+identity (`ro.build.characteristics` contains `tv`, or the platform declares
+`android.hardware.type.television` / `android.software.leanback_only`) or when the APK signer
+does not match `release/signing-identity.json`.
 
 Fill the checklist by hand and keep the result in `docs/evidence/<date>-t-gate.md`:
 

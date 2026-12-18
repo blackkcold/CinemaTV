@@ -1,4 +1,5 @@
 FROM node:22-alpine
+ENV BFF_HOST=0.0.0.0
 WORKDIR /app
 COPY package.json server.mjs catalog.mjs douban-provider.mjs douban-parser.mjs ./
 RUN addgroup -S cinema && adduser -S cinema -G cinema

@@ -30,6 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -141,6 +142,20 @@ class TvNativePerformanceAcceptanceTest {
         assertTrue("The lane requires the exact source SHA", sourceSha.matches(Regex("[0-9a-f]{40}")))
         assertTrue("The lane requires the installed APK SHA-256", apkSha256.matches(Regex("[0-9a-f]{64}")))
         assertTrue("The lane requires the actual renderer", renderer.isNotBlank())
+        val installedApk = rule.activity.packageManager
+            .getPackageInfo(rule.activity.packageName, 0).applicationInfo?.sourceDir
+            ?: error("Installed APK path unavailable")
+        val digest = MessageDigest.getInstance("SHA-256")
+        File(installedApk).inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        val actualApkSha256 = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        assertEquals("Passed apkSha256 must match the installed APK", actualApkSha256, apkSha256)
 
         // The persisted quality decides which tier is requested. Without this the run only ever
         // exercises AUTO -> BLUR, so a tier-direct FULL assertion would prove nothing.

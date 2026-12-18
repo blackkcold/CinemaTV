@@ -53,9 +53,15 @@ def main():
     args = parser.parse_args()
 
     root = Path(args.results)
-    files = [root] if root.is_file() else sorted(root.rglob("TEST-*.xml"))
     errors = []
-    if not files:
+    if not root.exists():
+        files = []
+        errors.append("missing-results-dir")
+    elif root.is_file():
+        files = [root]
+    else:
+        files = sorted(root.rglob("TEST-*.xml"))
+    if not files and not errors:
         errors.append("no-junit-xml")
 
     tests = failures = errors_count = skipped = 0

@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -64,7 +65,11 @@ import dev.cinematv.data.ChannelIdentity
 import dev.cinematv.data.EpisodePlaybackAction
 import dev.cinematv.data.MediaItem
 import dev.cinematv.data.MediaDomainMapper
+import dev.cinematv.data.MediaUrlPolicy
 import dev.cinematv.data.SearchFilters
+import dev.cinematv.data.SearchRatingMode
+import dev.cinematv.data.ratingMode
+import dev.cinematv.data.withRatingMode
 import dev.cinematv.ui.shared.metadataLine
 import dev.cinematv.ui.shared.doubanRankLabel
 import dev.cinematv.ui.shared.cardMetadataLine
@@ -94,6 +99,10 @@ import kotlinx.coroutines.isActive
 
 private val surface = Color(0xFF191B21)
 private val stroke = Color(0xFF424650)
+
+/** Mobile rating/rank chips toggle back to "all" when the same exclusive filter is activated again. */
+internal fun toggleMobileRatingMode(current: SearchRatingMode, target: SearchRatingMode): SearchRatingMode =
+    if (current == target) SearchRatingMode.Any else target
 
 @Composable
 fun MobileRootApp(model: CinemaViewModel) {
@@ -195,13 +204,14 @@ private fun MobileHeading(title: String, subtitle: String? = null) {
 @Composable
 private fun MobileMediaCard(item: MediaItem, model: CinemaViewModel, modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null) {
+    val posterUrl = remember(item.poster) { MediaUrlPolicy.artworkUrl(item.poster) }
     Column(modifier.clickable { onClick?.invoke() ?: model.open(item) }, verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(.72f).clip(RoundedCornerShape(12.dp))
                 .background(Color(0xFF343945))
         ) {
-            if (item.poster.isNotBlank()) AsyncImage(
-                model = item.poster, contentDescription = item.title,
+            if (posterUrl.isNotBlank()) AsyncImage(
+                model = posterUrl, contentDescription = item.title,
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()
             ) else Text(item.title, Modifier.align(Alignment.Center).padding(12.dp),
                 color = Ivory, fontSize = 15.sp, maxLines = 3)
@@ -354,6 +364,8 @@ private fun MobileCatalog(model: CinemaViewModel, tvOnly: Boolean?) {
 
 @Composable
 private fun MobileSearch(model: CinemaViewModel) {
+    val filters = model.searchFilters
+    val ratingMode = filters.ratingMode
     Column(Modifier.fillMaxSize()) {
         MobileHeading("搜索影视", "本地片库、元数据目录与 LibreTV 片源")
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -370,17 +382,23 @@ private fun MobileSearch(model: CinemaViewModel) {
             MobileGlassButton(onClick = { model.search() }) { Text("搜索") }
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { FilterChip(selected = model.searchFilters.isTv != null,
-                onClick = { model.updateSearchFilters(model.searchFilters.copy(isTv = when (model.searchFilters.isTv) { null -> false; false -> true; true -> null })) },
-                label = { Text(when (model.searchFilters.isTv) { true -> "剧集"; false -> "电影"; null -> "全部类型" }) }) }
-            item { FilterChip(selected = model.searchFilters.year != null, onClick = model::cycleSearchYear,
-                label = { Text(model.searchFilters.year ?: "全部年份") }) }
-            item { FilterChip(selected = model.searchFilters.ratingSource == "TMDB",
-                onClick = { model.updateSearchFilters(model.searchFilters.copy(minRating = 8.0, ratingSource = "TMDB", doubanTopOnly = false)) }, label = { Text("TMDB ≥ 8") }) }
-            item { FilterChip(selected = model.searchFilters.ratingSource == "Douban" && !model.searchFilters.doubanTopOnly,
-                onClick = { model.updateSearchFilters(model.searchFilters.copy(minRating = 8.0, ratingSource = "Douban", doubanTopOnly = false)) }, label = { Text("豆瓣 ≥ 8") }) }
-            item { FilterChip(selected = model.searchFilters.doubanTopOnly,
-                onClick = { model.updateSearchFilters(model.searchFilters.copy(minRating = null, ratingSource = "Douban", doubanTopOnly = true)) }, label = { Text("豆瓣 TOP250") }) }
+            item { FilterChip(selected = filters.isTv != null,
+                onClick = { model.updateSearchFilters(filters.copy(isTv = when (filters.isTv) { null -> false; false -> true; true -> null })) },
+                label = { Text(when (filters.isTv) { true -> "剧集"; false -> "电影"; null -> "全部类型" }) }) }
+            item { FilterChip(selected = filters.year != null, onClick = model::cycleSearchYear,
+                label = { Text(filters.year ?: "全部年份") }) }
+            item { FilterChip(selected = ratingMode == SearchRatingMode.TmdbAtLeast8,
+                onClick = { model.updateSearchFilters(filters.withRatingMode(
+                    toggleMobileRatingMode(ratingMode, SearchRatingMode.TmdbAtLeast8))) },
+                label = { Text("TMDB ≥ 8") }) }
+            item { FilterChip(selected = ratingMode == SearchRatingMode.DoubanAtLeast8,
+                onClick = { model.updateSearchFilters(filters.withRatingMode(
+                    toggleMobileRatingMode(ratingMode, SearchRatingMode.DoubanAtLeast8))) },
+                label = { Text("豆瓣 ≥ 8") }) }
+            item { FilterChip(selected = ratingMode == SearchRatingMode.DoubanTop250,
+                onClick = { model.updateSearchFilters(filters.withRatingMode(
+                    toggleMobileRatingMode(ratingMode, SearchRatingMode.DoubanTop250))) },
+                label = { Text("豆瓣 TOP250") }) }
             item { TextButton(onClick = { model.updateSearchFilters(SearchFilters()) }) { Text("重置") } }
         }
         if (model.searchFilters.ratingSource == "Douban") LazyRow(
@@ -446,7 +464,21 @@ private fun MobileSearch(model: CinemaViewModel) {
 @Composable
 private fun MobileDetail(model: CinemaViewModel) {
     val libraryVersion = model.libraryVersion
-    val item = model.selected ?: return
+    val item = model.selected
+    if (item == null) {
+        Box(Modifier.fillMaxSize().padding(24.dp).testTag("mobile-detail-empty"), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("作品信息未加载", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text("返回列表并重新选择一部作品", color = Muted, fontSize = 14.sp)
+                MobileGlassOutlinedButton(onClick = { model.back() },
+                    modifier = Modifier.testTag("mobile-detail-empty-back")) {
+                    MobileIconLabel(CinemaSymbol.Back, "← 返回")
+                }
+            }
+        }
+        return
+    }
     val resumeEpisode = item.lastEpisode.coerceIn(0, (item.episodes.size - 1).coerceAtLeast(0))
     val resumeProgress = model.episodeProgress(resumeEpisode)
     LaunchedEffect(item.presentationKey, MediaDomainMapper.versionId(item), model.detailLoading,
@@ -468,8 +500,11 @@ private fun MobileDetail(model: CinemaViewModel) {
         else -> "播放"
     }
     var showAlternates by remember(item.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(bottom = 28.dp)) {
+    LazyColumn(Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "detail-header") {
+        Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(240.dp)) {
             CinemaBackdrop(item)
             TextButton(
@@ -574,16 +609,19 @@ private fun MobileDetail(model: CinemaViewModel) {
             Text("选集 · " + item.episodes.size, fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold)
             if (item.episodes.isEmpty()) Text("当前没有可播放的剧集", color = Muted)
-            item.episodes.indices.chunked(4).forEach { group ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    group.forEach { index ->
-                        MobileGlassOutlinedButton(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp),
-                            onClick = { model.playEpisode(index) }
-                        ) { Text(model.episodeLabel(index) + if (model.episodeProgress(index)?.completed == true) " · 重播" else "",
-                            fontSize = 12.sp, maxLines = 2) }
-                    }
+        }
+        }
+        }
+        items(item.episodes.indices.chunked(4), key = { "episode-row:${it.first()}" }) { group ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                group.forEach { index ->
+                    MobileGlassOutlinedButton(
+                        modifier = Modifier.weight(1f).testTag("mobile-episode:$index"),
+                        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp),
+                        onClick = { model.playEpisode(index) }
+                    ) { Text(model.episodeLabel(index) + if (model.episodeProgress(index)?.completed == true) " · 重播" else "",
+                        fontSize = 12.sp, maxLines = 2) }
                 }
             }
         }
@@ -630,6 +668,9 @@ private fun MobileLibrary(model: CinemaViewModel) {
 @Composable
 private fun MobileLive(model: CinemaViewModel) {
     val activeKey = model.activeChannel?.let { ChannelIdentity.key(model.activeLiveSource, it) }
+    val channels = remember(model.channels, model.activeLiveSource) {
+        model.channels.distinctBy { ChannelIdentity.key(model.activeLiveSource, it) }
+    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val now by produceState(System.currentTimeMillis(), lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -672,7 +713,7 @@ private fun MobileLive(model: CinemaViewModel) {
         if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(model.channels, key = { ChannelIdentity.key(model.activeLiveSource, it) }) { channel ->
+            items(channels, key = { ChannelIdentity.key(model.activeLiveSource, it) }) { channel ->
                 val channelKey = ChannelIdentity.key(model.activeLiveSource, channel)
                 val selected = channelKey == activeKey
                 Surface(color = if (selected) Accent.copy(alpha = .16f) else surface, shape = RoundedCornerShape(12.dp),
@@ -719,6 +760,8 @@ private fun MobileSettings(model: CinemaViewModel) {
     val route = model.settingsDestination
     val section = NativeSettingsSection.fromDomain(route.section)
     val target = route.target
+    val scrollStates = remember { mutableMapOf<SettingsTarget, ScrollState>() }
+    val contentScroll = scrollStates.getOrPut(target) { ScrollState(0) }
     var metadataAdvancedOpen by rememberSaveable { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
 
@@ -778,7 +821,7 @@ private fun MobileSettings(model: CinemaViewModel) {
             }
         }
 
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        Column(Modifier.fillMaxSize().verticalScroll(contentScroll)
             .padding(horizontal = 20.dp, vertical = 15.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (target) {
@@ -789,6 +832,16 @@ private fun MobileSettings(model: CinemaViewModel) {
                         MobileField("服务器 URL", model.serverAddress, { model.serverAddress = it })
                         MobileGlassButton(onClick = { model.connect() }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (model.busy) "正在连接…" else "连接 / 刷新")
+                        }
+                        if (model.insecureLoginPrompt) {
+                            Column(Modifier.fillMaxWidth().testTag("mobile-insecure-login-prompt"),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("当前服务器使用未加密的 HTTP 连接，登录凭据可能被窃听。", color = Accent, fontSize = 12.sp)
+                                MobileGlassOutlinedButton(
+                                    onClick = { model.confirmInsecureLogin() },
+                                    modifier = Modifier.fillMaxWidth().testTag("mobile-insecure-login-confirm")
+                                ) { Text("仍要使用 HTTP 登录") }
+                            }
                         }
                         if (model.passwordRequired && !model.authorized) {
                             MobileField("服务器密码", model.password, { model.password = it }, secret = true)
@@ -819,6 +872,14 @@ private fun MobileSettings(model: CinemaViewModel) {
                                 { model.metadataAccessToken = it }, secret = true)
                             MobileGlassOutlinedButton(onClick = { model.configureMetadata() }) {
                                 Text("保存元数据连接")
+                            }
+                            if (model.insecureMetadataPrompt) {
+                                Text("该元数据服务使用未加密的 HTTP；访问令牌将以明文发送。确认后才会保存并发送。",
+                                    color = Muted, fontSize = 12.sp)
+                                MobileGlassOutlinedButton(onClick = { model.confirmInsecureMetadata() },
+                                    modifier = Modifier.testTag("mobile-metadata-insecure-confirm")) {
+                                    Text("仍要使用 HTTP 保存")
+                                }
                             }
                         }
                     }

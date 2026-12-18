@@ -29,6 +29,7 @@ class UnsignedCandidateTest(unittest.TestCase):
             'backdrop/src/main/keep.txt': 'accepted backdrop source\n',
             'app/build.gradle.kts': 'synthetic build configuration\n',
             'release/signing-identity.json': json.dumps({'applicationId': 'dev.cinematv', 'certificateSha256': 'a' * 64}) + '\n',
+            'release/version-ledger.json': (ROOT / 'release/version-ledger.json').read_text(),
         }.items():
             target = self.repo / path
             target.parent.mkdir(parents=True, exist_ok=True)

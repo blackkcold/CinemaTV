@@ -28,4 +28,9 @@ class PlayerBackStepTest {
     fun playbackErrorLeavesImmediately() {
         assertEquals(PlayerBackStep.EXIT, playerBackStep(false, true, true, false))
     }
+
+    @Test
+    fun playbackErrorWinsOverAnOpenPanel() {
+        assertEquals(PlayerBackStep.EXIT, playerBackStep(true, true, true, false))
+    }
 }

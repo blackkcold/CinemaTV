@@ -31,9 +31,10 @@ class UpdateRepository internal constructor(private val context: Context, privat
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(120, TimeUnit.SECONDS).build())
     private val preferences = context.getSharedPreferences("cinematv_updates", Context.MODE_PRIVATE)
-    val selectedChannel: UpdateChannel get() = runCatching {
-        UpdateChannel.parse(preferences.getString("channel", BuildConfig.UPDATE_CHANNEL)!!)
-    }.getOrDefault(UpdateChannel.DEV)
+    val selectedChannel: UpdateChannel get() = resolveUpdateChannel(
+        preferences.getString("channel", null),
+        BuildConfig.UPDATE_CHANNEL
+    )
     fun select(channel: UpdateChannel) { preferences.edit().putString("channel", channel.id).apply() }
     val updatesEnabled: Boolean get() = BuildConfig.UPDATES_ENABLED && !BuildConfig.DEBUG &&
         context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0
@@ -211,4 +212,10 @@ class UpdateRepository internal constructor(private val context: Context, privat
         }
         error("更新服务重定向异常")
     }
+}
+
+internal fun resolveUpdateChannel(raw: String?, builtIn: String): UpdateChannel {
+    val fallback = runCatching { UpdateChannel.parse(builtIn) }.getOrDefault(UpdateChannel.DEV)
+    if (raw.isNullOrBlank()) return fallback
+    return runCatching { UpdateChannel.parse(raw) }.getOrNull() ?: fallback
 }

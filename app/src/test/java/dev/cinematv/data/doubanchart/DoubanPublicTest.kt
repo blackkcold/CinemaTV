@@ -221,4 +221,34 @@ class DoubanPublicTest {
         }
         if (start + count < 250) append("<span class=\"next\"><a href=\"?start=${start + count}&amp;filter=\">后页</a></span>")
     }
+
+@Test fun expiredAndCorruptCacheFilesAreDeleted() {
+        val dir = temp()
+        val cache = DoubanPublicCache(dir)
+        val page = DoubanPublicPage(emptyList(), null, fetchedAt = 1_000L, stale = false, source = "cache")
+        assertTrue(cache.write("expired", page))
+        val expiredFile = dir.listFiles()!!.single { it.name.endsWith(".json") }
+        val readLater = DoubanPublicCache(dir, now = { 1_000L + DoubanPublicCache.STALE_MAX_MS + 1 })
+        assertNull(readLater.read("expired"))
+        assertFalse("Expired cache file should be deleted", expiredFile.exists())
+
+        assertTrue(cache.write("corrupt", page))
+        dir.listFiles()!!.filter { it.name.endsWith(".json") }.forEach { it.writeText("{not json") }
+        assertNull(cache.read("corrupt"))
+        assertTrue("Corrupt cache file should be deleted", dir.listFiles()!!.none { it.name.endsWith(".json") })
+    }
+
+    @Test fun cachePrunesToConfiguredFileCount() {
+        val dir = temp()
+        val clock = Clock(System.currentTimeMillis())
+        val cache = DoubanPublicCache(dir, clock::now, maxFiles = 2)
+        repeat(3) { index ->
+            val page = DoubanPublicPage(emptyList(), null, fetchedAt = clock.value, stale = false, source = "cache")
+            assertTrue(cache.write("key-$index", page))
+            dir.listFiles()!!.filter { it.name.endsWith(".json") }
+                .forEachIndexed { i, file -> file.setLastModified(clock.value - 10_000L + i * 100L) }
+        }
+        val remaining = dir.listFiles()!!.count { it.name.endsWith(".json") }
+        assertTrue("Cache file count must be bounded", remaining <= 2)
+    }
 }

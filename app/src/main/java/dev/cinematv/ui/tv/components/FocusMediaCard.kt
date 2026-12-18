@@ -34,6 +34,7 @@ import androidx.compose.ui.zIndex
 import dev.cinematv.ui.typography.CinemaTvText as Text
 import coil3.compose.AsyncImage
 import dev.cinematv.data.MediaItem
+import dev.cinematv.data.MediaUrlPolicy
 import dev.cinematv.ui.Ink
 import dev.cinematv.ui.Ivory
 import dev.cinematv.ui.shared.*
@@ -98,6 +99,7 @@ fun FocusMediaCard(
         .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val landscape = landscapeArt(item)
+        val posterUrl = remember(item.poster) { MediaUrlPolicy.artworkUrl(item.poster) }
         LayeredPosterFrame(motion, focused,
             Modifier.fillMaxWidth().aspectRatio(if (portrait) 2f / 3 else 16f / 9),
             cardDepth = visual.cardDepth,
@@ -109,18 +111,18 @@ fun FocusMediaCard(
                 // 43% right-hand strip over a translucent scrim, so the gradient stays visible
                 // on the left — it must keep being drawn exactly as before.
                 val coveredByFullBleedArt =
-                    (portrait && item.poster.isNotBlank()) || (!portrait && landscape != null)
+                    (portrait && posterUrl.isNotBlank()) || (!portrait && landscape != null)
                 if (!coveredByFullBleedArt || failed) AmbientArtwork(Modifier.matchParentSize(), item.title.hashCode())
                 if (portrait || landscape != null) {
-                    val image = if (portrait) item.poster else landscape
+                    val image = if (portrait) posterUrl else landscape
                     if (!image.isNullOrBlank()) AsyncImage(
                         model = image, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                         onLoading = { loading = true; failed = false },
                         onSuccess = { loading = false; failed = false }, onError = { loading = false; failed = true })
                 } else {
-                    if (item.poster.isNotBlank()) AsyncImage(
-                        model = item.poster, contentDescription = null, contentScale = ContentScale.Crop,
+                    if (posterUrl.isNotBlank()) AsyncImage(
+                        model = posterUrl, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.43f),
                         onError = { failed = true })
                     Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
@@ -138,7 +140,7 @@ fun FocusMediaCard(
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth(.7f).padding(15.dp)
                     .posterTitleMotion(motion))
-            if (portrait && (item.poster.isBlank() || failed)) Text(item.title, color = TvColors.Text,
+            if (portrait && (posterUrl.isBlank() || failed)) Text(item.title, color = TvColors.Text,
                 fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 3,
                 modifier = Modifier.align(Alignment.BottomStart).padding(14.dp).posterTitleMotion(motion))
             if (continueWatching && item.positionMs > 0) {

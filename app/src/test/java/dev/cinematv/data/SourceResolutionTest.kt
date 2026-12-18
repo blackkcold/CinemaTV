@@ -221,4 +221,15 @@ class SourceResolutionTest {
         }
         assertTrue(SourceResolutionPolicy.usableUrl("https://example.com/video?token=synthetic"))
     }
+
+@Test fun candidateIllegalArgumentExceptionDoesNotAbortLaterCandidates() = runBlocking {
+        val tried = mutableListOf<String>()
+        val resolved = CatalogSourceResolver({ snapshot(candidate("malformed"), candidate("good")) }) {
+            tried += it.id
+            if (it.id == "malformed") throw IllegalArgumentException("bad candidate payload")
+            playable(it)
+        }.resolve(work)
+        assertEquals(listOf("malformed", "good"), tried)
+        assertEquals("good", resolved.id)
+    }
 }

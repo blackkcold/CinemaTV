@@ -56,9 +56,11 @@ The code22 candidate was unpublished and consumed. Code23 was signed but not rel
 
 ## Optional physical-TV acceptance (owner-run)
 
-This list is optional. CI device lanes and the signed-artifact checks are the release
-gate; the items below are for a physical run when the owner chooses to do one, and
-nothing here is certification.
+This physical-TV list is optional. CI device lanes and the signed-artifact checks are the
+release gate; production signing, fresh install, and update-path acceptance are mandatory
+release checks (see "Stable isolation and release acceptance"), not optional physical-TV
+items. The items below are for a physical run when the owner chooses to do one, and nothing
+here is certification.
 
 - [ ] 2GB RAM TV box: model / Android version / build fingerprint
 - [ ] Mainstream Google TV: model / Android version / build fingerprint
@@ -72,13 +74,13 @@ nothing here is certification.
 - [ ] Network 401/403/404, offline/online, source failover and session recovery
 - [ ] Series episode indexing, progress, resume, next episode, library after restart
 - [ ] Live TV channel switch, M3U, XMLTV timezones and EPG now/next
-- [ ] Production signing, fresh install, debug-to-release migration and update paths
 - [ ] Instrumented remote smoke tests and a native-tv-perf report that records the drawn tier and `sourceReady`
 - [ ] Permissions, OSS license notices, metadata credit and lawful asset audit
 
 The main merge and CI checkout have the same source tree. The APKs retain the
 actual CI checkout revision; merging documentation does not rewrite that provenance.
-Both final signed APKs are 42,839,907 bytes. Public certificates are not private keys.
+Per-release APK sizes and SHA-256 values are recorded in the versioned release notes and
+evidence records, not in this shared checklist. Public certificates are not private keys.
 
 ## Verified coverage
 

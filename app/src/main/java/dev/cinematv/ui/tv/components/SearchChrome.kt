@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -41,6 +40,7 @@ import dev.cinematv.ui.tv.design.TvColors
 import dev.cinematv.ui.tv.design.TvSpace
 import dev.cinematv.ui.tv.design.TvText
 import dev.cinematv.ui.tv.design.TvType
+import dev.cinematv.ui.tv.focus.awaitFocus
 
 /**
  * The one-line header shown while results are being browsed.
@@ -115,12 +115,7 @@ fun SearchFilterDialog(
     // A dialog is its own window; its content composes after the caller, so ask from
     // inside and retry across frames like TvConfirmDialog does.
     LaunchedEffect(firstChip) {
-        var attempts = 0
-        while (attempts < 6) {
-            if (runCatching { firstChip.requestFocus() }.isSuccess) break
-            withFrameNanos { }
-            attempts++
-        }
+        awaitFocus(firstChip)
     }
     val selectedRating = filters.ratingMode
     // "仅适用时": the curated public tag list is the only applicability source. An empty

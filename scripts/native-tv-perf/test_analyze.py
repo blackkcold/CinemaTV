@@ -1,3 +1,4 @@
+import hashlib
 import json
 import subprocess
 import sys
@@ -35,11 +36,11 @@ def run_document(frames=None):
 
 
 class AnalyzeTest(unittest.TestCase):
-    def invoke(self, document):
+    def invoke(self, document, *extra):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "run.json"
             path.write_text(json.dumps(document))
-            return subprocess.run([sys.executable, str(ROOT / "native-tv-perf/analyze.py"), str(path)],
+            return subprocess.run([sys.executable, str(ROOT / "native-tv-perf/analyze.py"), str(path), *extra],
                                   capture_output=True, text=True, timeout=10)
 
     def test_valid_run_exits_zero(self):
@@ -63,6 +64,24 @@ class AnalyzeTest(unittest.TestCase):
         result = self.invoke(document)
         self.assertEqual(1, result.returncode)
         self.assertIn("not-enough-paired-inputs", result.stdout)
+
+    def test_optional_apk_argument_recomputes_and_compares_digest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            apk = Path(temp) / "app.apk"
+            apk.write_bytes(b"synthetic perf apk bytes")
+            digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+            document = run_document()
+            document["apkSha256"] = digest
+            result = self.invoke(document, "--apk", str(apk))
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertTrue(json.loads(result.stdout)["valid"])
+            document["apkSha256"] = "b" * 64
+            mismatch = self.invoke(document, "--apk", str(apk))
+            self.assertEqual(1, mismatch.returncode)
+            self.assertIn("apk-sha256-mismatch", mismatch.stdout)
+            missing = self.invoke(run_document(), "--apk", str(Path(temp) / "missing.apk"))
+            self.assertEqual(1, missing.returncode)
+            self.assertIn("apk-unreadable", missing.stdout)
 
 
 if __name__ == "__main__":
