@@ -14,7 +14,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -31,6 +30,7 @@ import dev.cinematv.CinemaViewModel
 import dev.cinematv.Page
 import dev.cinematv.data.TvProgram
 import dev.cinematv.data.ChannelIdentity
+import dev.cinematv.data.MediaUrlPolicy
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.tv.components.CinemaGlassSurface
 import dev.cinematv.ui.tv.components.TvChip
@@ -47,14 +47,22 @@ import dev.cinematv.ui.shared.openSettingsTask
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @Composable
 fun LiveScreen(model: CinemaViewModel) {
     val layout = LocalTvLayout.current
     val entry = LocalContentFocus.current
     val nav = LocalNavigationFocus.current
+    val navigationDown = LocalTvNavigationDown.current
+    val navigationOwner = LocalNavigationFocusOwner.current
+    val scope = rememberCoroutineScope()
+    val route = model.focusRoute
     var group by rememberSaveable(model.activeLiveSource?.url) { mutableStateOf<String?>(null) }
-    val channels = model.channels.filter { group == null || it.group == group }
+    val channels = remember(model.channels, model.activeLiveSource, group) {
+        model.channels.filter { group == null || it.group == group }
+            .distinctBy { ChannelIdentity.key(model.activeLiveSource, it) }
+    }
     val list = rememberTvListState(model, "channels")
     val lifecycle = LocalLifecycleOwner.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -69,7 +77,6 @@ fun LiveScreen(model: CinemaViewModel) {
     }
     val programs = ProgramGuideWindow.window(model.epgPrograms, now)
     val current = programs.firstOrNull { now in it.start until it.stop }
-    val channelEntry = remember { FocusRequester() }
     val channelRegistry = LocalTvFocusRegistry.current
     RegisterLazyFocusRegion(model, "channels", list,
         channels.map { ChannelIdentity.key(model.activeLiveSource, it) })
@@ -81,9 +88,52 @@ fun LiveScreen(model: CinemaViewModel) {
             withFrameNanos { }; withFrameNanos { }
             val saved = liveBookmark?.takeIf { it.region == "channels" }?.itemKey
             val restored = saved != null && channelRegistry.request(model.focusRoute, "channels", saved)
-            if (!restored) runCatching { channelEntry.requestFocus() }
+            if (!restored) awaitFocus(entry) { channels.isNotEmpty() && model.focusRoute == route }
             initialChannelFocusDone = true
         }
+    }
+    val relayOwner = remember(model) { Any() }
+    val latestChannels = rememberUpdatedState(channels)
+    DisposableEffect(navigationDown, relayOwner) {
+        navigationDown.setHandler(relayOwner) {
+            val owner = navigationOwner
+            val navAcquisition = owner?.acquisition
+            val contentAcquisition = owner?.contentAcquisition
+            fun stillOwnsNavigation(): Boolean =
+                owner != null && owner.hasFocus && owner.acquisition == navAcquisition &&
+                    owner.contentAcquisition == contentAcquisition && model.focusRoute == route
+            val currentChannels = latestChannels.value
+            val saved = model.focusCoordinator.last(route)?.takeIf { it.region == "channels" }
+            when {
+                model.liveSources.isEmpty() -> {
+                    scope.launch { awaitFocus(entry) { stillOwnsNavigation() } }
+                    true
+                }
+                currentChannels.isEmpty() && model.channelsError.isNotBlank() -> {
+                    scope.launch { awaitFocus(entry) { stillOwnsNavigation() } }
+                    true
+                }
+                currentChannels.isEmpty() -> {
+                    scope.launch { awaitFocus(entry) { stillOwnsNavigation() } }
+                    true
+                }
+                saved != null && channelRegistry.request(route, "channels", saved.itemKey) -> true
+                else -> {
+                    if (runCatching { entry.requestFocus() }.getOrDefault(false)) {
+                        true
+                    } else {
+                        scope.launch {
+                            if (!stillOwnsNavigation()) return@launch
+                            list.scrollToItem(0)
+                            withFrameNanos { }; withFrameNanos { }
+                            if (stillOwnsNavigation()) awaitFocus(entry) { stillOwnsNavigation() }
+                        }
+                        true
+                    }
+                }
+            }
+        }
+        onDispose { navigationDown.clearHandler(relayOwner) }
     }
     Column(Modifier.fillMaxSize().padding(top = layout.contentTop).testTag("tv-page-live")) {
         Row(Modifier.padding(horizontal = layout.gutter), verticalAlignment = Alignment.CenterVertically) {
@@ -109,12 +159,18 @@ fun LiveScreen(model: CinemaViewModel) {
                     }
                 })
         } else {
+            val fallbackChipOwnsEntry = channels.isEmpty() && model.channelsError.isBlank()
             LazyRow(contentPadding = PaddingValues(horizontal = layout.gutter, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(model.liveSources, key = { it.url }) { source ->
                     TvChip(source.name, modifier = Modifier.width(155.dp).focusProperties { up = nav },
                         selected = model.activeLiveSource?.url == source.url) { model.loadChannels(source) }
                 }
-                item { TvChip("全部频道", modifier = Modifier.width(98.dp), selected = group == null) { group = null } }
+                item {
+                    TvChip("全部频道",
+                        modifier = Modifier.width(98.dp)
+                            .then(if (fallbackChipOwnsEntry) Modifier.focusRequester(entry) else Modifier),
+                        selected = group == null) { group = null }
+                }
                 items(model.channels.map { it.group }.filter(String::isNotBlank).distinct(), key = { "group:$it" }) { value ->
                     TvChip(value, modifier = Modifier.width(100.dp), selected = group == value) { group = value }
                 }
@@ -130,6 +186,7 @@ fun LiveScreen(model: CinemaViewModel) {
                                 detail = model.channelsError,
                                 onRetry = { model.activeLiveSource?.let { model.loadChannels(it) } },
                                 modifier = Modifier.padding(vertical = 16.dp),
+                                retryModifier = Modifier.focusRequester(entry),
                             )
                             else -> TvEmptyState("暂无可用频道", "当前订阅没有返回频道。",
                                 modifier = Modifier.padding(vertical = 16.dp))
@@ -138,10 +195,11 @@ fun LiveScreen(model: CinemaViewModel) {
                     itemsIndexed(channels, key = { _, channel -> ChannelIdentity.key(model.activeLiveSource, channel) }) { index, channel ->
                         val key = ChannelIdentity.key(model.activeLiveSource, channel)
                         val target = rememberFocusTarget(model, "channels", key)
+                        val logoUrl = remember(channel.logo) { MediaUrlPolicy.artworkUrl(channel.logo) }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            if (channel.logo.isNotBlank()) AsyncImage(channel.logo, null, modifier = Modifier.size(30.dp))
+                            if (logoUrl.isNotBlank()) AsyncImage(logoUrl, null, modifier = Modifier.size(30.dp))
                             GlassAction(channel.name, Modifier.weight(1f).height(47.dp).focusRequester(target)
-                                .then(if (index == 0) Modifier.focusRequester(channelEntry) else Modifier),
+                                .then(if (index == 0) Modifier.focusRequester(entry) else Modifier),
                                 selected = model.activeChannel?.let { ChannelIdentity.key(model.activeLiveSource, it) == key } == true,
                                 onFocus = { model.focusCoordinator.remember(model.focusRoute, "channels", key, index); model.focusChannel(channel) }) { model.playChannel(channel) }
                         }

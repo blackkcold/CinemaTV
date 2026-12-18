@@ -91,17 +91,21 @@ android {
         applicationId = "dev.cinematv"
         minSdk = 26
         targetSdk = 35
-        // Preserve literal preview defaults for the existing immutable provenance reader.
-        versionCode = 9
-        versionName = "0.8.0-preview"
+        // Non-release placeholder. A preview/stable/Dev release must pass explicit version
+        // properties (or be built from a version-bumped commit); the old preview default
+        // must never let an arbitrary commit publish itself as a historical tag.
+        versionCode = 1
+        versionName = "0.0.0-local"
         providers.gradleProperty("cinematvVersionCode").orNull?.let { versionCode = it.toInt() }
         providers.gradleProperty("cinematvVersionName").orNull?.let { versionName = it }
         require(versionCode!! in 1..2_100_000_000)
         buildConfigField("String", "UPDATE_CHANNEL", "\"$updateChannel\"")
         buildConfigField("boolean", "UPDATES_ENABLED", updatesEnabled.toString())
-        buildConfigField("String", "LIBRETV_DEFAULT_SERVER", javaStringLiteral(personalServer))
-        buildConfigField("String", "LIBRETV_DEFAULT_PASSWORD", javaStringLiteral(personalPassword))
-        manifestPlaceholders["privateBuild"] = personalBuild.toString()
+        // Personal LibreTV defaults are debug-only; release and benchmark variants always
+        // compile empty values and PRIVATE_BUILD=false even on non-GitHub machines.
+        buildConfigField("String", "LIBRETV_DEFAULT_SERVER", javaStringLiteral(""))
+        buildConfigField("String", "LIBRETV_DEFAULT_PASSWORD", javaStringLiteral(""))
+        manifestPlaceholders["privateBuild"] = "false"
         manifestPlaceholders["updateChannel"] = updateChannel
         manifestPlaceholders["channelIcon"] = if (updateChannel == "dev") "@mipmap/ic_launcher_dev" else "@mipmap/ic_launcher"
         manifestPlaceholders["channelRoundIcon"] = if (updateChannel == "dev") "@mipmap/ic_launcher_dev" else "@mipmap/ic_launcher_round"
@@ -120,6 +124,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            buildConfigField("String", "LIBRETV_DEFAULT_SERVER", javaStringLiteral(personalServer))
+            buildConfigField("String", "LIBRETV_DEFAULT_PASSWORD", javaStringLiteral(personalPassword))
+            manifestPlaceholders["privateBuild"] = personalBuild.toString()
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("production")

@@ -1,5 +1,10 @@
 # Promote already-tested preview artifacts
 
+> **Version note (2026-12-18):** local/debug builds default to the non-release version
+> `0.0.0-local`; the historical preview marker flow below applies only when a branch
+> explicitly sets a `-preview`/`-rc` version. Do not label a local build as a historical
+> preview release.
+
 This optimization does not reuse a result for changed source. Normal APK compilation,
 JVM tests, lint and backend tests still run on every main push. Only the redundant
 four-emulator acceptance run is avoided when the entire tested Git tree is identical.

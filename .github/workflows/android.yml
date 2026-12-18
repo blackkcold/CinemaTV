@@ -71,6 +71,8 @@ jobs:
           python3 -m unittest discover -s scripts/glass-performance -p 'test_*.py' -v
           python3 -m unittest discover -s scripts/perf_common -p 'test_*.py' -v
           python3 -m unittest discover -s scripts/native-tv-perf -p 'test_*.py' -v
+          python3 -m unittest discover -s scripts/libretv-contracts -p 'test_*.py' -v
+          python3 scripts/libretv-contracts/fixtures/test_fixture.py
       - uses: actions/setup-node@v4
         if: steps.changes.outputs.code == 'true'
         with:
@@ -160,7 +162,7 @@ jobs:
             backdrop/build/reports/lint-results-debug.*
           if-no-files-found: warn
   ui-qa:
-    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (contains(github.event.head_commit.message, '[ui-qa]') || contains(github.event.head_commit.message, '[preview-release]') || (github.event_name == 'pull_request' && (contains(github.event.pull_request.title, '[ui-qa]') || contains(github.event.pull_request.title, '[ui-tv4k]'))) || (startsWith(github.ref, 'refs/tags/v') && (contains(github.ref_name, '-preview') || contains(github.ref_name, '-rc'))))
+    if: (github.event_name != 'pull_request' || !github.event.pull_request.draft) && (contains(github.event.head_commit.message, '[ui-qa]') || contains(github.event.head_commit.message, '[preview-release]') || (github.event_name == 'pull_request' && (contains(github.event.pull_request.title, '[ui-qa]') || contains(github.event.pull_request.title, '[ui-tv4k]'))) || startsWith(github.ref, 'refs/tags/v'))
     uses: ./.github/workflows/tv-smoke.yml
     with:
       # A diagnostic PR can test 4K alone. Main/tag release candidates still use all.
@@ -169,15 +171,17 @@ jobs:
     needs: [apk, ui-qa]
     if: (!contains(github.event.head_commit.message, '[promote-preview')) && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[preview-release]')) || (startsWith(github.ref, 'refs/tags/v') && (contains(github.ref_name, '-preview') || contains(github.ref_name, '-rc'))))
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: CinemaTV-debug-apk
           path: dist
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: ui-evidence-*
           path: qa
@@ -203,11 +207,12 @@ jobs:
     if: github.repository == 'blackkcold/CinemaTV' && github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[promote-preview')
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: release
     permissions:
       contents: write
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Verify full same-tree evidence and publish prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

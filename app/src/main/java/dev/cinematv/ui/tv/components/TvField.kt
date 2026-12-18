@@ -57,7 +57,7 @@ fun TvField(
     var editing by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     var fieldFocused by remember { mutableStateOf(false) }
-    var imeWasVisible by remember { mutableStateOf(false) }
+    var imeWasVisibleWhileEditing by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
     val shell = remember { FocusRequester() }
     val input = remember { FocusRequester() }
@@ -86,6 +86,8 @@ fun TvField(
             withFrameNanos { }
             runCatching { input.requestFocus() }
             keyboard?.show()
+        } else {
+            imeWasVisibleWhileEditing = false
         }
     }
     LaunchedEffect(enabled) {
@@ -96,10 +98,11 @@ fun TvField(
     }
     // A system IME Back hides the keyboard but may not reach the field. Leave edit
     // mode as soon as the IME disappears, so the next Back is a route Back.
-    LaunchedEffect(imeVisible) {
-        if (imeVisible) imeWasVisible = true
-        else if (imeWasVisible) {
-            imeWasVisible = false
+    LaunchedEffect(imeVisible, editing) {
+        if (imeVisible) {
+            if (editing) imeWasVisibleWhileEditing = true
+        } else if (imeWasVisibleWhileEditing && editing) {
+            imeWasVisibleWhileEditing = false
             editing = false
             // The IME window can consume Back before the field sees it. Keep the field
             // shell focused so the next D-pad move does not jump to another route node.

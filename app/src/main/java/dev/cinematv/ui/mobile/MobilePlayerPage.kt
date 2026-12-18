@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
@@ -49,7 +50,22 @@ import kotlinx.coroutines.isActive
 @Composable
 fun MobilePlayerPage(model: CinemaViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val session = model.playbackSession ?: return
+    val session = model.playbackSession
+    if (session == null) {
+        Box(Modifier.fillMaxSize().background(Ink).padding(24.dp).testTag("mobile-player-empty"),
+            contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("播放会话未就绪", color = Ivory, fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text("请返回详情页重新选择剧集", color = Muted, fontSize = 14.sp)
+                MobileGlassOutlinedButton(onClick = { model.back() },
+                    modifier = Modifier.testTag("mobile-player-empty-back")) {
+                    MobileIconLabel(CinemaSymbol.Back, "← 返回")
+                }
+            }
+        }
+        return
+    }
     val episodeAtCreation = session.episodeIndex
     val playback = remember(session) {
         NativePlaybackSession(context, mediaId = "playback-${session.generation}", uri = session.url,
@@ -58,7 +74,7 @@ fun MobilePlayerPage(model: CinemaViewModel) {
     }
     val player = playback.player
     var error by remember(session) { mutableStateOf("") }
-    var position by remember(session) { mutableLongStateOf(0L) }
+    val position = remember(session) { mutableLongStateOf(0L) }
     var playRequested by remember(session) { mutableStateOf(player.playWhenReady) }
     var playerState by remember(session) { mutableIntStateOf(player.playbackState) }
     var renderedFirstFrame by remember(session) { mutableStateOf(session.hasRenderedFirstFrame) }
@@ -153,7 +169,7 @@ fun MobilePlayerPage(model: CinemaViewModel) {
         var seconds = 0
         while (isActive) {
             val currentPosition = player.currentPosition
-            position = currentPosition.coerceAtLeast(0L)
+            position.longValue = currentPosition.coerceAtLeast(0L)
             if (++seconds % 5 == 0 && session.hasRenderedFirstFrame && currentPosition != C.TIME_UNSET &&
                 PlaybackProgressWritePolicy.shouldPersistWhilePlaying(
                     currentPosition, lastSavedPosition.get(), player.isPlaying,
@@ -177,8 +193,9 @@ fun MobilePlayerPage(model: CinemaViewModel) {
             }
             if (error.isNotBlank() || model.failoverBusy) Surface(
                 color = Ink.copy(alpha = .95f), shape = RoundedCornerShape(15.dp),
-                modifier = Modifier.align(Alignment.Center).padding(20.dp)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                modifier = Modifier.align(Alignment.Center).padding(20.dp).fillMaxWidth().heightIn(max = 420.dp)) {
+                Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(model.failoverMessage.ifBlank { error }, color = Ivory)
                     if (!model.failoverBusy) MobileGlassButton(onClick = {
                         if (model.beginExplicitPlaybackRetry(session)) {
@@ -263,10 +280,7 @@ fun MobilePlayerPage(model: CinemaViewModel) {
                 if (player.isCurrentMediaItemSeekable) player.seekTo(player.currentPosition + 10000L)
             }) { Text("+10秒") }
         }
-        Text(
-            "播放进度：" + (position / 1000L) + " 秒",
-            color = Muted, fontSize = 13.sp
-        )
+        MobilePlaybackElapsed(position)
         if (model.playerReturnPage == Page.DETAIL) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MobileGlassOutlinedButton(onClick = { model.back() }) { Text("返回选集 / 换源") }
@@ -342,6 +356,16 @@ fun MobilePlayerPage(model: CinemaViewModel) {
             }
         }
     }
+}
+
+/** Isolated one-second readout; the player shell must not subscribe to the ticker state. */
+@Composable
+internal fun MobilePlaybackElapsed(position: State<Long>) {
+    val ms by position
+    Text(
+        "播放进度：" + (ms / 1000L) + " 秒",
+        color = Muted, fontSize = 13.sp
+    )
 }
 
 @Composable

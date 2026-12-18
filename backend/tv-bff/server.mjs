@@ -1,11 +1,25 @@
 import { createServer } from 'node:http';
-import { createCatalogService, parseCatalogRequest } from './catalog.mjs';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { createCatalogService, parseCatalogRequest, readBoundedJson } from './catalog.mjs';
+
+function positiveInt(value, fallback) {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
 
 const port = Number(process.env.PORT || 8787);
+const host = String(process.env.BFF_HOST || '127.0.0.1').trim() || '127.0.0.1';
+const legacyRoutesEnabled = process.env.BFF_LEGACY_ROUTES_ENABLED === 'true';
 const upstreamBase = String(process.env.LIBRETV_URL || '').replace(/\/+$/, '');
 const adminPassword = String(process.env.LIBRETV_PASSWORD || '');
 const accessToken = String(process.env.BFF_ACCESS_TOKEN || '');
 const maxBytes = 65536;
+const upstreamMaxBytes = 4 * 1024 * 1024;
+const metadataMaxBytes = 1024 * 1024;
+const metadataMaxResults = 1000;
+const rateLimitMax = positiveInt(process.env.BFF_RATE_LIMIT_MAX, 120);
+const rateLimitWindowMs = positiveInt(process.env.BFF_RATE_LIMIT_WINDOW_MS, 60000);
+const maxInFlight = positiveInt(process.env.BFF_MAX_IN_FLIGHT, 16);
 const timeoutMs = 18000;
 const tmdbToken = String(process.env.TMDB_READ_ACCESS_TOKEN || '');
 const tmdbApiBase = String(process.env.TMDB_API_URL || 'https://api.themoviedb.org/3').replace(/\/+$/, '');
@@ -17,6 +31,14 @@ let authPromise = null;
 
 export class ApiError extends Error {
   constructor(message, status = 502) { super(message); this.status = status; }
+}
+
+export function validAuthorization(header, expectedToken = accessToken) {
+  const provided = createHash('sha256')
+    .update(typeof header === 'string' ? header : '').digest();
+  const expected = createHash('sha256')
+    .update('Bearer ' + String(expectedToken || '')).digest();
+  return timingSafeEqual(provided, expected);
 }
 
 function validateConfig() {
@@ -36,8 +58,12 @@ async function authenticate() {
       // must never forward the password body to a redirect target.
       redirect: 'manual'
     });
-    if (!res.ok) throw new ApiError('LibreTV authentication failed', 502);
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      throw new ApiError('LibreTV authentication failed', 502);
+    }
     const nextCookie = res.headers.get('set-cookie')?.split(';')[0] || '';
+    await res.body?.cancel().catch(() => {});
     if (!nextCookie) throw new ApiError('LibreTV did not issue session cookie', 502);
     cookie = nextCookie;
   })();
@@ -56,19 +82,34 @@ async function upstream(path, { method = 'GET', body, retry = true } = {}) {
   if (res.status === 401 && retry && adminPassword) {
     // A late 401 from the previous session must not erase a session that a
     // concurrent request has already refreshed on this same configured origin.
+    await res.body?.cancel().catch(() => {});
     if (cookie === requestCookie) cookie = '';
     if (!cookie) await authenticate();
     return upstream(path, { method, body, retry: false });
   }
-  if (!res.ok) throw new ApiError('LibreTV upstream error: HTTP ' + res.status, res.status === 404 ? 404 : 502);
-  return res.json();
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
+    throw new ApiError('LibreTV upstream error: HTTP ' + res.status, res.status === 404 ? 404 : 502);
+  }
+  return readBoundedJson(res, upstreamMaxBytes);
+}
+
+function safePosterUrl(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw || /[\x00-\x1f\x7f]/.test(raw)) return '';
+  try {
+    const parsed = new URL(raw);
+    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname ||
+        parsed.username || parsed.password) return '';
+    return raw;
+  } catch { return ''; }
 }
 
 export function normalizeItem(item = {}) {
   return {
     id: String(item.vodId || item.id || ''),
     title: String(item.name || item.title || ''),
-    poster: String(item.pic || item.cover || ''),
+    poster: safePosterUrl(item.pic || item.cover || ''),
     year: String(item.year || ''),
     category: String(item.typeName || ''),
     rating: String(item.rating || ''),
@@ -96,12 +137,13 @@ async function collect(req) {
   catch { throw new ApiError('Invalid JSON body', 400); }
 }
 
-function send(res, status, body) {
+function send(res, status, body, headers = {}) {
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
-    'x-frame-options': 'DENY'
+    'x-frame-options': 'DENY',
+    ...headers
   });
   res.end(JSON.stringify(body));
 }
@@ -147,9 +189,16 @@ async function resolveMetadata(title, year, type) {
     headers: { Authorization: 'Bearer ' + tmdbToken, accept: 'application/json' },
     signal: AbortSignal.timeout(9000)
   });
-  if (!response.ok) throw new ApiError('Metadata provider returned HTTP ' + response.status, 502);
-  const data = await response.json();
-  const result = selectMetadata(title, year, Array.isArray(data.results) ? data.results : [], type);
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    throw new ApiError('Metadata provider returned HTTP ' + response.status, 502);
+  }
+  const data = await readBoundedJson(response, metadataMaxBytes);
+  const results = Array.isArray(data?.results) ? data.results : [];
+  if (results.length > metadataMaxResults) {
+    throw new ApiError('Metadata provider returned too many results', 502);
+  }
+  const result = selectMetadata(title, year, results, type);
   const value = result ? {
     backdrop: tmdbImage(result.backdrop_path), poster: tmdbImage(result.poster_path, 'w500'),
     overview: String(result.overview || '').slice(0, 4000),
@@ -164,7 +213,7 @@ async function resolveMetadata(title, year, type) {
 async function handle(req, res) {
   const url = new URL(req.url || '/', 'http://localhost');
   if (url.pathname === '/healthz') return send(res, 200, { ok: true, service: 'cinematv-bff' });
-  if (req.headers.authorization !== 'Bearer ' + accessToken) throw new ApiError('Unauthorized', 401);
+  if (!validAuthorization(req.headers.authorization)) throw new ApiError('Unauthorized', 401);
 
   if (req.method === 'GET' && url.pathname === '/v1/catalog') {
     let request;
@@ -179,7 +228,7 @@ async function handle(req, res) {
       sourceCount: vod.length, liveCount: (status.defaultLiveSources || []).length
     });
   }
-  if (req.method === 'GET' && url.pathname === '/v1/home') {
+  if (legacyRoutesEnabled && req.method === 'GET' && url.pathname === '/v1/home') {
     const [movies, series] = await Promise.all([
       upstream('/api/douban?type=movie&pageSize=24'),
       upstream('/api/douban?type=tv&pageSize=24')
@@ -189,7 +238,7 @@ async function handle(req, res) {
       series: (series.items || []).map(normalizeItem)
     });
   }
-  if (req.method === 'POST' && url.pathname === '/v1/search') {
+  if (legacyRoutesEnabled && req.method === 'POST' && url.pathname === '/v1/search') {
     const { query } = await collect(req);
     const wd = requireKey(String(query || '').trim(), 100);
     const { vod } = await sources();
@@ -199,7 +248,7 @@ async function handle(req, res) {
     });
     return send(res, 200, { items: (data.list || []).map(normalizeItem), failures: data.failures || [] });
   }
-  if (req.method === 'GET' && url.pathname.startsWith('/v1/title/')) {
+  if (legacyRoutesEnabled && req.method === 'GET' && url.pathname.startsWith('/v1/title/')) {
     const id = requireKey(decodeURIComponent(url.pathname.substring('/v1/title/'.length)), 100);
     if (!/^[\w-]+$/.test(id)) throw new ApiError('Invalid content ID', 400);
     const sourceKey = requireKey(url.searchParams.get('sourceKey') || '');
@@ -219,7 +268,7 @@ async function handle(req, res) {
     const metadata = await resolveMetadata(title, year, type);
     return send(res, 200, { item: metadata, status: metadata ? 'matched' : 'unmatched' });
   }
-  if (req.method === 'GET' && url.pathname === '/v1/live/channels') {
+  if (legacyRoutesEnabled && req.method === 'GET' && url.pathname === '/v1/live/channels') {
     const sourceKey = requireKey(url.searchParams.get('sourceKey') || '');
     const status = await upstream('/api/status');
     const source = (status.defaultLiveSources || []).find(s => s.key === sourceKey);
@@ -230,18 +279,54 @@ async function handle(req, res) {
   throw new ApiError('Unknown route', 404);
 }
 
+function sendError(res, error) {
+  console.error('[cinematv-bff]', error?.message || 'unknown error');
+  send(res, error instanceof ApiError ? error.status : 502,
+    { error: error instanceof ApiError && error.status < 500 ? error.message : 'Upstream service unavailable' });
+}
+
 export function createApp() {
   validateConfig();
+  const rateWindows = new Map();
+  let inFlight = 0;
   return createServer(async (req, res) => {
-    try { await handle(req, res); }
-    catch (error) {
-      console.error('[cinematv-bff]', error?.message || 'unknown error');
-      send(res, error instanceof ApiError ? error.status : 502,
-        { error: error instanceof ApiError && error.status < 500 ? error.message : 'Upstream service unavailable' });
+    let pathname = '';
+    try { pathname = new URL(req.url || '/', 'http://localhost').pathname; } catch { /* handled below */ }
+    const exempt = pathname === '/healthz';
+    let counted = false;
+    try {
+      if (!exempt) {
+        const remote = req.socket?.remoteAddress || 'unknown';
+        const now = Date.now();
+        let window = rateWindows.get(remote);
+        if (!window || now - window.start >= rateLimitWindowMs || now < window.start) {
+          window = { start: now, count: 0 };
+          rateWindows.set(remote, window);
+        }
+        if (rateWindows.size > 1000) {
+          for (const [key, value] of rateWindows) {
+            if (now - value.start >= rateLimitWindowMs || now < value.start) rateWindows.delete(key);
+          }
+          while (rateWindows.size > 1000) rateWindows.delete(rateWindows.keys().next().value);
+        }
+        if (window.count >= rateLimitMax) {
+          const retryAfter = Math.max(1, Math.ceil((rateLimitWindowMs - (now - window.start)) / 1000));
+          return send(res, 429, { error: 'Too many requests' }, { 'retry-after': String(retryAfter) });
+        }
+        if (inFlight >= maxInFlight) return send(res, 503, { error: 'Service busy' });
+        window.count++;
+        inFlight++;
+        counted = true;
+      }
+      await handle(req, res);
+    } catch (error) {
+      sendError(res, error);
+    } finally {
+      if (counted) inFlight--;
     }
   });
 }
 
 if (process.argv[1]?.endsWith('/server.mjs')) {
-  createApp().listen(port, '0.0.0.0', () => console.log('CinemaTV BFF listening on', port));
+  createApp().listen(port, host, () => console.log('CinemaTV BFF listening on', host + ':' + port));
 }

@@ -103,8 +103,14 @@ class CatalogSourceResolver(
                     attempts++
                     onProgress(ResolutionProgress(ResolutionPhase.TRYING_SOURCE, index + 1, queries.size, attempts,
                         sourceName = source.name))
-                    val detail = try { fetchDetail(candidate) } catch (error: IOException) {
+                    val detail = try {
+                        fetchDetail(candidate)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: IOException) {
                         if (!SourceResolutionPolicy.mayTryAlternative(error)) throw error
+                        continue
+                    } catch (_: IllegalArgumentException) {
                         continue
                     }
                     if (!SourceResolutionPolicy.matches(work, detail) || !SourceResolutionPolicy.matches(candidate, detail) || detail.episodes.isEmpty() ||

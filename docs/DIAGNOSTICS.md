@@ -1,6 +1,6 @@
 # 诊断日志
 
-诊断日志用于开发和验收期的现场排查。它默认关闭，Dev 与 Stable 都可在「设置 → 开发者选项 → 诊断日志」显式开启；不会自动上传。
+诊断日志用于开发和验收期的现场排查。它默认关闭，仅 Dev 渠道可在「设置 → 开发者选项 → 诊断日志」显式开启；Stable 不显示开发者选项，日志开关即使被写入也会被强制关闭。日志不会自动上传。
 
 ## 记录什么
 
@@ -35,7 +35,7 @@ Cookie、Token、密码、Authorization、账号 ID、账号页 URL 查询串、
 - `manifest.json`：版本、渠道、设备、时间、级别、文件数、字节数、隐私说明。
 - `logs/*.jsonl`：当前保留的日志。
 
-位置优先 `getExternalFilesDir("diagnostics")`，否则 `filesDir/diagnostics`。手机可再点「分享」通过系统分享面板发出；TV 显示路径。取回方式二选一：
+TV 导出位置优先 `getExternalFilesDir("diagnostics")` 并显示路径；手机导出保存在 `filesDir/diagnostics`，可再点「分享」通过系统分享面板发出。取回方式二选一：
 
 - `scripts/diagnostics/pull-logs.sh`：优先 `adb pull /sdcard/Android/data/<包名>/files/diagnostics/`，失败时回退 `adb exec-out run-as <包名> cat ...`（仅 debuggable 包），最后在本地生成 zip 并打印路径。
 - 手工：`adb pull /sdcard/Android/data/dev.cinematv/files/diagnostics/`，或 `adb exec-out run-as dev.cinematv cat files/diagnostics/<文件>`。
@@ -48,8 +48,8 @@ Cookie、Token、密码、Authorization、账号 ID、账号页 URL 查询串、
 
 自动覆盖（JVM）：JSON 转义、脱敏、字段键白名单与结构名遮蔽、轮转、保留期、1970 时间戳回退到文件名日期、清空后继续写、大行完整写入、半行修复、写入失败冷却恢复与手动重试、队列拒绝计数与顺序、`level=OFF` 不写。
 
-自动覆盖（仪器，`app/src/androidTest/.../DiagnosticsUiTest.kt`）：手机端开启/关闭/级别切换并确认字节真正落盘；TV 端 D-pad 打开面板、OK 切换、Back 关闭后焦点回到入口；清空确认默认焦点在「取消」且取消不删除日志；360dp 宽度 + 1.3 字体缩放下三个主按钮仍可见且宽度不小于 58dp。
+自动覆盖（仪器，`app/src/androidTest/java/dev/cinematv/DiagnosticsUiTest.kt`）：`DiagnosticsUiTest`（手机端开启/关闭/级别切换并确认字节真正落盘）、`TvDiagnosticsUiTest`（TV 端 D-pad 打开面板、OK 切换、Back 关闭后焦点回到入口）、`TvDiagnosticsConfirmFocusTest`（清空确认默认焦点在「取消」且取消不删除日志）与 `DiagnosticsLayoutTest`（360dp 宽度 + 1.3 字体缩放下三个主按钮仍可见且宽度不小于 58dp）。
 
-2026-11-06 的实测边界：上述 4 个仪器用例在 API 34 模拟器（1080x2400、420dpi、fontScale 1.0）上 4/4 通过，并与既有 `DoubanAccountUiTest`、`TvDoubanAccountUiTest` 合计 8/8 一起通过；`pull-logs.sh` 的 `adb pull` 主路径与 `run-as` 回退路径各实测一次。`douban-account-safety.yml` 在 API 33 与 API 26 上执行同一组类，并要求方法集合完全执行、无失败无跳过——这是 CI 配置事实，具体结果以当次运行记录为准。
+2026-11-06 的历史实测边界：上述 4 个仪器用例在 API 34 模拟器（1080x2400、420dpi、fontScale 1.0）上 4/4 通过，并与当时仍存在的账号测试合计 8/8 一起通过；`pull-logs.sh` 的 `adb pull` 主路径与 `run-as` 回退路径各实测一次。当前 CI 工作流是 `.github/workflows/diagnostics-safety.yml`，在 phone33（API 33）与 compat26（API 26）矩阵中运行上述类，并审计 XML 方法集合与无失败/无跳过；个人账号测试和工作流已随 2026-11-25 的移除而删除。
 
 仍需人工：真实设备上的导出、系统分享 intent、`adb pull`/`run-as` 回退、实体 TV 上逐键遍历与长列表滚动、真实账号流程的 trace 核对。日志只能证明应用观察到的状态，不能替代豆瓣官方错误码或服务端日志。清单见 `docs/QA_DIAGNOSTICS.md`。

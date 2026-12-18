@@ -30,6 +30,7 @@ import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.design.TvColors
 import dev.cinematv.ui.tv.design.LocalTvLayout
 import dev.cinematv.ui.tv.focus.LocalContentFocus
+import dev.cinematv.ui.tv.focus.awaitFocus
 import dev.cinematv.ui.tv.focus.trackTvContentFocus
 import dev.cinematv.ui.typography.CinemaTvText as Text
 import java.text.DateFormat
@@ -83,6 +84,6 @@ internal fun LibraryProgressReviewDialog(model: CinemaViewModel, onDismiss: () -
                 }
             }
         }
-        LaunchedEffect(Unit) { withFrameNanos { }; close.requestFocus() }
+        LaunchedEffect(Unit) { awaitFocus(close) }
     }
 }

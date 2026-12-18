@@ -279,12 +279,19 @@ development branch. The personal-account module was removed from both lines by
 paths are absent. Codes 10 (`v0.8.0`), 12 (`v0.8.0-dev.2`), 13 (the archived TV Web build),
 14 (`v0.9.0-dev.2`), 15 (`v0.9.0-dev.3`), 16 (`v0.9.0`), 17 (`v0.9.0-dev.4`),
 18 (`v0.9.0-dev.5`), 19 (`v0.10.0`), 20 (`v0.11.0-dev.1`), 21 (`v0.11.0`),
-24 (`v0.13.0-dev.2`) and 25 (`v0.11.1`) have public release records. Codes 22
-and 23 were consumed by unpublished Dev candidates and must not be reused:
-v0.12.0-dev.1 used code 22 and v0.13.0-dev.1 used code 23. Code 26 is used by the published Stable 0.12.0 release. Code 20 is a historical Dev release,
+24 (`v0.13.0-dev.2`) and 25 (`v0.11.1`) have public release records. Code 11 was
+an unpublished `0.8.0-dev.1` acceptance target and is recorded as consumed in the
+ledger; it must not be reused. Codes 22 and 23 were consumed by unpublished Dev candidates
+and must not be reused: v0.12.0-dev.1 used code 22 and v0.13.0-dev.1 used code 23. Code 26 is used by the published Stable 0.12.0 release. Code 20 is a historical Dev release,
 not the current Dev; code 21 is a historical Stable release. The `dev` invocation
 above exists only to keep the stable-line channel-safety fixture; it is not a new
 Dev version reservation.
+
+The machine-readable ledger is `release/version-ledger.json`, validated by
+`scripts/updates/version-ledger.py` (`validate` / `validate-release`). It records all
+published/consumed codes through code 26 (`nextCode` is 27); `prepare-manifest.py` rejects
+used or unreserved codes. Add an explicit `reservations` entry before preparing a new
+manifest, and move the code to the published/consumed entry after the release is recorded.
 
 The dedicated stable and dev CI jobs check out the exact workflow SHA, not a moving
 branch. PR-generated unsigned artifacts are validation outputs only: their

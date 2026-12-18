@@ -8,15 +8,23 @@ import java.security.MessageDigest
 /** Bounded on-disk cache. It stores public list fields only, never account data. */
 class DoubanPublicCache(
     private val directory: File,
-    private val now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis,
+    private val maxFiles: Int = MAX_FILES
 ) {
     fun read(key: String, ttlMs: Long = TTL_MS, staleMaxMs: Long = STALE_MAX_MS): DoubanPublicPage? {
         val file = fileFor(key)
         if (!file.isFile) return null
-        val text = runCatching { file.readText() }.getOrNull() ?: return null
-        val page = runCatching { decode(text) }.getOrNull() ?: return null
+        val text = runCatching { file.readText() }.getOrNull() ?: run {
+            runCatching { file.delete() }; return null
+        }
+        val page = runCatching { decode(text) }.getOrNull() ?: run {
+            runCatching { file.delete() }; return null
+        }
         val age = now() - page.fetchedAt
-        if (age < 0 || age > staleMaxMs) return null
+        if (age < 0 || age > staleMaxMs) {
+            runCatching { file.delete() }
+            return null
+        }
         return page.copy(stale = age > ttlMs, source = if (age > ttlMs) "stale-cache" else "cache")
     }
 
@@ -29,8 +37,22 @@ class DoubanPublicCache(
             target.delete()
             if (!temporary.renameTo(target)) temporary.delete()
         }
+        prune()
         true
     }.getOrDefault(false)
+
+    private fun prune() {
+        val files = directory.listFiles { file -> file.isFile && file.name.endsWith(".json") }
+            ?.sortedByDescending { it.lastModified() } ?: return
+        val current = now()
+        files.forEach { file ->
+            if (current - file.lastModified() > STALE_MAX_MS) runCatching { file.delete() }
+        }
+        directory.listFiles { file -> file.isFile && file.name.endsWith(".json") }
+            ?.sortedByDescending { it.lastModified() }
+            ?.drop(maxFiles.coerceAtLeast(1))
+            ?.forEach { runCatching { it.delete() } }
+    }
 
     fun clear() {
         runCatching { directory.listFiles()?.forEach { it.delete() } }
@@ -80,5 +102,6 @@ class DoubanPublicCache(
     companion object {
         const val TTL_MS = 7 * 24 * 60 * 60_000L
         const val STALE_MAX_MS = 30 * 24 * 60 * 60_000L
+        const val MAX_FILES = 256
     }
 }

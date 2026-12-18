@@ -73,11 +73,11 @@ TV 界面测试使用模拟器中的专用原生测试 Activity，不等同于�
 
 ## 开发与复验
 
-JDK 17、Gradle 8.13、Android SDK 36 / Build Tools 36.0.0。
+CI 使用 JDK 17、Gradle 8.13、Android SDK 36 / Build Tools 36.0.0；本机另验证过 JDK 21 可用，发布/CI 以 JDK 17 为准。
 
 ```bash
 bash scripts/generate-test-media.sh
-gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+gradle --no-daemon :app:testDebugUnitTest :backdrop:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 npm --prefix backend/tv-bff test
 ```
 

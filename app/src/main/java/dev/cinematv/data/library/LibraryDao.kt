@@ -31,6 +31,10 @@ interface LibraryDao {
     fun progressForSource(id: String): List<EpisodeProgressEntity>
     @Query("DELETE FROM episode_progress WHERE episodeId = :id")
     fun deleteProgress(id: String)
+    @Query("DELETE FROM episodes WHERE id = :id")
+    fun deleteEpisode(id: String)
+    @Query("DELETE FROM library_metadata WHERE `key` = :key")
+    fun deleteMetadata(key: String)
     @Query("DELETE FROM episodes WHERE sourceMappingId = :id AND seasonId = :seasonId")
     fun deleteEpisodes(id: String, seasonId: String)
     @Query("SELECT * FROM episode_progress")

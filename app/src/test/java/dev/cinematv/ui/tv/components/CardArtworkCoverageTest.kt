@@ -3,7 +3,6 @@ package dev.cinematv.ui.tv.components
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
@@ -24,9 +23,10 @@ import org.junit.Test
 class CardArtworkCoverageTest {
 
     @Test fun gradientIsDrawnWhenArtworkDoesNotCoverOrFails() {
-        val source = cardSource()
-        assumeTrue("FocusMediaCard.kt not reachable from the test working dir", source != null)
-        val text = source!!.readText()
+        val source = requireNotNull(cardSource()) {
+            "FocusMediaCard.kt not reachable from the test working dir"
+        }
+        val text = source.readText()
 
         // The gate exists and is the inverted form (draw only when NOT covered).
         assertTrue(
@@ -37,10 +37,14 @@ class CardArtworkCoverageTest {
             "The gradient must render for uncovered art or as a failed-image fallback",
             text.contains("if (!coveredByFullBleedArt || failed) AmbientArtwork"),
         )
-        // The condition must be exactly the two full-bleed branches.
+        // The condition must be exactly the two full-bleed branches (using sanitized artwork).
         assertTrue(
-            "coverage must be 'portrait && poster' or 'landscape != null'",
-            text.contains("(portrait && item.poster.isNotBlank()) || (!portrait && landscape != null)"),
+            "coverage must be 'portrait && posterUrl' or 'landscape != null'",
+            text.contains("(portrait && posterUrl.isNotBlank()) || (!portrait && landscape != null)"),
+        )
+        assertTrue(
+            "poster artwork must pass through MediaUrlPolicy",
+            text.contains("MediaUrlPolicy.artworkUrl(item.poster)"),
         )
         // The uncovered branch must survive: the 43% poster strip relies on the gradient.
         assertTrue(

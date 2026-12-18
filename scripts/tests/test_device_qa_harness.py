@@ -54,7 +54,7 @@ class DeviceMatrixTest(unittest.TestCase):
     def test_default_retains_all_acceptance_targets_and_classes(self):
         self.assertEqual(matrix.select("all"), {"include": [
             {"name": 'phone', "target": 'google_apis', "api": 30, "size": '1080x1920', "density": 420,
-             "classes": 'dev.cinematv.MobileNavigationSmokeTest,dev.cinematv.OfficialLibreTvPlaybackAcceptanceTest,dev.cinematv.MobilePlaybackSmokeTest,dev.cinematv.data.LocalMediaLibraryTest,dev.cinematv.data.LocalWorkAssociationPersistenceTest,dev.cinematv.data.RepositoryContractTest,dev.cinematv.data.LibreTvProtocolTest,dev.cinematv.MobileWorkNavigationTest,dev.cinematv.MobileManualWorkAssociationTest,dev.cinematv.MobileLibraryCatalogControlsTest,dev.cinematv.MobileRecommendationDashboardTest,dev.cinematv.MobileGlassButtonTest,dev.cinematv.CinemaBrandStartupTest,dev.cinematv.ui.typography.NotoFontsDeviceTest'},
+             "classes": 'dev.cinematv.MobileNavigationSmokeTest,dev.cinematv.OfficialLibreTvPlaybackAcceptanceTest,dev.cinematv.MobilePlaybackSmokeTest,dev.cinematv.data.LocalMediaLibraryTest,dev.cinematv.data.LocalWorkAssociationPersistenceTest,dev.cinematv.data.RepositoryContractTest,dev.cinematv.data.LibreTvProtocolTest,dev.cinematv.MobileWorkNavigationTest,dev.cinematv.MobileManualWorkAssociationTest,dev.cinematv.MobileLibraryCatalogControlsTest,dev.cinematv.MobileRecommendationDashboardTest,dev.cinematv.MobileGlassButtonTest,dev.cinematv.CinemaBrandStartupTest,dev.cinematv.ui.typography.NotoFontsDeviceTest,dev.cinematv.MobileChannelIdentityTest,dev.cinematv.MobilePlaybackIntentTest,dev.cinematv.ThemeSwitchKeepsLayoutTest'},
             {"name": 'tv1080', "target": 'default', "api": 33, "size": '1920x1080', "density": 320,
              "classes": 'dev.cinematv.TvUiRegressionTest,dev.cinematv.TvSettingsNavigationTest,dev.cinematv.TvPlaybackPreflightUiTest,dev.cinematv.OfficialLibreTvPlaybackAcceptanceTest,dev.cinematv.TvWorkNavigationTest,dev.cinematv.TvManualWorkAssociationTest,dev.cinematv.TvLibraryCatalogControlsTest,dev.cinematv.TvRecommendationDashboardTest,dev.cinematv.GlassMaterialSmokeTest,dev.cinematv.ui.typography.NotoFontsDeviceTest,dev.cinematv.FocusMediaCardMotionTest,dev.cinematv.InterruptedFocusRestorationTest,dev.cinematv.GlassActionLayoutTest,dev.cinematv.ContentRailTraversalTest,dev.cinematv.ContentRailVisibilityTest,dev.cinematv.FocusBoundRelocationTest,dev.cinematv.TvPageStateTest,dev.cinematv.TvHomeExitWindowTest,dev.cinematv.LibraryHistoryUiTest'},
             {"name": 'tv4k', "target": 'default', "api": 33, "size": '3840x2160', "density": 640,
@@ -110,8 +110,11 @@ class DeviceMatrixTest(unittest.TestCase):
     def test_workflow_offers_every_target_and_all_test_classes_exist(self):
         root = SCRIPTS.parent
         workflow = (root / ".github/workflows/tv-smoke.yml").read_text()
-        self.assertIn("options: [all, phone, tv1080, tv4k, tvNative, tv29, tv31, tv36, compat26]", workflow)
-        for device in matrix.DEVICES:
+        self.assertIn("options: [all, phone, tv1080, tv4k, tvNative, tv29, tv31, tv36, compat26, reliability]", workflow)
+        all_names = [device["name"] for device in matrix.select("all")["include"]]
+        self.assertNotIn("reliability", all_names)
+        self.assertEqual(matrix.select("reliability")["include"], matrix.DISPATCH_ONLY)
+        for device in matrix.DEVICES + matrix.DISPATCH_ONLY:
             for selector in device["classes"].split(","):
                 class_name, _, method = selector.partition("#")
                 path = root / "app/src/androidTest/java" / (class_name.replace(".", "/") + ".kt")
@@ -169,7 +172,39 @@ if name == "sleep":
 if name == "timeout":
     if os.environ.get("MOCK_REAL_TIMEOUT") == "1" and "gradle" in args:
         args[args.index("gradle") - 1] = "0.1s"
-    os.execv(os.environ["REAL_TIMEOUT"], ["timeout", *args])
+    real_timeout = os.environ.get("REAL_TIMEOUT", "")
+    if real_timeout:
+        os.execv(real_timeout, ["timeout", *args])
+    # Host fallback for macOS without GNU timeout: preserve the same status contract.
+    import signal, subprocess
+    index = 0
+    while index < len(args) and args[index].startswith("-"):
+        index += 1
+    duration = args[index]
+    command = args[index + 1:]
+    seconds = float(duration[:-1]) * (60 if duration.endswith("m") else 1)
+    child = subprocess.Popen(command)
+    def stop(signum, frame):
+        if child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+        raise SystemExit(128 + signum)
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    try:
+        raise SystemExit(child.wait(timeout=seconds))
+    except subprocess.TimeoutExpired:
+        child.terminate()
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+        raise SystemExit(124)
 if name == "adb":
     if args == ["shell", "getprop", "sys.boot_completed"]:
         print("1")
@@ -179,6 +214,13 @@ if name == "adb":
     if args == ["get-state"]:
         print("device")
         sys.exit(int(os.environ["MOCK_DIAGNOSTIC_STATUS"]))
+    if args == ["shell", "getprop", "ro.build.characteristics"]:
+        print("emulator,tv")
+        sys.exit(0)
+    if args == ["shell", "pm", "list", "features"]:
+        print("feature:android.hardware.type.television")
+        print("feature:android.software.leanback_only")
+        sys.exit(0)
     if args[:3] == ["shell", "wm", os.environ.get("MOCK_SETUP_COMMAND", "size")]:
         sys.exit(int(os.environ["MOCK_SETUP_STATUS"]))
     if args[:2] == ["shell", "find"] and os.environ.get("MOCK_DEVICE_EVIDENCE") == "1":
@@ -206,6 +248,19 @@ if name == "gradle":
         time.sleep(.01)
     if os.environ.get("MOCK_REAL_TIMEOUT") == "1":
         time.sleep(30)
+    if os.environ.get("MOCK_NO_RESULTS") != "1":
+        selector_arg = next((value for value in args if value.startswith("-Pandroid.testInstrumentationRunnerArguments.class=")), "")
+        selectors = [item for item in selector_arg.split("=", 1)[-1].split(",") if item]
+        if not selectors:
+            sys.exit("missing instrumentation class selector")
+        xml = ['<testsuite tests="%d" failures="0" errors="0" skipped="0">' % len(selectors)]
+        for selector in selectors:
+            class_name, _, method = selector.partition("#")
+            xml.append(f'<testcase classname="{class_name}" name="{method or "executed"}"/>')
+        xml.append("</testsuite>")
+        results = Path("app/build/outputs/androidTest-results/connected/TEST-device.xml")
+        results.parent.mkdir(parents=True, exist_ok=True)
+        results.write_text("".join(xml))
     if os.environ.get("MOCK_EXPORTED_EVIDENCE") == "1":
         directory = Path("app/build/outputs/connected_android_test_additional_output/device/ui-evidence")
         directory.mkdir(parents=True)
@@ -229,7 +284,7 @@ class DeviceRunnerTest(unittest.TestCase):
     def run_harness(self, *, gradle=0, evidence=0, goldens=0, setup=0, setup_command="size",
                     diagnostics=0, tv=False, four_k=False, exported=False, device_evidence=False,
                     real_timeout=False, window=None, conflict_evidence=False, official=None, viewport=None,
-                    target=None):
+                    target=None, no_results=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             binaries = root / "bin"
@@ -238,6 +293,7 @@ class DeviceRunnerTest(unittest.TestCase):
             scripts.mkdir()
             shutil.copy(SCRIPTS / "run-device-qa.sh", scripts)
             shutil.copy(SCRIPTS / "merge-ui-evidence.py", scripts)
+            shutil.copy(SCRIPTS / "qa-results-audit.py", scripts)
             for name in ("adb", "gradle", "timeout", "free", "sudo", "ps", "sleep"):
                 path = binaries / name
                 path.write_text(f"#!{sys.executable}\n" + STUB)
@@ -249,13 +305,14 @@ class DeviceRunnerTest(unittest.TestCase):
                     'Path(Path(__file__).name + "-args.json").write_text(json.dumps(sys.argv[1:]))\n'
                     f'sys.exit(int(os.environ["{key}"]))\n')
             env = dict(os.environ, PATH=f"{binaries}:{os.environ['PATH']}",
-                       REAL_TIMEOUT=shutil.which("timeout"),
+                       REAL_TIMEOUT=shutil.which("timeout") or "",
                        MOCK_GRADLE_STATUS=str(gradle), MOCK_EVIDENCE_STATUS=str(evidence),
                        MOCK_GOLDENS_STATUS=str(goldens), MOCK_SETUP_STATUS=str(setup),
                        MOCK_SETUP_COMMAND=setup_command, MOCK_DIAGNOSTIC_STATUS=str(diagnostics),
                        MOCK_EXPORTED_EVIDENCE=str(int(exported)),
                        MOCK_DEVICE_EVIDENCE=str(int(device_evidence)),
                        MOCK_REAL_TIMEOUT=str(int(real_timeout)),
+                       MOCK_NO_RESULTS=str(int(no_results)),
                        MOCK_CONFLICT_EVIDENCE=str(int(conflict_evidence)))
             if target is not None:
                 env["CINEMA_TARGET"] = target
@@ -461,6 +518,7 @@ class DeviceRunnerTest(unittest.TestCase):
                  ("1920x1080", True, "tv1080", "22m"),
                  ("1920x1080", True, "tvNative", "12m"),
                  ("1920x1080", False, "tv29", "12m"),
+                 ("1920x1080", True, "reliability", "40m"),
                  ("3840x2160", True, "tv4k", "40m"))
         for viewport, tv, target, expected in cases:
             with self.subTest(viewport=viewport, tv=tv, target=target):
@@ -501,8 +559,8 @@ class DeviceRunnerTest(unittest.TestCase):
         self.assertIn("goldens\t0\t", stages)
         self.assertIn("live-log-stopped", self.files)
         workflow = (SCRIPTS.parent / ".github/workflows/tv-smoke.yml").read_text()
-        self.assertIn("timeout-minutes: ${{ matrix.name == 'tv1080' && 75 || 45 }}", workflow)
-        self.assertIn("timeout-minutes: ${{ matrix.name == 'tv4k' && 55 || (matrix.name == 'tv1080' && 50 || (matrix.name == 'tvNative' && 30 || 25)) }}", workflow)
+        self.assertIn("timeout-minutes: ${{ (matrix.name == 'tv1080' || matrix.name == 'reliability') && 75 || 45 }}", workflow)
+        self.assertIn("timeout-minutes: ${{ matrix.name == 'tv4k' && 55 || ((matrix.name == 'tv1080' || matrix.name == 'reliability') && 50 || (matrix.name == 'tvNative' && 30 || 25)) }}", workflow)
         target_wrapper = (SCRIPTS / "run-device-qa-target.sh").read_text()
         self.assertIn('export CINEMA_TARGET="$TARGET"', target_wrapper)
 
@@ -535,8 +593,8 @@ class DeviceRunnerTest(unittest.TestCase):
         self.assertIn('kill "$QA_HEARTBEAT_PID"', source)
         self.assertIn('wait "$QA_HEARTBEAT_PID"', source)
         workflow = (SCRIPTS.parent / ".github/workflows/tv-smoke.yml").read_text()
-        self.assertIn("timeout-minutes: ${{ matrix.name == 'tv4k' && 55 || (matrix.name == 'tv1080' && 50 || (matrix.name == 'tvNative' && 30 || 25)) }}", workflow)
-        self.assertIn("timeout-minutes: ${{ matrix.name == 'tv1080' && 75 || 45 }}", workflow)
+        self.assertIn("timeout-minutes: ${{ matrix.name == 'tv4k' && 55 || ((matrix.name == 'tv1080' || matrix.name == 'reliability') && 50 || (matrix.name == 'tvNative' && 30 || 25)) }}", workflow)
+        self.assertIn("timeout-minutes: ${{ (matrix.name == 'tv1080' || matrix.name == 'reliability') && 75 || 45 }}", workflow)
 
     def test_process_budgets_keep_kill_grace_and_stage_limits(self):
         self.run_harness(tv=True, gradle=7, device_evidence=True)
@@ -581,6 +639,22 @@ class DeviceRunnerTest(unittest.TestCase):
         self.assertEqual(code, 7)
         self.assertEqual(self.files["qa/ui-evidence/partial.png"], "device evidence")
         self.assertIn("qa/host-kernel.log", self.files)
+
+    def test_missing_results_directory_fails_closed(self):
+        code, stages, _, _ = self.run_harness(no_results=True)
+        self.assertEqual(code, 1)
+        self.assertIn("instrumentation\t0\t", stages)
+        self.assertIn("results-audit\t1\t", stages)
+        self.assertNotIn("device-total\t0\t", stages)
+
+    def test_all_lanes_run_result_audit_with_full_selector_and_no_skips(self):
+        source = (SCRIPTS / "run-device-qa.sh").read_text()
+        self.assertIn('--forbid-skipped --require-executed "$CINEMA_CLASSES"', source)
+        self.assertNotIn('if [ -d app/build/outputs/androidTest-results/connected ]', source)
+        code, stages, _, _ = self.run_harness(tv=True, target="tvNative")
+        self.assertEqual(code, 0)
+        self.assertIn("results-audit\t0\t", stages)
+        self.assertIn("evidence\t0\t", stages)
 
     def test_usage_error_starts_no_device_work(self):
         with tempfile.TemporaryDirectory() as directory:

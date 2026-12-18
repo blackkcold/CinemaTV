@@ -10,11 +10,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,6 +26,7 @@ import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.tv.components.TvField
 import dev.cinematv.ui.mobile.MobileGlassOutlinedButton
 import dev.cinematv.ui.tv.design.TvColors
+import dev.cinematv.ui.tv.focus.awaitFocus
 
 /** All URL inputs and subscription snapshots stay on the native side of the presentation boundary. */
 @Composable
@@ -38,21 +37,45 @@ fun SourceSubscriptionsScreen(model: CinemaViewModel, tv: Boolean = true, modifi
     val busy = model.sourceSubscriptionBusy
     val mainAction = remember { FocusRequester() }
     val confirmAction = remember { FocusRequester() }
+    val urlFocus = remember { FocusRequester() }
+    val connectionFocus = remember { FocusRequester() }
     var displayedPreview by remember { mutableStateOf(false) }
     val prefixItems = 1 + if (model.sourceSubscriptionNotice.isNotBlank()) 1 else 0
     val beforePreview = prefixItems + if (!model.authorized) 1 else 0
     LaunchedEffect(preview?.fetchedAt) {
         if (preview != null) {
             displayedPreview = true
+            val fetchedAt = preview.fetchedAt
             // The confirmation row can be outside the lazy viewport after a long diff/notice.
             state.scrollToItem(if (tv) beforePreview + 1 else beforePreview)
-            withFrameNanos { }
-            if (tv) runCatching { confirmAction.requestFocus() }
+            if (tv) awaitFocus(confirmAction) {
+                model.sourceSubscriptionPreview?.fetchedAt == fetchedAt && !model.sourceSubscriptionBusy
+            }
         } else if (displayedPreview) {
             displayedPreview = false
-            state.scrollToItem(if (tv) beforePreview + 3 else 0)
-            withFrameNanos { }
-            if (tv) runCatching { mainAction.requestFocus() }
+            if (tv) {
+                when {
+                    !model.authorized -> {
+                        state.scrollToItem(1 + if (model.sourceSubscriptionNotice.isNotBlank()) 1 else 0)
+                        if (!awaitFocus(connectionFocus) { !model.authorized }) {
+                            awaitFocus(urlFocus) { model.sourceSubscriptionPreview == null }
+                        }
+                    }
+                    model.sourceSubscriptionAddress.isNotBlank() && !busy -> {
+                        state.scrollToItem(beforePreview + 3)
+                        if (!awaitFocus(mainAction) {
+                                model.sourceSubscriptionPreview == null && !model.sourceSubscriptionBusy &&
+                                    model.authorized && model.sourceSubscriptionAddress.isNotBlank()
+                            }) {
+                            awaitFocus(urlFocus) { model.sourceSubscriptionPreview == null }
+                        }
+                    }
+                    else -> {
+                        state.scrollToItem(beforePreview + 2)
+                        awaitFocus(urlFocus) { model.sourceSubscriptionPreview == null }
+                    }
+                }
+            }
         }
     }
     val importedUrls = model.sourceSubscriptions.map { it.subscription.url }.toSet()
@@ -70,7 +93,8 @@ fun SourceSubscriptionsScreen(model: CinemaViewModel, tv: Boolean = true, modifi
             Text(model.sourceSubscriptionNotice, Modifier.testTag("subscription-notice"), color = TvColors.Secondary, fontSize = 14.sp)
         }
         if (!model.authorized) item("connection") {
-            SubscriptionAction("连接并登录 LibreTV", "subscription-open-connection", tv, onClick = onOpenConnection)
+            SubscriptionAction("连接并登录 LibreTV", "subscription-open-connection", tv,
+                modifier = Modifier.focusRequester(connectionFocus), onClick = onOpenConnection)
         }
         if (preview != null) {
             item("preview-summary") {
@@ -101,7 +125,8 @@ fun SourceSubscriptionsScreen(model: CinemaViewModel, tv: Boolean = true, modifi
         item("custom-name") { SubscriptionField("名称（可选）", model.sourceSubscriptionName,
             { model.sourceSubscriptionName = it.take(120) }, "subscription-name", tv) }
         item("custom-url") { SubscriptionField("SourceList / TVBOX 列表 URL", model.sourceSubscriptionAddress,
-            { model.sourceSubscriptionAddress = it.take(2_048) }, "subscription-url", tv) }
+            { model.sourceSubscriptionAddress = it.take(2_048) }, "subscription-url", tv,
+            shellModifier = Modifier.focusRequester(urlFocus)) }
         item("custom-preview") {
             SubscriptionAction(if (busy) "正在读取…" else "读取并预览", "subscription-preview-custom", tv,
                 enabled = !busy && model.authorized && model.sourceSubscriptionAddress.isNotBlank(),
@@ -177,8 +202,9 @@ fun SourceSubscriptionsDialog(model: CinemaViewModel, tv: Boolean = false, onDis
 }
 
 @Composable
-private fun SubscriptionField(label: String, value: String, onValueChange: (String) -> Unit, tag: String, tv: Boolean) {
-    if (tv) TvField(value, onValueChange, label, Modifier.fillMaxWidth().testTag(tag))
+private fun SubscriptionField(label: String, value: String, onValueChange: (String) -> Unit, tag: String, tv: Boolean,
+    shellModifier: Modifier = Modifier) {
+    if (tv) TvField(value, onValueChange, label, Modifier.fillMaxWidth().testTag(tag), shellModifier = shellModifier)
     else OutlinedTextField(value, onValueChange, modifier = Modifier.fillMaxWidth().testTag(tag),
         label = { Text(label) }, singleLine = true)
 }
@@ -187,7 +213,6 @@ private fun SubscriptionField(label: String, value: String, onValueChange: (Stri
 private fun SubscriptionAction(label: String, tag: String, tv: Boolean, enabled: Boolean = true,
     modifier: Modifier = Modifier, onClick: () -> Unit) {
     val target = modifier.fillMaxWidth().testTag(tag)
-    if (tv) GlassAction(label, target.height(43.dp).alpha(if (enabled) 1f else .5f)
-        .semantics { if (!enabled) disabled() }, onClick = { if (enabled) onClick() })
+    if (tv) GlassAction(label, target.height(43.dp), enabled = enabled, onClick = onClick)
     else MobileGlassOutlinedButton(onClick, target.semantics(mergeDescendants = true) { }, enabled = enabled) { Text(label) }
 }

@@ -1,6 +1,6 @@
 # 豆瓣公开页面访问（无账号通道）
 
-决策日期：2026-11-06。适用于 `dev` 渠道；本文件记录访问边界，避免后续把它误读成"未授权的抓取器"或"已获得豆瓣许可"。
+决策日期：2026-11-06。适用于当前 Dev 与 Stable 渠道的匿名公开频道；本文件记录访问边界，避免后续把它误读成"未授权的抓取器"或"已获得豆瓣许可"。
 
 ## 决策
 
@@ -31,7 +31,7 @@
 
 ## 请求约束
 
-常量位于 `data/douban/public/DoubanPublicGate.kt`：
+常量位于 `app/src/main/java/dev/cinematv/data/doubanchart/DoubanPublicGate.kt`：
 
 - 相邻请求至少 3 秒，附加 0–900 毫秒抖动。
 - 10 分钟窗口最多 20 次；超出后返回可见的可重试时间，而不是静默等待。
@@ -55,8 +55,8 @@
 公开通道源码位于 `app/src/main/java/dev/cinematv/data/doubanchart/`，在 `cinematvChannel=stable` 的源码拒绝目录之外，因此 Dev 与 Stable 都能构建它。也就是说：
 
 - 公开榜单/标签/评分是匿名、低频、单并发的只读能力，不带账号、Cookie 或本机会话。
-- 个人账号实验仍在 `data/douban` 与 `ui/douban`，这两个目录继续被构建闸门拒绝；Stable 源码中不包含它们。
-- 如果未来要在 Stable 提供个人账号，需要单独评审并对真实登录、会话清理与片单导入重新验收，不能直接放宽构建闸门。
+- 个人账号实验已于 2026-11-25 从两条线移除（`data/douban` 与 `ui/douban` 均不存在）；`cinematvChannel=stable` 的源码目录存在性检查仍保留，作为防止个人账号代码回归的构建闸门。
+- 如果未来要重新引入个人账号，需要单独评审并对真实登录、会话清理与片单导入重新验收，不能直接放宽构建闸门。
 
 开发者诊断日志见 [DIAGNOSTICS.md](DIAGNOSTICS.md)。
 

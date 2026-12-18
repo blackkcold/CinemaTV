@@ -49,6 +49,7 @@ test('BFF end-to-end: bearer auth, LibreTV search normalization, home, detail an
   process.env.LIBRETV_URL = upstream.base;
   process.env.BFF_ACCESS_TOKEN = 'integration-test-long-bearer-key';
   process.env.LIBRETV_PASSWORD = '';
+  process.env.BFF_LEGACY_ROUTES_ENABLED = 'true';
   const { createApp } = await import('./server.mjs?integration=authsearch');
   const bffServer = createApp();
   bffServer.listen(0, '127.0.0.1');
@@ -93,4 +94,45 @@ test('BFF end-to-end: bearer auth, LibreTV search normalization, home, detail an
   });
   assert.equal(blankQuery.status, 400);
   assert.ok(seen.some(x => x.url === '/api/search'));
+});
+
+test('legacy compatibility routes are disabled by default and make no upstream calls', async t => {
+  let upstreamRequests = 0;
+  const upstream = await serve((req, res) => {
+    upstreamRequests++;
+    if (req.url === '/api/status') return json(res, 200, {
+      version: 'test-1', passwordRequired: false, defaultSources: [], defaultLiveSources: []
+    });
+    json(res, 500, { error: 'unexpected legacy upstream call' });
+  });
+  t.after(() => { upstream.server.closeAllConnections(); upstream.server.close(); });
+  process.env.LIBRETV_URL = upstream.base;
+  process.env.BFF_ACCESS_TOKEN = 'integration-test-long-bearer-key';
+  process.env.LIBRETV_PASSWORD = '';
+  delete process.env.BFF_LEGACY_ROUTES_ENABLED;
+  const { createApp } = await import('./server.mjs?integration=legacydefaultoff');
+  const bffServer = createApp();
+  bffServer.listen(0, '127.0.0.1');
+  await once(bffServer, 'listening');
+  t.after(() => { bffServer.closeAllConnections(); bffServer.close(); });
+  const base = `http://127.0.0.1:${bffServer.address().port}`;
+  const request = (path, init = {}) => fetch(base + path, {
+    ...init, headers: { authorization: 'Bearer integration-test-long-bearer-key', ...init.headers }
+  });
+
+  const status = await request('/v1/status');
+  assert.equal(status.status, 200);
+  assert.equal(upstreamRequests, 1);
+
+  for (const [method, path] of [
+    ['GET', '/v1/home'],
+    ['POST', '/v1/search'],
+    ['GET', '/v1/title/123?sourceKey=test'],
+    ['GET', '/v1/live/channels?sourceKey=live']
+  ]) {
+    const response = await request(path, { method });
+    assert.equal(response.status, 404, `${method} ${path}`);
+    assert.deepEqual(await response.json(), { error: 'Unknown route' });
+  }
+  assert.equal(upstreamRequests, 1, 'disabled legacy routes must not call LibreTV');
 });

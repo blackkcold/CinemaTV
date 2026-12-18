@@ -68,7 +68,7 @@ class PullRequestWorkflowGatingTest(unittest.TestCase):
         self.assertIn(READY_GATE, ui)
         self.assertIn("needs: [apk, ui-qa]", job_block(text, "preview"))
         smoke = (ROOT / ".github/workflows/tv-smoke.yml").read_text()
-        self.assertIn("options: [all, phone, tv1080, tv4k, tvNative, tv29, tv31, tv36, compat26]", smoke)
+        self.assertIn("options: [all, phone, tv1080, tv4k, tvNative, tv29, tv31, tv36, compat26, reliability]", smoke)
 
     def test_update_docs_lane_runs_contracts_while_unknown_changes_keep_full_gates(self):
         text = (ROOT / ".github/workflows/update-channels.yml").read_text()
@@ -113,6 +113,34 @@ class PullRequestWorkflowGatingTest(unittest.TestCase):
                 text = (ROOT / path).read_text()
                 self.assertIn("cancel-in-progress: true", text)
                 self.assertIn("group:", text)
+
+    def test_update_channels_runs_on_main_dev_push_and_root_build_changes(self):
+        text = (ROOT / ".github/workflows/update-channels.yml").read_text()
+        push = top_level_block(text, "  push")
+        self.assertIn("branches: [main, dev-compose]", push)
+        for path in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties", "gradle/**",
+                     "release/version-ledger.json", "scripts/tests/test_version_ledger.py"):
+            self.assertIn(f"'{path}'", push)
+
+    def test_all_release_tags_run_full_device_matrix_and_publish_jobs_are_guarded(self):
+        text = (ROOT / ".github/workflows/android.yml").read_text()
+        ui = job_block(text, "ui-qa")
+        self.assertIn("startsWith(github.ref, 'refs/tags/v')", ui)
+        self.assertNotIn("contains(github.ref_name, '-preview')", ui)
+        preview = job_block(text, "preview")
+        self.assertIn("timeout-minutes: 15", preview)
+        self.assertIn("environment: release", preview)
+        self.assertIn("actions/checkout@", preview)
+        self.assertIn("actions/download-artifact@", preview)
+        promote = job_block(text, "promote-preview")
+        self.assertIn("environment: release", promote)
+        self.assertIn("actions/checkout@", promote)
+        # Only the write-permission jobs pin actions to a full commit SHA; the other
+        # hundred references stay on major tags pending Dependabot's batched PRs.
+        for job in (preview, promote):
+            for line in job.splitlines():
+                if "uses: actions/" in line:
+                    self.assertRegex(line, r"@[0-9a-f]{40}\b")
 
 
 if __name__ == "__main__":

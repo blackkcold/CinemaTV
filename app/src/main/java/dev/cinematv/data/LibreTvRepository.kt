@@ -77,6 +77,29 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
         .build()
     private val mediaProbeCache = MediaEndpointProbeCache()
     val server: String get() = connections.context().server
+
+    private fun acknowledgedInsecureOrigins(): Set<String> {
+        val stored = prefs.getStringSet(INSECURE_CREDENTIAL_ORIGINS, emptySet())?.toSet().orEmpty()
+        val legacy = prefs.getString(LEGACY_INSECURE_CREDENTIAL_ORIGIN, null)
+        return if (legacy.isNullOrBlank()) stored else stored + legacy
+    }
+
+    /** True when the current LibreTV endpoint may receive passwords or session cookies. */
+    fun credentialsAllowed(serverUrl: String = server): Boolean =
+        CredentialTransportPolicy.credentialsAllowed(serverUrl, acknowledgedInsecureOrigins())
+
+    /** True when the optional BFF endpoint may receive its bearer token. */
+    fun metadataCredentialsAllowed(serverUrl: String = metadataServer): Boolean =
+        serverUrl.isBlank() || CredentialTransportPolicy.metadataCredentialsAllowed(serverUrl, acknowledgedInsecureOrigins())
+
+    /** Record explicit user consent for one plain-HTTP origin carrying credentials. */
+    fun acknowledgeInsecureCredentials(serverUrl: String = server) {
+        val origin = CredentialTransportPolicy.originKey(serverUrl) ?: return
+        val next = acknowledgedInsecureOrigins() + origin
+        prefs.edit().putStringSet(INSECURE_CREDENTIAL_ORIGINS, next)
+            .remove(LEGACY_INSECURE_CREDENTIAL_ORIGIN).apply()
+    }
+
     fun connectionContext(): LibreTvConnection = connections.context()
     fun isCurrentConnection(context: LibreTvConnection): Boolean = connections.isCurrent(context)
     fun beginAuthentication(): LibreTvConnection {
@@ -171,7 +194,8 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
         get() = prefs.getString("metadata_server", "") ?: ""
         private set(value) { prefs.edit().putString("metadata_server", value).apply() }
     @Volatile private var metadataAccessToken: String = ""
-    val hasMetadataCatalog: Boolean get() = metadataServer.isNotBlank() && metadataAccessToken.isNotBlank()
+    val hasMetadataCatalog: Boolean get() = metadataServer.isNotBlank() && metadataAccessToken.isNotBlank() &&
+        metadataCredentialsAllowed(metadataServer)
 
     private fun strings(value: Any?): List<String> = when (value) {
         is JSONArray -> (0 until value.length()).mapNotNull { value.optString(it).trim().takeIf(String::isNotBlank) }
@@ -272,7 +296,8 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
                 }.orEmpty()
                 if (title.isBlank()) null else MediaItem(
                     id = "catalog:$provider:${item.optString("id")}", title = title,
-                    poster = item.optString("poster"), backdrop = item.optString("backdrop"),
+                    poster = MediaUrlPolicy.artworkUrl(item.optString("poster")),
+                    backdrop = MediaUrlPolicy.artworkUrl(item.optString("backdrop")),
                     year = item.optString("year"), description = plainProviderText(item.optString("overview")),
                     category = item.optString("category"), isTv = type == "tv",
                     mediaTypeKnown = mediaTypeKnown,
@@ -314,8 +339,9 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
      */
     fun configureMetadata(address: String, token: String) {
         val cleaned = address.trim().trimEnd('/')
-        require(cleaned.isBlank() || cleaned.startsWith("https://") ||
-            cleaned.startsWith("http://")) { "BFF 地址必须为 HTTP(S)" }
+        require(cleaned.isBlank() || metadataCredentialsAllowed(cleaned)) {
+            "BFF 地址必须使用 HTTPS，或先确认允许对此 HTTP 地址发送访问令牌"
+        }
         metadataServer = cleaned
         metadataAccessToken = token.trim()
         metadataCache.clear()
@@ -324,7 +350,8 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
     suspend fun enrichMetadata(item: MediaItem): MediaItem = withContext(Dispatchers.IO) {
         val urlBase = metadataServer
         val token = metadataAccessToken
-        if (urlBase.isBlank() || token.isBlank() || item.backdrop.isNotBlank()) {
+        if (urlBase.isBlank() || token.isBlank() || item.backdrop.isNotBlank() ||
+            !metadataCredentialsAllowed(urlBase)) {
             return@withContext item
         }
         val cacheKey = listOf(item.title, item.year, if (item.isTv) "tv" else "movie").joinToString("|")
@@ -340,9 +367,13 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
             }
             try {
                 if (conn.responseCode != 200) return@withContext item
-                val root = conn.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+                val body = conn.inputStream.use { readBoundedBytes(it, 1_048_576) }
+                val root = try { JSONObject(String(body, Charsets.UTF_8)) } catch (_: org.json.JSONException) {
+                    throw LibreTvProtocolException("BFF 响应不是有效 JSON")
+                }
                 val data = root.optJSONObject("item")
-                MetadataArt(data?.optString("backdrop").orEmpty(), data?.optString("poster").orEmpty(),
+                MetadataArt(MediaUrlPolicy.artworkUrl(data?.optString("backdrop").orEmpty()),
+                    MediaUrlPolicy.artworkUrl(data?.optString("poster").orEmpty()),
                     data?.optString("overview").orEmpty(), System.currentTimeMillis() + if (data == null) 300000L else 3600000L)
                     .also {
                         if (metadataCache.size >= 96) metadataCache.keys.firstOrNull()?.let(metadataCache::remove)
@@ -352,8 +383,8 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
           }
         }
         item.copy(
-            backdrop = art.backdrop,
-            poster = item.poster.ifBlank { art.poster },
+            backdrop = art.backdrop.ifBlank { MediaUrlPolicy.artworkUrl(item.backdrop) },
+            poster = MediaUrlPolicy.artworkUrl(item.poster).ifBlank { art.poster },
             description = (item.description.ifBlank { art.overview }).let(::plainProviderText)
         )
     }
@@ -368,8 +399,15 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
     fun configureServer(address: String) {
         val cleaned = address.trim().trimEnd('/')
         require(SourceResolutionPolicy.usableUrl(cleaned)) { "服务器地址必须是有效的 HTTP(S) 地址，且不能包含账户信息" }
+        val previousOrigin = CredentialTransportPolicy.originKey(server)
+        val nextOrigin = CredentialTransportPolicy.originKey(cleaned)
         connections.replace(cleaned) {
             prefs.edit().putString("server", cleaned).apply()
+            if (previousOrigin != null && previousOrigin != nextOrigin) {
+                val remaining = acknowledgedInsecureOrigins() - previousOrigin
+                prefs.edit().putStringSet(INSECURE_CREDENTIAL_ORIGINS, remaining)
+                    .remove(LEGACY_INSECURE_CREDENTIAL_ORIGIN).apply()
+            }
             defaultSources = emptyList()
             defaultLiveSources = emptyList()
             defaultSubscriptions = emptyList()
@@ -389,12 +427,15 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
         val request = Request.Builder().url(connection.server + path)
             .header("Accept", "application/json")
             .method(method, body?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .apply { requestSession.cookie?.let { header("Cookie", it) } }
+            .apply {
+                if (credentialsAllowed(connection.server)) requestSession.cookie?.let { header("Cookie", it) }
+            }
             .build()
         return withCancellableCall(jsonClient.newCall(request)) { response ->
             val status = response.code
             currentCoroutineContext().ensureActive()
-            val responseSession = connections.receive(requestSession, status, response.header("Set-Cookie"))
+            val responseSession = connections.receive(requestSession, status,
+                    if (credentialsAllowed(connection.server)) response.header("Set-Cookie") else null)
             val text = response.body?.byteStream()
                 ?.bufferedReader(Charsets.UTF_8)?.use { reader ->
                     val output = StringBuilder()
@@ -413,8 +454,13 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
                 val message = runCatching { JSONObject(text).optString("error") }.getOrDefault("")
                 throw LibreTvHttpException(status, message, connection, responseSession.revision)
             }
+            val parsedBody = try {
+                JSONObject(text)
+            } catch (_: org.json.JSONException) {
+                throw LibreTvProtocolException("LibreTV 响应不是有效 JSON")
+            }
             connections.check(responseSession)
-            JsonResponse(JSONObject(text), responseSession)
+            JsonResponse(parsedBody, responseSession)
         }
     }
 
@@ -700,6 +746,7 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
     }
 
     suspend fun login(password: String, connection: LibreTvConnection = beginAuthentication()): Boolean = withContext(Dispatchers.IO) {
+        require(credentialsAllowed(connection.server)) { "该服务器使用未加密的 HTTP；请确认后再发送登录凭据" }
         request("/api/auth", "POST", JSONObject().put("password", password), connection).body.optBoolean("success")
     }
 
@@ -741,7 +788,7 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
                 (!source.url.startsWith("https://") && !source.url.startsWith("http://"))) null else MediaItem(
                 id = j.optString("vodId"),
                 title = name,
-                poster = j.optString("pic"),
+                poster = MediaUrlPolicy.artworkUrl(j.optString("pic")),
                 year = j.optString("year"),
                 category = j.optString("typeName"),
                 isTv = mediaType(j) ?: false,
@@ -801,7 +848,11 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
             outcomes(response.optJSONArray("failures")), complete = true)
     }
 
-    private companion object { const val MAX_PLAYBACK_SEARCH_SOURCES = 2 }
+    private companion object {
+        const val MAX_PLAYBACK_SEARCH_SOURCES = 2
+        const val INSECURE_CREDENTIAL_ORIGINS = "insecure_http_credential_origins"
+        const val LEGACY_INSECURE_CREDENTIAL_ORIGIN = "insecure_http_credentials_origin"
+    }
 
     suspend fun search(keyword: String): List<MediaItem> = searchSnapshot(keyword).items
 
@@ -831,7 +882,9 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
         val call = jsonClient.newBuilder().readTimeout(30, TimeUnit.SECONDS).build().newCall(
             Request.Builder().url(connection.server + "/api/search?stream=1")
                 .header("Accept", "application/x-ndjson")
-                .apply { requestSession.cookie?.let { header("Cookie", it) } }
+                .apply {
+                    if (credentialsAllowed(connection.server)) requestSession.cookie?.let { header("Cookie", it) }
+                }
                 .post(searchPayload(keyword, active).toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
         )
@@ -840,7 +893,8 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
             call.execute().use { response ->
                 val status = response.code
                 ensureActive()
-                val responseSession = connections.receive(requestSession, status, response.header("Set-Cookie"))
+                val responseSession = connections.receive(requestSession, status,
+                    if (credentialsAllowed(connection.server)) response.header("Set-Cookie") else null)
                 if (status !in 200..299) {
                     val message = response.body?.byteStream()?.bufferedReader()?.use { reader ->
                         val output = StringBuilder()
@@ -954,8 +1008,8 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
                 fetchDetail(entry, item, connection)
             }.resolve(item) { progress -> connections.check(connection); onProgress(progress) }
         } else fetchDetail(item, item, connection).also {
-            require(SourceResolutionPolicy.matches(item, it)) { "播放详情与所选作品不匹配" }
-            require(it.episodes.all(SourceResolutionPolicy::usableUrl)) { "未找到可用的 HTTP(S) 播放地址" }
+            if (!SourceResolutionPolicy.matches(item, it)) throw SourceResolutionException("播放详情与所选作品不匹配")
+            if (!it.episodes.all(SourceResolutionPolicy::usableUrl)) throw SourceResolutionException("未找到可用的 HTTP(S) 播放地址")
         }
         currentCoroutineContext().ensureActive()
         connections.check(connection)
@@ -982,7 +1036,7 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
             mediaTypeKnown = mediaType(info) != null || item.mediaTypeKnown || entry.mediaTypeKnown,
             backdrop = entry.backdrop.ifBlank { item.backdrop },
             description = plainProviderText(info.optString("desc")),
-            poster = info.optString("cover").ifBlank { entry.poster },
+            poster = MediaUrlPolicy.artworkUrl(info.optString("cover").ifBlank { entry.poster }),
             category = info.optString("typeName").ifBlank { entry.category },
             year = info.optString("year").ifBlank { entry.year },
             aliases = strings(info.opt("aliases")).ifEmpty { entry.aliases.ifEmpty { item.aliases } },
@@ -1014,10 +1068,10 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
     suspend fun channels(source: LiveSource, connection: LibreTvConnection = connectionContext()): List<TvChannel> = withContext(Dispatchers.IO) {
         val j = request("/api/live/playlist?url=${encode(source.url)}", connection = connection).body
         parseArray(j.optJSONArray("channels")) { c ->
-            val url = c.optString("url")
-            if (url.isBlank()) null else TvChannel(
-                c.optString("id", url), c.optString("name", "频道"), url,
-                c.optString("logo"), c.optString("group"), c.optString("tvgId")
+            val url = c.optString("url").trim()
+            if (!SourceResolutionPolicy.usableUrl(url)) null else TvChannel(
+                c.optString("id", url).ifBlank { url }, c.optString("name", "频道"), url,
+                MediaUrlPolicy.artworkUrl(c.optString("logo")), c.optString("group"), c.optString("tvgId")
             )
         }
     }
@@ -1030,8 +1084,9 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
         }
     }
 
-    suspend fun saveProgress(item: MediaItem, positionMs: Long, episodeIndex: Int = 0, durationMs: Long = 0L) =
-        library.saveProgress(item, positionMs, episodeIndex, durationMs)
+    suspend fun saveProgress(item: MediaItem, positionMs: Long, episodeIndex: Int = 0, durationMs: Long = 0L,
+        eventAtMs: Long = System.currentTimeMillis()) =
+        library.saveProgress(item, positionMs, episodeIndex, durationMs, eventAtMs)
 
     /** Called only after Media3 renders the first frame, never merely when play is requested. */
     suspend fun markPlaybackStarted(item: MediaItem) {
@@ -1060,6 +1115,19 @@ class LibreTvRepository(context: Context, val library: LocalMediaLibrary = Local
     suspend fun setLibraryStatus(item: MediaItem, status: LibraryStatus?) = library.setStatus(item, status)
     suspend fun toggleFavorite(item: MediaItem) = library.toggleFavorite(item)
     suspend fun setFavorite(item: MediaItem, favorite: Boolean) = library.setFavorite(item, favorite)
+}
+
+internal fun readBoundedBytes(input: java.io.InputStream, limit: Int): ByteArray {
+    require(limit > 0)
+    val output = ByteArrayOutputStream(minOf(limit, 8192))
+    val buffer = ByteArray(8192)
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        if (output.size() + count > limit) throw LibreTvProtocolException("响应过大")
+        output.write(buffer, 0, count)
+    }
+    return output.toByteArray()
 }
 
 /**

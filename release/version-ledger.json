@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "nextCode": 27,
+  "entries": [
+    {
+      "versionCode": 10,
+      "versionName": "0.8.0",
+      "channel": "stable",
+      "state": "published"
+    },
+    {
+      "versionCode": 11,
+      "versionName": null,
+      "channel": null,
+      "state": "consumed",
+      "note": "unpublished acceptance target 0.8.0-dev.1; never reuse"
+    },
+    {
+      "versionCode": 12,
+      "versionName": "0.8.0-dev.2",
+      "channel": "dev",
+      "state": "published"
+    },
+    {
+      "versionCode": 13,
+      "versionName": null,
+      "channel": null,
+      "state": "consumed",
+      "note": "archived TV Web build; never reuse"
+    },
+    {
+      "versionCode": 14,
+      "versionName": "0.9.0-dev.2",
+      "channel": "dev",
+      "state": "published"
+    },
+    {
+      "versionCode": 15,
+      "versionName": "0.9.0-dev.3",
+      "channel": "dev",
+      "state": "published"
+    },
+    {
+      "versionCode": 16,
+      "versionName": "0.9.0",
+      "channel": "stable",
+      "state": "published"
+    },
+    {
+      "versionCode": 17,
+      "versionName": "0.9.0-dev.4",
+      "channel": "dev",
+      "state": "published"
+    },
+    {
+      "versionCode": 18,
+      "versionName": "0.9.0-dev.5",
+      "channel": "dev",
+      "state": "published"
+    },
+    {
+      "versionCode": 19,
+      "versionName": "0.10.0",
+      "channel": "stable",
+      "state": "published"
+    },
+    {
+      "versionCode": 20,
+      "versionName": "0.11.0-dev.1",
+      "channel": "dev",
+      "state": "published"
+    },
+    {
+      "versionCode": 21,
+      "versionName": "0.11.0",
+      "channel": "stable",
+      "state": "published"
+    },
+    {
+      "versionCode": 22,
+      "versionName": "0.12.0-dev.1",
+      "channel": "dev",
+      "state": "consumed",
+      "note": "unpublished candidate; never reuse"
+    },
+    {
+      "versionCode": 23,
+      "versionName": "0.13.0-dev.1",
+      "channel": "dev",
+      "state": "consumed",
+      "note": "unpublished candidate; never reuse"
+    },
+    {
+      "versionCode": 24,
+      "versionName": "0.13.0-dev.2",
+      "channel": "dev",
+      "state": "published"
+    },
+    {
+      "versionCode": 25,
+      "versionName": "0.11.1",
+      "channel": "stable",
+      "state": "published"
+    },
+    {
+      "versionCode": 26,
+      "versionName": "0.12.0",
+      "channel": "stable",
+      "state": "published"
+    }
+  ],
+  "reservations": []
+}

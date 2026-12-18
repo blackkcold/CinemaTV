@@ -2,7 +2,7 @@
 
 ## 构建环境
 
-JDK 17、Gradle 8.13、Android SDK 36、Build Tools 36.0.0；TV BFF 测试使用 Node 22.12+。普通构建无需 FFmpeg，测试媒体已随源码提供。
+CI 使用 JDK 17、Gradle 8.13、Android SDK 36、Build Tools 36.0.0；本机另验证过 JDK 21 可用，发布/CI 以 JDK 17 为准。TV BFF 测试使用 Node 22.12+。普通构建无需 FFmpeg，测试媒体已随源码提供。通过 `ANDROID_HOME` 或未入库的 `local.properties` 指向本机 Android SDK。
 
 ```bash
 bash scripts/generate-test-media.sh

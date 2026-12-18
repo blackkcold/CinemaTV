@@ -29,6 +29,7 @@ import dev.cinematv.ui.shared.presentationKey
 import dev.cinematv.ui.shared.WorkNavigationProjection
 import dev.cinematv.ui.shared.formatPlaybackPosition
 import dev.cinematv.playback.PlaybackSession
+import dev.cinematv.playback.PlaybackFactory
 import dev.cinematv.playback.PlaybackRecoveryPolicy
 import dev.cinematv.playback.PlaybackSessionGuard
 import dev.cinematv.playback.PlaybackPreflightCoordinator
@@ -162,6 +163,12 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     var metadataAccessToken by mutableStateOf("")
     var password by mutableStateOf("")
     var passwordRequired by mutableStateOf(false)
+        private set
+    /** True when the configured plain-HTTP server needs explicit consent before login. */
+    var insecureLoginPrompt by mutableStateOf(false)
+        private set
+    /** True when the optional plain-HTTP BFF needs explicit consent before sending its token. */
+    var insecureMetadataPrompt by mutableStateOf(false)
         private set
     var authorized by mutableStateOf(false)
         private set
@@ -440,6 +447,12 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         private set
     private var doubanList by mutableStateOf<List<MediaItem>>(emptyList())
     private var doubanTagJob: Job? = null
+    private var doubanTagGeneration = 0L
+    private val progressEventClock = java.util.concurrent.atomic.AtomicLong(0L)
+
+    private fun nextProgressEventAt(): Long = progressEventClock.updateAndGet { previous ->
+        monotonicProgressEventAt(previous, System.currentTimeMillis())
+    }
     val searchYears: List<String> get() = (catalogMovies + catalogSeries + queryCatalog + movieChart.items + seriesChart.items + remoteSearch +
         repo.library.snapshot.records.map { it.item }).map { it.year }.filter { it.matches(Regex("\\d{4}")) }.distinct().sortedDescending()
 
@@ -460,6 +473,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
 
     private fun loadDoubanTag(tag: String) {
         doubanTagJob?.cancel()
+        val generation = ++doubanTagGeneration
         doubanTagJob = viewModelScope.launch {
             doubanTagLoading = true
             doubanTagNotice = ""
@@ -469,6 +483,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                 else dev.cinematv.data.doubanchart.DoubanPublicKind.MOVIE
                 val page = dev.cinematv.data.doubanchart.DoubanPublicChannel
                     .repository(getApplication()).browse(tag, kind = kind)
+                if (generation != doubanTagGeneration) return@launch
                 doubanList = page.items.map { it.toMediaItem() }
                 val asOf = page.fetchedAt.takeIf { it > 0 }?.let { at ->
                     " · 截至 " + java.time.format.DateTimeFormatter.ofPattern("HH:mm")
@@ -482,12 +497,14 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (stop: dev.cinematv.data.doubanchart.DoubanPublicException) {
-                doubanTagNotice = stop.message
+                if (generation == doubanTagGeneration) doubanTagNotice = stop.message
             } catch (_: Exception) {
-                doubanTagNotice = "豆瓣标签暂时不可用，请稍后再试"
+                if (generation == doubanTagGeneration) doubanTagNotice = "豆瓣标签暂时不可用，请稍后再试"
             } finally {
-                doubanTagLoading = false
-                rebuildSearch()
+                if (generation == doubanTagGeneration) {
+                    doubanTagLoading = false
+                    rebuildSearch()
+                }
             }
         }
     }
@@ -518,6 +535,9 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         private set
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { PlaybackFactory.prewarm(getApplication()) }
+        }
         viewModelScope.launch {
             repo.library.snapshots.collect { snapshot ->
                 libraryVersion++
@@ -562,6 +582,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
 
     private fun connectionError(error: Throwable, connection: LibreTvConnection = repo.connectionContext()) {
         if (error is CancellationException || !repo.isCurrentConnectionError(error, connection)) return
+        insecureLoginPrompt = false
         message = ConnectionErrors.message(error)
         connectionState = connectionStateForFailure(repo.server, error)
         if (ConnectionErrors.classify(error) == ConnectionFailure.AUTHENTICATION) {
@@ -613,7 +634,11 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         // A personal local build may carry the endpoint password. Try it once per connection
         // attempt; never loop, and never override an explicit user login or a rejected password.
         val defaultPassword = BuildConfig.LIBRETV_DEFAULT_PASSWORD
-        if (status.passwordRequired && !defaultLoginAttempted && defaultPassword.isNotBlank()) {
+        val defaultServerMatches = CredentialTransportPolicy.sameOrigin(
+            connection.server, BuildConfig.LIBRETV_DEFAULT_SERVER
+        )
+        if (status.passwordRequired && !defaultLoginAttempted && defaultPassword.isNotBlank() &&
+            defaultServerMatches && repo.credentialsAllowed(connection.server)) {
             defaultLoginAttempted = true
             connectionState = ConnectionState.Authenticating
             val verified = repo.login(defaultPassword, connection)
@@ -633,6 +658,8 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         resetPlaybackPreflight()
         connectionAttempt++
         connectionJob?.cancel()
+        doubanTagGeneration++
+        doubanTagJob?.cancel(); doubanTagJob = null
         cancelSearchRequests()
         detailGeneration++; detailRequestGeneration++; alternativesGeneration++
         browseGeneration++; chartGeneration++; sourceSubscriptionGeneration++
@@ -645,6 +672,8 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         chartLoading = false
         authorized = false
         passwordRequired = false
+        insecureLoginPrompt = false
+        insecureMetadataPrompt = false
         connectionState = if (repo.isConnected) ConnectionState.Connecting else ConnectionState.Unconfigured
         password = ""
         selected = null
@@ -693,6 +722,15 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     }
 
     fun configureMetadata() {
+        val candidate = metadataAddress.trim().trimEnd('/')
+        val needsInsecureConsent = CredentialTransportPolicy.originKey(candidate)?.startsWith("http://") == true &&
+            !repo.metadataCredentialsAllowed(candidate)
+        if (needsInsecureConsent) {
+            insecureMetadataPrompt = true
+            message = "该元数据服务使用未加密的 HTTP；确认后才会发送访问令牌。"
+            return
+        }
+        insecureMetadataPrompt = false
         runCatching { repo.configureMetadata(metadataAddress, metadataAccessToken) }
             .onSuccess {
                 cancelSearchRequests()
@@ -713,7 +751,21 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
             .onFailure { message = it.message ?: "元数据地址配置失败" }
     }
 
+    /** Explicit one-time consent for a non-HTTPS, non-loopback BFF origin. */
+    fun confirmInsecureMetadata() {
+        if (metadataAddress.isBlank()) return
+        repo.acknowledgeInsecureCredentials(metadataAddress.trim().trimEnd('/'))
+        insecureMetadataPrompt = false
+        configureMetadata()
+    }
+
     fun login() {
+        if (repo.server.isNotBlank() && !repo.credentialsAllowed()) {
+            insecureLoginPrompt = true
+            message = "该服务器使用未加密的 HTTP；确认后才会发送登录凭据。"
+            return
+        }
+        insecureLoginPrompt = false
         resetPlaybackPreflight()
         connectionJob?.cancel()
         cancelSearchRequests()
@@ -730,6 +782,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val attempt = ++connectionAttempt
         val connection = repo.beginAuthentication()
         connectionState = ConnectionState.Authenticating
+        authorized = false
         val submittedPassword = password
         password = ""
         connectionJob = viewModelScope.launch {
@@ -747,12 +800,24 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
-                if (attempt == connectionAttempt) connectionError(error, connection)
+                if (attempt == connectionAttempt) {
+                    authorized = false
+                    insecureLoginPrompt = false
+                    connectionError(error, connection)
+                }
             } finally { if (attempt == connectionAttempt && repo.isCurrentConnection(connection)) {
                 connectionLoading = false
                 updateBusy()
             } }
         }
+    }
+
+    /** Explicit one-time consent for a non-HTTPS, non-loopback LibreTV login origin. */
+    fun confirmInsecureLogin() {
+        if (repo.server.isBlank()) return
+        repo.acknowledgeInsecureCredentials()
+        insecureLoginPrompt = false
+        login()
     }
 
     fun addSource(live: Boolean = false) {
@@ -1932,6 +1997,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val isDouban = RatingPolicy.normalizeProvider(filters.ratingSource.orEmpty()) == "douban"
         if (filters.doubanTag != previousTag) {
             if (filters.doubanTag == null) {
+                doubanTagGeneration++
                 doubanTagJob?.cancel(); doubanTagJob = null
                 doubanList = emptyList(); doubanTagLoading = false; doubanTagNotice = ""
             } else loadDoubanTag(filters.doubanTag)
@@ -2294,6 +2360,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     }
 
     fun playChannel(channel: TvChannel) {
+        if (!SourceResolutionPolicy.usableUrl(channel.url)) {
+            message = "没有可播放的直播地址"
+            return
+        }
         cancelPendingRouteRestoration()
         invalidatePlayback()
         playbackSession = playbackSessions.start(null, channel.url)
@@ -2576,7 +2646,8 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         val item = session.item ?: return
         if (position <= 0L || !session.hasRenderedFirstFrame ||
             !playbackSessions.canPersistStartedCheckpoint(session)) return
-        repo.saveProgress(item, position.coerceAtLeast(0L), session.episodeIndex, durationMs.coerceAtLeast(0L))
+        val eventAt = nextProgressEventAt()
+        repo.saveProgress(item, position.coerceAtLeast(0L), session.episodeIndex, durationMs.coerceAtLeast(0L), eventAt)
         currentCoroutineContext().ensureActive()
     }
 
@@ -2677,11 +2748,12 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     ) {
         val item = session?.item ?: return
         if (episodeIndex != session.episodeIndex) return
+        val eventAt = nextProgressEventAt()
         // Disposal may run after navigation. Persist its captured item, never the new selection.
         viewModelScope.launch {
             if (!playbackSessions.canPersistStartedCheckpoint(session)) return@launch
             try {
-                repo.saveProgress(item, position, episodeIndex, durationMs)
+                repo.saveProgress(item, position, episodeIndex, durationMs, eventAt)
                 ensureActive()
                 if (isCurrentPlayback(session) || (page == Page.DETAIL &&
                         selected?.presentationKey == session.mediaKey && playbackSessions.canUpdateReturnedDetail(session))) {
@@ -2702,10 +2774,11 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     ) {
         val entry = session?.item ?: return
         if (!isCurrentPlayback(session) || episodeIndex != session.episodeIndex) return
+        val eventAt = nextProgressEventAt()
         viewModelScope.launch {
             if (!isCurrentPlayback(session) || !playbackSessions.canPersistStartedCheckpoint(session)) return@launch
             try {
-                repo.saveProgress(entry, if (duration > 0) duration else position, episodeIndex, duration)
+                repo.saveProgress(entry, if (duration > 0) duration else position, episodeIndex, duration, eventAt)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 if (isCurrentPlayback(session)) message = "最终观看进度未能保存：${error.message}"
@@ -2793,9 +2866,10 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
 
     /** Called only after the UI confirms deletion of local history and resume positions. */
     fun clearWatchHistory() {
+        val clearedAt = nextProgressEventAt()
         viewModelScope.launch {
             try {
-                repo.library.clearHistory()
+                repo.library.clearHistory(clearedAt)
                 selected = selected?.copy(positionMs = 0L, lastEpisode = 0, durationMs = 0L)
                 resumeCheckpointNotice = ""
                 message = "观看记录和续播进度已清空；收藏和片库状态已保留"
@@ -2962,3 +3036,6 @@ data class DiscoveryState(
     val message: String = "",
     val fromCache: Boolean = false
 )
+
+internal fun monotonicProgressEventAt(previous: Long, wallNow: Long): Long =
+    if (wallNow > previous) wallNow else previous + 1

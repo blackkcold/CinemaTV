@@ -87,4 +87,13 @@ class UpdatePolicyTest {
         envelope.put("payload", Base64.getEncoder().encodeToString(payload + " ".toByteArray()))
         rejected { UpdateManifest.decode(envelope.toString().toByteArray(), pair.public) }
     }
+
+@Test fun invalidPersistedChannelFallsBackToBuiltInChannel() {
+        assertEquals(UpdateChannel.STABLE, resolveUpdateChannel(null, "stable"))
+        assertEquals(UpdateChannel.STABLE, resolveUpdateChannel("", "stable"))
+        assertEquals(UpdateChannel.STABLE, resolveUpdateChannel("nightly", "stable"))
+        assertEquals(UpdateChannel.DEV, resolveUpdateChannel("nightly", "dev"))
+        assertEquals(UpdateChannel.STABLE, resolveUpdateChannel("stable", "dev"))
+        assertEquals(UpdateChannel.DEV, resolveUpdateChannel("dev", "stable"))
+    }
 }
