@@ -73,7 +73,7 @@ jobs:
           # starts eight lanes at once; the rest only read the shared cache.
           cache-read-only: ${{ matrix.name != 'phone' }}
       - name: Restore pinned offline Noto fonts
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/cinematv-noto-fonts
           # Durable downloads, not Gradle task outputs (which stale-output cleanup may delete).
