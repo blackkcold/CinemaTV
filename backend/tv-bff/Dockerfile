@@ -1,4 +1,4 @@
-FROM node:22-alpine
+FROM node:25-alpine
 ENV BFF_HOST=0.0.0.0
 WORKDIR /app
 COPY package.json server.mjs catalog.mjs douban-provider.mjs douban-parser.mjs ./
