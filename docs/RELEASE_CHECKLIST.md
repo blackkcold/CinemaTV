@@ -1,10 +1,10 @@
 # CinemaTV release acceptance scope
 
-Status: **Stable v0.12.0 / code 26 is the latest published Stable release.**
-The latest published Dev is **v0.13.0-dev.2 / code 24**. Its feed is public through
-2026-12-23 02:08:45 UTC. Stable v0.12.0 and its signed Stable feed were read back
-and verified on 2026-12-16. The Stable feed is valid through 2026-12-23 09:22:04 UTC.
-Stable v0.11.1 / code 25 is the previous published Stable release. The older Stable 0.11.0 feed expired on 2026-12-10 06:43:54 UTC. Codes 22 and 23
+Status: **Stable v0.12.1 / code 28 is the latest published Stable release.**
+The latest published Dev is **v0.13.0-dev.3 / code 27**. Its feed is public through
+2026-12-25 06:40:03 UTC. Stable v0.12.1 and its signed Stable feed were read back
+and verified on 2026-12-18. The Stable feed is valid through 2026-12-25 07:22:08 UTC.
+Stable v0.12.0 / code 26 and Stable v0.11.1 / code 25 are previous published Stable releases. The older Stable 0.11.0 feed expired on 2026-12-10 06:43:54 UTC. Codes 22 and 23
 were consumed by unpublished candidates and must not be reused. Code 20 belongs to
 historical Dev 0.11.0-dev.1; code 21 was Stable 0.11.0. Stable and main contain no
 personal-account module.
@@ -64,7 +64,30 @@ contract check failed; do not label that run wholly successful. The required CI,
 post-merge checks, final signed bytes and public feed readback are recorded in
 [`docs/evidence/2026-12-16-release-v0.11.1.md`](evidence/2026-12-16-release-v0.11.1.md).
 
-## Stable 0.12.0 / code 26 release record
+## Stable 0.12.1 / code 28 release record
+
+| Item | Verified value |
+|---|---|
+| Version / channel | 0.12.1, code 28, Stable |
+| Package / minimum Android version | dev.cinematv / API 26 |
+| Candidate build source / tree | 85fae9c509c226cbfe1d995f86f41fbabeb43d49 / 741c2ee14ad6a76e799f0011edf45c2c1bf58559 |
+| Stable merge / release commit | 85fae9c509c226cbfe1d995f86f41fbabeb43d49; annotated tag v0.12.1 object cdb1a12dee07109e67798b16fee33897c5e6ff89 peels to that commit and tree |
+| Pull request | [#94](https://github.com/blackkcold/CinemaTV/pull/94), merged normally to main |
+| Required PR workflows | Android no-Node [50243676342](https://github.com/blackkcold/CinemaTV/actions/runs/50243676342), Android TV APK [50243676351](https://github.com/blackkcold/CinemaTV/actions/runs/50243676351), update-channel safety [50243676370](https://github.com/blackkcold/CinemaTV/actions/runs/50243676370), recommendation dashboard UI [50243676376](https://github.com/blackkcold/CinemaTV/actions/runs/50243676376), diagnostics synthetic safety [50243676359](https://github.com/blackkcold/CinemaTV/actions/runs/50243676359); final required runs passed |
+| Actual-head candidate | [update-channels run 50245806978](https://github.com/blackkcold/CinemaTV/actions/runs/50245806978), job 154969143458; `candidate_only=stable` scope and unsigned Stable candidate succeeded for source 85fae9c |
+| APK | CinemaTV-0.12.1-code28-stable.apk, 63,211,155 bytes; SHA-256 018351c8f2c1c3578ef5cb3067f01f16bf2dea52ed03cb434ad8e08edbad2ca4 |
+| Signing identity | Fixed public certificate SHA-256 0798f1686a28ae4a386a376efcabba3a4c4bb547de760210d944a58455092e8c; one signer; v2/v3 and 16 KB alignment passed |
+| Public Release assets | APK and cinematv-signing-cert.pem were downloaded and matched byte-for-byte to verified originals. PEM: 1,873 bytes, SHA-256 bf66f379f1ecc327ecc7c3862aae5c674146637b1d5ad51ea1962ce0f29e5ea5. SHA256SUMS.txt: 192 bytes, SHA-256 63090972099f1cc7480b9eb9229d1ea4ea64e2dfb1296cae07f8826cf9ecce31. |
+| Stable feed | Public channel-stable/update.json readback at 2026-12-18 07:25:08 UTC; 4,589 bytes; SHA-256 de3a256413c119db866c70b670ee435f32fbd5c2f80b8144a4751e24300988ae; signature verified; valid through 2026-12-25 07:22:08 UTC |
+| Dev feed | Public channel-dev/update.json for Dev 0.13.0-dev.3 / code 27: 3,969 bytes; SHA-256 cae1f590e01677b7c631210cc7c5a7a85102fbe0fe7ee75ee15e9990d2da30a9; signature verified; valid through 2026-12-25 06:40:03 UTC |
+| Device acceptance | Not performed for code28: final signed APK was not installed on an emulator or device; no AVD or physical-device upgrade result is claimed |
+| Known limits | No final-signed-APK installation, physical-TV certification, complete Room/history migration, media playback certification, HDR/codec breadth or hardware-performance claim |
+
+The full versioned record, including the exact verified hashes, provenance and remaining
+coverage, is in [the v0.12.1 acceptance record](evidence/2026-12-18-release-v0.12.1.md).
+The previous Stable 0.12.0 / code 26 and Stable 0.11.1 / code 25 records are retained below as historical evidence.
+
+## Previous Stable 0.12.0 / code 26 release record
 
 | Item | Verified value |
 |---|---|
