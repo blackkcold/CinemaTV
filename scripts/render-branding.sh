@@ -7,8 +7,14 @@ if [[ $# -ne 1 ]]; then
   echo "Review candidate pixels before deliberately replacing assets and updating their approved hashes." >&2
   exit 2
 fi
-output="$(realpath -m "$1")"
-resources="$(realpath app/src/main/res)"
+if realpath -m / >/dev/null 2>&1; then
+  canonical() { realpath -m "$1"; }
+else
+  # macOS/BSD realpath lacks GNU -m; resolve a possibly non-existent review path portably.
+  canonical() { python3 -c 'import os,sys; print(os.path.realpath(os.path.abspath(os.path.expanduser(sys.argv[1]))))' "$1"; }
+fi
+output="$(canonical "$1")"
+resources="$(canonical app/src/main/res)"
 if [[ "$output" == "$resources" || "$output" == "$resources/"* ]]; then
   echo "Refusing direct runtime-resource output; generate candidates outside app/src/main/res." >&2
   exit 2

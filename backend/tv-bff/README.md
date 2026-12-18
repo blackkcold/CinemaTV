@@ -12,17 +12,44 @@ node server.mjs
 
 Keep the access token on a trusted LAN or behind an identity-aware reverse proxy. **Do not embed server BFF tokens in a publicly distributed APK**. Native TV direct-to-LibreTV mode remains supported. For remote access use HTTPS.
 
+By default the server binds `127.0.0.1` (`BFF_HOST`, default `127.0.0.1`). To accept connections from other devices on a trusted LAN, set `BFF_HOST=0.0.0.0`; the provided Dockerfile sets `ENV BFF_HOST=0.0.0.0` so container port publishing keeps working. Do not expose plaintext HTTP outside a trusted network; terminate TLS at an identity-aware reverse proxy for remote access. The Android client only sends a BFF bearer token over HTTPS or loopback HTTP automatically; for another plain-HTTP origin it asks for explicit one-time confirmation for that exact origin. Prefer HTTPS for any shared or remote deployment.
+
 ## Endpoints
-- GET /healthz (public)
+- GET /healthz (public, exempt from rate/concurrency limits)
 - GET /v1/status
-- GET /v1/home
 - GET /v1/catalog?query=...&type=movie|tv&limit=24 (optional providers)
 - GET /v1/metadata?title=...&year=...&type=movie|tv (optional TMDB)
-- POST /v1/search {query}
-- GET /v1/title/:id?sourceKey=...
-- GET /v1/live/channels?sourceKey=...
+- GET /v1/home (legacy, disabled by default)
+- POST /v1/search {query} (legacy, disabled by default)
+- GET /v1/title/:id?sourceKey=... (legacy, disabled by default)
+- GET /v1/live/channels?sourceKey=... (legacy, disabled by default)
 
 Authenticated endpoints require Authorization: Bearer <BFF_ACCESS_TOKEN>. Run `npm test` to validate the schema normalization.
+
+### Legacy compatibility routes (opt-in)
+
+The four legacy LibreTV proxy routes (`/v1/home`, `/v1/search`, `/v1/title/:id`,
+`/v1/live/channels`) are disabled and return HTTP 404 unless the operator explicitly sets
+`BFF_LEGACY_ROUTES_ENABLED=true`. They are retained only for compatibility with older
+clients; the current Android client uses only `/v1/catalog` and `/v1/metadata`.
+These routes run with the BFF's LibreTV admin session. In particular, `/v1/home` calls the
+upstream LibreTV `/api/douban` endpoint; enable legacy routes only after verifying the
+required rights/provenance for any Douban data returned, or keep them disabled.
+
+### Built-in request limits and response bounds
+
+The BFF applies per-process, zero-dependency safeguards to every non-`/healthz` request:
+
+- Fixed-window rate limit per remote address: `BFF_RATE_LIMIT_MAX` (default `120` requests)
+  per `BFF_RATE_LIMIT_WINDOW_MS` (default `60000` ms); over-limit responses are HTTP 429
+  with a `Retry-After` header.
+- Global in-flight cap: `BFF_MAX_IN_FLIGHT` (default `16`); excess concurrent requests are
+  HTTP 503 `{ "error": "Service busy" }`. `/healthz` is exempt from both limits.
+- Upstream LibreTV JSON responses are limited to 4 MiB; TMDB metadata JSON responses are
+  limited to 1 MiB and at most 1000 `results` entries. Non-2xx responses cancel unread bodies
+  and fail closed with generic errors.
+- These limits are local to one BFF process and are not a distributed rate limiter. Keep
+  ordinary reverse-proxy request/rate limits for multi-instance or public deployments.
 
 ## Optional high-resolution backdrop metadata
 
@@ -96,9 +123,9 @@ The example above is **synthetic**, not licensed real-world metadata. Fields:
   substitute. The client
   should retain its ordinary LibreTV browse/search flow. This endpoint does not
   silently scrape Douban, call LibreTV's `/api/douban`, merge scores across sources,
-  or supply playback URLs. Existing `/v1/home`, search, metadata and other routes
-  retain their compatibility behavior. Legacy LibreTV home ratings are upstream
-  data and must not be treated as proof of licensed Douban provenance.
+  or supply playback URLs. Legacy `/v1/home`, search, title and live routes are
+  disabled by default; when enabled for compatibility, legacy LibreTV home ratings
+  are upstream data and must not be treated as proof of licensed Douban provenance.
 - `rating`, `ratingSource`, `ratingScale`: all null for an unrated item. A score
   must always be shown with its source and scale. TMDB results use TMDB/10 only
   when the upstream reports a valid score and a positive vote count.
@@ -233,12 +260,14 @@ and type, plus fixed language/adult-filter/page parameters. There are no automat
 personalized queries, analytics, or outbound watch-history updates in this API.
 
 Remote calls have a 5-second timeout per provider, configurable through
-`CATALOG_TIMEOUT_MS` from 100 to 10000 milliseconds. Each JSON document is limited
-to 1 MiB of decoded bytes and 5000 input items, regardless of Content-Length;
-responses return at most 50 items. Local files must be regular files within the
-same size limit. Do not mount network pipes or special files. Both providers
-unavailable can take up to twice the per-provider timeout. Restrict endpoint
-access and apply ordinary reverse-proxy request/rate limits for your deployment.
+`CATALOG_TIMEOUT_MS` from 100 to 10000 milliseconds. Each catalog JSON document is
+limited to 1 MiB of decoded bytes and 5000 input items, regardless of Content-Length;
+responses return at most 50 items. Local files must be regular files within the same
+size limit. Do not mount network pipes or special files. Both providers unavailable
+can take up to twice the per-provider timeout. The `/v1/metadata` TMDB route is bounded
+to 1 MiB and 1000 results entries, and other upstream LibreTV JSON responses to 4 MiB.
+The built-in per-process rate/concurrency limits above are defense in depth; restrict
+endpoint access and keep reverse-proxy request/rate limits for your deployment.
 `TMDB_API_URL` is an operator-only override, mainly for mocks/proxies; never expose
 it to clients or point it at an untrusted service, since it receives the TMDB token.
 

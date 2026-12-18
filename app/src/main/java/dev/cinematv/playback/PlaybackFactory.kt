@@ -38,6 +38,11 @@ object PlaybackFactory {
         ).also { cache = it }
     }
 
+    /** Warm the cache/DB off the main thread before the first VOD playback. */
+    fun prewarm(context: Context) { getCache(context) }
+
+    internal fun isCacheReady(): Boolean = cache != null
+
     fun create(context: Context, cacheVod: Boolean): ExoPlayer {
         val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
         val loadControl = DefaultLoadControl.Builder()
@@ -55,7 +60,8 @@ object PlaybackFactory {
             .setSeekForwardIncrementMs(10_000L)
         if (!cacheVod) return builder.build()
         val http = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
+            // Keep same-protocol redirects, but never silently downgrade HTTPS to HTTP.
+            .setAllowCrossProtocolRedirects(false)
             .setUserAgent("CinemaTV/${BuildConfig.VERSION_NAME} (Android)")
         val source = CacheDataSource.Factory()
             .setCache(getCache(context))

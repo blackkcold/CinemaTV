@@ -19,18 +19,20 @@
 
 ## 可选目录与元数据
 
-`backend/tv-bff` 是独立部署的可选 BFF，不代理任意 URL，所有 Apple CMS 与 M3U 来源都来自运营者自己的 LibreTV 状态配置。
+`backend/tv-bff` 是独立部署的可选 BFF，不代理任意 URL；旧版 LibreTV 代理路由（`/v1/home`、`/v1/search`、`/v1/title/:id`、`/v1/live/channels`）默认关闭并返回 404，只有运营者显式设置 `BFF_LEGACY_ROUTES_ENABLED=true` 才启用兼容路由。当前客户端使用元数据与目录端点，不依赖这些旧路由。
 
 ```bash
 export LIBRETV_URL=https://your-libretv.example
 export LIBRETV_PASSWORD=your-server-password
 export BFF_ACCESS_TOKEN=$(openssl rand -hex 24)
+# 默认只监听本机回环地址；如需可信局域网访问，显式设置 BFF_HOST=0.0.0.0
+export BFF_HOST=127.0.0.1
 node server.mjs
 ```
 
-- 在 BFF 环境设置 `TMDB_READ_ACCESS_TOKEN`，再在客户端「连接服务」填写 BFF 地址与访问令牌。访问令牌至少 16 字符；只放置在可信网络或带身份认证的反向代理后，不要写进公开分发的 APK。
+- 在 BFF 环境设置 `TMDB_READ_ACCESS_TOKEN`，再在客户端「连接服务」填写 BFF 地址与访问令牌。访问令牌至少 16 字符；只放置在可信网络或带身份认证的反向代理后，不要写进公开分发的 APK。Android 客户端自动允许 HTTPS 与本机回环 HTTP；其他明文 HTTP origin 需要一次显式确认后才会发送令牌（优先使用 HTTPS）。`BFF_HOST` 默认 `127.0.0.1`；容器镜像为了端口映射会设置 `BFF_HOST=0.0.0.0`，此时必须只发布到可信网络或带认证的反向代理。
 - 元数据匹配按片名、年份与类型保守进行；歧义结果会被拒绝。只有片名、年份与类型会发送给 TMDB，播放链接不会发送给 TMDB。
-- 授权目录默认关闭，需运营者确认元数据、评分、榜单、图片与署名的使用权后，按 BFF 文档配置。客户端不会把 TMDB 或 LibreTV 评分改标为豆瓣评分。
+- 授权目录（`LICENSED_CATALOG_ENABLED=true`）与可选直接豆瓣 Top250 采集（`DOUBAN_ACQUISITION_ENABLED=true` 且需权利声明）都默认关闭；需运营者确认元数据、评分、榜单、图片与署名的使用权后，按 BFF 文档配置。客户端不会把 TMDB 或 LibreTV 评分改标为豆瓣评分。
 - 配置契约、环境变量与测试见 [TV BFF 文档](../backend/tv-bff/README.md)。
 
 ## 本机数据、隐私与推荐

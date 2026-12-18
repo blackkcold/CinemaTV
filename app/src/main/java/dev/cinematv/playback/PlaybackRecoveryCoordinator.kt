@@ -161,6 +161,9 @@ class PlaybackRecoveryCoordinator(
                 if (isAccessRestricted(error)) throw StopRecoveryException(
                     "来源搜索要求授权或访问受限，已停止自动查找。可返回详情手动选择。"
                 )
+                if (error is LibreTvProtocolException) return@withTimeoutOrNull PlaybackRecoveryResult.Stopped(
+                    "来源返回的详情格式无法确认，请手动选择片源。"
+                )
                 PlaybackAlternativeResolution(emptyList(), emptyList())
             }
             coroutineContext.ensureActive()

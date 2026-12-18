@@ -10,6 +10,11 @@ async function serve(handler) {
   return { server, base: 'http://127.0.0.1:' + server.address().port };
 }
 
+function json(res, code, payload) {
+  res.writeHead(code, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(payload));
+}
+
 test('authenticated optional metadata lookup supplies correct matched backdrop', async t => {
   const tmdb = await serve((req, res) => {
     assert.match(req.url, /search\/movie/);
@@ -48,4 +53,48 @@ test('authenticated optional metadata lookup supplies correct matched backdrop',
   assert.equal((await ambiguous.json()).status, 'unmatched');
   const malformed = await fetch(base + '/v1/metadata?title=Sample&year=2o25', { headers });
   assert.equal(malformed.status, 400);
+});
+
+test('oversized, excessive-result and non-OK metadata responses fail closed with bounded generic 502', { timeout: 5000 }, async t => {
+  let mode = 'oversized';
+  const tmdb = await serve((req, res) => {
+    if (mode === 'oversized') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ results: [{
+        id: 1, title: 'Oversized Sample', release_date: '2025-01-01',
+        overview: 'a'.repeat(1024 * 1024 + 1024)
+      }] }));
+      return;
+    }
+    if (mode === 'many') {
+      json(res, 200, { results: Array.from({ length: 1001 }, (_, index) => ({
+        id: index + 1, title: 'Many Sample', release_date: '2025-01-01'
+      })) });
+      return;
+    }
+    res.writeHead(500, { 'content-type': 'application/json' });
+    res.write('{');
+  });
+  t.after(() => { tmdb.server.closeAllConnections(); tmdb.server.close(); });
+
+  process.env.LIBRETV_URL = 'http://127.0.0.1:8788';
+  process.env.BFF_ACCESS_TOKEN = 'metadata-test-long-bearer-key';
+  process.env.TMDB_READ_ACCESS_TOKEN = 'mocked-tmdb-access-token';
+  process.env.TMDB_API_URL = tmdb.base;
+  delete process.env.BFF_RATE_LIMIT_MAX;
+  delete process.env.BFF_MAX_IN_FLIGHT;
+  const { createApp } = await import('./server.mjs?metadataOversized');
+  const api = createApp();
+  api.listen(0, '127.0.0.1');
+  await once(api, 'listening');
+  t.after(() => { api.closeAllConnections(); api.close(); });
+  const base = 'http://127.0.0.1:' + api.address().port;
+  const headers = { Authorization: 'Bearer metadata-test-long-bearer-key' };
+
+  for (const [nextMode, title] of [['oversized', 'Oversized Sample'], ['many', 'Many Sample'], ['error', 'Error Sample']]) {
+    mode = nextMode;
+    const response = await fetch(base + '/v1/metadata?title=' + encodeURIComponent(title) + '&year=2025&type=movie', { headers });
+    assert.equal(response.status, 502, nextMode);
+    assert.deepEqual(await response.json(), { error: 'Upstream service unavailable' });
+  }
 });

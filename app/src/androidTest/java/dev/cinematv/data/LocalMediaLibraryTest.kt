@@ -343,4 +343,104 @@ class LocalMediaLibraryTest {
             catalogLicenseExpiresAt = 8_000_000L)
         assertEquals(item, MediaItemCodec.decode(MediaItemCodec.encode(item)))
     }
+
+
+    @Test fun urlRotationOfSingleMovieMigratesCheckpointAndEntry() = runBlocking {
+        val movie = MediaItem("movie-rot", "Movie", source = TvSource("s", "Source", "https://example.test"),
+            episodes = listOf("https://cdn.test/play?token=old"), isTv = false, mediaTypeKnown = true)
+        val store = library()
+        store.initialize()
+        store.cacheItem(movie)
+        store.saveProgress(movie, 1500, 0, 6000, eventAtMs = 100_000)
+        val rotated = movie.copy(episodes = listOf("https://cdn.test/play?token=new"))
+        store.cacheItem(rotated)
+        assertEquals(1500L, store.snapshot.progress(rotated, 0)?.positionMs)
+        assertEquals(0, store.snapshot.history().single { it.id == movie.id }.lastEpisode)
+        assertTrue(store.snapshot.quarantinedProgress.none {
+            it.progress.sourceMappingId == MediaDomainMapper.entryId(movie)
+        })
+    }
+
+    @Test fun startupReconcilesQuarantinedUrlOnlyCheckpointWithEvidence() = runBlocking {
+        val movie = MediaItem("movie-recover", "Movie", source = TvSource("s", "Source", "https://example.test"),
+            episodes = listOf("https://cdn.test/play?token=old"), isTv = false, mediaTypeKnown = true)
+        val store = library()
+        store.initialize()
+        store.cacheItem(movie)
+        store.saveProgress(movie, 2600, 0, 9000, eventAtMs = 100_000)
+        val rotated = movie.copy(episodes = listOf("https://cdn.test/v2/play?token=new"))
+        withContext(Dispatchers.IO) {
+            val graph = MediaDomainMapper.map(rotated)
+            db.libraryDao().upsertSource(dev.cinematv.data.library.SourceMappingEntity(
+                graph.source.id, graph.source.workId, graph.source.sourceId, graph.source.sourceName,
+                graph.source.sourceUrl, graph.source.providerItemId, MediaItemCodec.encode(rotated)))
+        }
+        db.close()
+        openDatabase()
+        val reopened = library()
+        reopened.initialize()
+        assertEquals(2600L, reopened.snapshot.progress(rotated, 0)?.positionMs)
+        assertTrue(reopened.snapshot.quarantinedProgress.isEmpty())
+    }
+
+    @Test fun olderEpisodeEventCannotRewindHistoryOrReplaceNewerSameEpisodePosition() = runBlocking {
+        val named = first.copy(episodeNames = listOf("Pilot", "Return"))
+        val store = library()
+        store.initialize()
+        store.cacheItem(named)
+        store.saveProgress(named, 5000, 1, 9000, eventAtMs = 200)
+        store.saveProgress(named, 1111, 0, 9000, eventAtMs = 100)
+        val history = store.snapshot.history().single { it.id == named.id }
+        assertEquals(1, history.lastEpisode)
+        assertEquals(5000L, history.positionMs)
+        store.saveProgress(named, 6000, 1, 9000, eventAtMs = 210)
+        store.saveProgress(named, 100, 1, 0, eventAtMs = 150)
+        assertEquals(6000L, store.snapshot.progress(named, 1)?.positionMs)
+    }
+
+    @Test fun progressCapturedBeforeHistoryClearCannotResurrectHistory() = runBlocking {
+        val named = first.copy(episodeNames = listOf("Pilot", "Return"))
+        val store = library()
+        store.initialize()
+        store.cacheItem(named)
+        store.saveProgress(named, 3000, 1, 9000, eventAtMs = 300)
+        store.clearHistory(clearedAtMs = 400)
+        store.saveProgress(named, 4000, 1, 9000, eventAtMs = 350)
+        assertTrue(store.snapshot.history().isEmpty())
+        assertNull(store.snapshot.progress(named, 1))
+        store.saveProgress(named, 5000, 1, 9000, eventAtMs = 500)
+        assertEquals(5000L, store.snapshot.progress(named, 1)?.positionMs)
+        assertEquals(5000L, store.snapshot.history().single { it.id == named.id }.positionMs)
+    }
+
+
+    @Test fun metadataOnlyRefreshPreservesHistoryEpisodeAndPosition() = runBlocking {
+        val named = first.copy(episodeNames = listOf("Pilot", "Return"))
+        val store = library()
+        store.initialize()
+        store.cacheItem(named)
+        store.saveProgress(named, 1500, 1, 9000, eventAtMs = 100_000)
+        val metadataOnly = named.copy(description = "Refreshed metadata", episodes = emptyList(),
+            episodeNames = emptyList(), playlistKnown = false)
+        store.cacheItem(metadataOnly)
+        val history = store.snapshot.history().single { it.id == named.id }
+        assertEquals(1, history.lastEpisode)
+        assertEquals(1500L, history.positionMs)
+        assertEquals(9000L, history.durationMs)
+        assertEquals("Refreshed metadata", history.description)
+    }
+
+    @Test fun metadataOnlyRefreshAfterUnknownMediaTypeKeepsUrlOnlyHistory() = runBlocking {
+        val unknown = first.copy(episodeNames = emptyList(), mediaTypeKnown = false)
+        val store = library()
+        store.initialize()
+        store.cacheItem(unknown)
+        store.saveProgress(unknown, 2600, 1, 8000, eventAtMs = 100_000)
+        val knownMetadataOnly = unknown.copy(title = "Known series", mediaTypeKnown = true, episodes = emptyList())
+        store.cacheItem(knownMetadataOnly)
+        val history = store.snapshot.history().single { it.id == unknown.id }
+        assertEquals(1, history.lastEpisode)
+        assertEquals(2600L, history.positionMs)
+    }
+
 }

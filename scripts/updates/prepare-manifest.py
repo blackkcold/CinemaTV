@@ -2,6 +2,7 @@
 """Prepare public metadata from a signed APK. Does not read keys, sign, upload or publish."""
 import argparse
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -11,9 +12,32 @@ import xml.etree.ElementTree as ET
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 MAX_BYTES = 256 * 1024 * 1024
+ROOT = Path(__file__).resolve().parents[2]
+IDENTITY_PATH = ROOT / "release" / "signing-identity.json"
+LEDGER_PATH = ROOT / "release" / "version-ledger.json"
 
 
-def prepare(apk, channel, url, fingerprint, notes, now, apksigner, apkanalyzer):
+def _load_version_ledger():
+    path = Path(__file__).resolve().with_name("version-ledger.py")
+    spec = importlib.util.spec_from_file_location("version_ledger", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def resolve_fingerprint(explicit=None, identity_path=IDENTITY_PATH):
+    identity = json.loads(Path(identity_path).read_text(encoding="utf-8"))
+    if identity.get("schema") != 1 or identity.get("applicationId") != "dev.cinematv":
+        raise ValueError("Invalid release signing identity metadata")
+    expected = identity.get("certificateSha256", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise ValueError("Expected public certificate SHA-256 fingerprint, lowercase without colons")
+    if explicit is not None and explicit != expected:
+        raise ValueError("Explicit certificate fingerprint differs from release/signing-identity.json")
+    return expected
+
+
+def prepare(apk, channel, url, fingerprint, notes, now, apksigner, apkanalyzer, ledger=None):
     if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
         raise ValueError("Expected public certificate SHA-256 fingerprint, lowercase without colons")
     if channel not in ("stable", "dev"):
@@ -39,6 +63,10 @@ def prepare(apk, channel, url, fingerprint, notes, now, apksigner, apkanalyzer):
                 if entry.get(ANDROID + "name") == "dev.cinematv.UPDATE_CHANNEL"]
     if channels != [channel]:
         raise ValueError("APK channel does not match selected channel")
+    private_build = [entry.get(ANDROID + "value") for entry in app.findall("meta-data")
+                     if entry.get(ANDROID + "name") == "dev.cinematv.PRIVATE_BUILD"]
+    if private_build != ["false"]:
+        raise ValueError("Private builds must not enter update feeds")
     version = int(manifest.get(ANDROID + "versionCode", "0"))
     name = manifest.get(ANDROID + "versionName", "")
     minimum = int(sdk.get(ANDROID + "minSdkVersion", "0"))
@@ -46,6 +74,9 @@ def prepare(apk, channel, url, fingerprint, notes, now, apksigner, apkanalyzer):
         raise ValueError("Invalid version or minimum SDK")
     if channel == "stable" and not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", name):
         raise ValueError("Stable feeds require a non-prerelease version name")
+    if ledger is None:
+        ledger = _load_version_ledger().load(LEDGER_PATH)
+    _load_version_ledger().validate_release(ledger, version, name, channel)
     with apk.open("rb") as source:
         digest = hashlib.sha256(source.read()).hexdigest()
     return dict(schema=1, channel=channel, versionCode=version, versionName=name,
@@ -59,14 +90,19 @@ def main():
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--channel", choices=("stable", "dev"), required=True)
     parser.add_argument("--url", required=True)
-    parser.add_argument("--certificate-sha256", required=True)
+    parser.add_argument("--certificate-sha256", default=None,
+                        help="Optional explicit fingerprint; must match release/signing-identity.json")
+    parser.add_argument("--ledger", type=Path, default=LEDGER_PATH)
     parser.add_argument("--notes", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--apksigner", required=True)
     parser.add_argument("--apkanalyzer", required=True)
     args = parser.parse_args()
-    result = prepare(args.apk, args.channel, args.url, args.certificate_sha256,
-                     args.notes.read_text(encoding="utf-8"), int(time.time()), args.apksigner, args.apkanalyzer)
+    fingerprint = resolve_fingerprint(args.certificate_sha256)
+    ledger = _load_version_ledger().load(args.ledger)
+    result = prepare(args.apk, args.channel, args.url, fingerprint,
+                     args.notes.read_text(encoding="utf-8"), int(time.time()), args.apksigner, args.apkanalyzer,
+                     ledger=ledger)
     args.output.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("Public unsigned payload prepared; review, sign outside GitHub, then validate before publishing.")
 

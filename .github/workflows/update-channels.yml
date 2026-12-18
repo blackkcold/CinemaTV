@@ -1,13 +1,17 @@
 name: Update channel safety
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  push:
+    branches: [main, dev-compose]
     paths:
       - 'app/src/**/update/**'
       - 'app/src/androidTest/**/UpdateSettingsUiTest.kt'
       - 'app/src/updateAcceptance/**'
       - 'app/src/main/AndroidManifest.xml'
       - 'app/build.gradle.kts'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
       - 'app/src/main/res/**'
       - 'scripts/updates/**'
       - 'scripts/tests/test_update_channels.py'
@@ -16,7 +20,35 @@ on:
       - 'scripts/tests/test_release_docs.py'
       - 'scripts/tests/test_docs_only_change.py'
       - 'scripts/tests/test_pr_workflow_gating.py'
+      - 'scripts/tests/test_version_ledger.py'
       - 'release/signing-identity.json'
+      - 'release/version-ledger.json'
+      - 'docs/UPDATE_CHANNELS.md'
+      - '.github/workflows/update-channels.yml'
+      - '.github/workflows/release.yml'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'app/src/**/update/**'
+      - 'app/src/androidTest/**/UpdateSettingsUiTest.kt'
+      - 'app/src/updateAcceptance/**'
+      - 'app/src/main/AndroidManifest.xml'
+      - 'app/build.gradle.kts'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'app/src/main/res/**'
+      - 'scripts/updates/**'
+      - 'scripts/tests/test_update_channels.py'
+      - 'scripts/tests/test_update_pipeline.py'
+      - 'scripts/tests/test_unsigned_candidates.py'
+      - 'scripts/tests/test_release_docs.py'
+      - 'scripts/tests/test_docs_only_change.py'
+      - 'scripts/tests/test_pr_workflow_gating.py'
+      - 'scripts/tests/test_version_ledger.py'
+      - 'release/signing-identity.json'
+      - 'release/version-ledger.json'
       - 'docs/UPDATE_CHANNELS.md'
       - '.github/workflows/update-channels.yml'
       - '.github/workflows/release.yml'
@@ -111,6 +143,7 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_unsigned_candidates.py' -v
           python3 -m unittest discover -s scripts/tests -p 'test_docs_only_change.py' -v
           python3 -m unittest discover -s scripts/tests -p 'test_pr_workflow_gating.py' -v
+          python3 -m unittest discover -s scripts/tests -p 'test_version_ledger.py' -v
   safety:
     needs: scope
     if: needs.scope.outputs.full == 'true' && needs.scope.outputs.candidate_only == ''

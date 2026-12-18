@@ -27,8 +27,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.tv.components.CinemaGlassSurface
+import dev.cinematv.ui.tv.design.LocalTvEffects
+import dev.cinematv.ui.tv.focus.awaitFocus
 import dev.cinematv.ui.tv.focus.trackTvContentFocus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import dev.cinematv.data.recommendation.recommendationLicenseFiles
@@ -41,6 +44,8 @@ fun RecommendationLicensesDialog(tv: Boolean, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val close = remember { FocusRequester() }
     val licenseScroll = rememberScrollState()
+    val reducedMotion = LocalTvEffects.current.reducedMotion
+    var scrollJob by remember { mutableStateOf<Job?>(null) }
     var notice by remember { mutableStateOf("") }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) scope.launch {
@@ -75,17 +80,27 @@ fun RecommendationLicensesDialog(tv: Boolean, onDismiss: () -> Unit) {
                             if (!tv || event.type != KeyEventType.KeyDown) false
                             else when {
                                 event.key == Key.DirectionDown && licenseScroll.canScrollForward -> {
-                                    scope.launch { licenseScroll.animateScrollBy(240f) }; true
+                                    scrollJob?.cancel()
+                                    scrollJob = scope.launch {
+                                        if (reducedMotion) licenseScroll.scrollTo((licenseScroll.value + 240f).toInt())
+                                        else licenseScroll.animateScrollBy(240f)
+                                    }
+                                    true
                                 }
                                 event.key == Key.DirectionUp && licenseScroll.canScrollBackward -> {
-                                    scope.launch { licenseScroll.animateScrollBy(-240f) }; true
+                                    scrollJob?.cancel()
+                                    scrollJob = scope.launch {
+                                        if (reducedMotion) licenseScroll.scrollTo((licenseScroll.value - 240f).toInt())
+                                        else licenseScroll.animateScrollBy(-240f)
+                                    }
+                                    true
                                 }
                                 else -> false
                             }
                         }.trackTvContentFocus().focusable(tv))
             }
         }
-        if (tv) LaunchedEffect(Unit) { withFrameNanos { }; close.requestFocus() }
+        if (tv) LaunchedEffect(Unit) { awaitFocus(close) }
     }
 }
 

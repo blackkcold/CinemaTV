@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -146,7 +147,9 @@ fun RestorePageFocus(model: CinemaViewModel, ready: Boolean = true) {
 fun rememberTvListState(model: CinemaViewModel, region: String): LazyListState {
     val route = model.focusRoute
     val saved = remember(route, region) { model.focusCoordinator.scroll(route, region) }
-    val state = rememberLazyListState(saved.index, saved.offset)
+    val state = rememberSaveable(route, region, saver = LazyListState.Saver) {
+        LazyListState(saved.index, saved.offset)
+    }
     DisposableEffect(route, region, state) {
         onDispose {
             model.focusCoordinator.saveScroll(route, region, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)

@@ -19,9 +19,7 @@ class DocsOnlyChangeTest(unittest.TestCase):
             ["README.md", "AGENTS.md"],
             ["design/ui/goldens/tv1080/11-settings.png"],
             ["docs/a.md", "design/ui/goldens/tv4k/manifest.json"],
-            ["scripts/tests/test_release_docs.py"],
-            ["scripts/tests/test_readme_assets.py"],
-            ["README.md", "docs/images/tv-home.png", "scripts/tests/test_readme_assets.py"],
+            ["README.md", "docs/images/tv-home.png"],
         ):
             with self.subTest(paths=paths):
                 self.assertTrue(docs.is_docs_only(paths))
@@ -30,7 +28,12 @@ class DocsOnlyChangeTest(unittest.TestCase):
         for paths in (
             ["app/src/main/java/dev/cinematv/MainActivity.kt"],
             ["docs/a.md", "scripts/qa-device-matrix.py"],
+            ["scripts/tests/test_release_docs.py"],
+            ["scripts/tests/test_readme_assets.py"],
             ["scripts/tests/test_release_docs.py", ".github/workflows/android.yml"],
+            ["app/src/main/assets/README.md"],
+            ["scripts/README.md"],
+            ["backend/README.md"],
             [".github/workflows/android.yml"],
             ["gradle/wrapper/gradle-wrapper.properties"],
             [],

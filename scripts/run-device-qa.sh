@@ -152,6 +152,11 @@ elif [ "${CINEMA_TARGET:-}" = "tv1080" ]; then
   CINEMA_INSTRUMENTATION_BUDGET=22m
   CINEMA_TRACE_BUDGET=39m
   CINEMA_HEARTBEAT_BUDGET=41m
+elif [ "${CINEMA_TARGET:-}" = "reliability" ]; then
+  # Dispatch-only heavy lane: two 20-round playback loops plus late-response recovery.
+  CINEMA_INSTRUMENTATION_BUDGET=40m
+  CINEMA_TRACE_BUDGET=42m
+  CINEMA_HEARTBEAT_BUDGET=44m
 fi
 
 # Keep main's continuously captured trace, with a finite lifetime and cleanup.
@@ -200,18 +205,17 @@ if [[ "$3" == *OfficialLibreTvPlaybackAcceptanceTest* ]]; then
     python3 scripts/libretv-contracts/run_android_test.py || CINEMA_OFFICIAL_STATUS=$?
 fi
 CINEMA_RESULTS_STATUS=0
-if [ -d app/build/outputs/androidTest-results/connected ]; then
-  CINEMA_RESULT_ARGS=(--results app/build/outputs/androidTest-results/connected)
-  if [ "${CINEMA_TARGET:-}" = "tvNative" ]; then
-    CINEMA_RESULT_ARGS+=(--require-executed TvLaunchSmokeTest,MainActivityPathSmokeTest --forbid-skipped --require-tv)
-    CINEMA_RESULT_ARGS+=(--characteristics "$(qa_adb shell getprop ro.build.characteristics | tr -d '\r')")
-    # The API33 Google TV image reports `emulator` in ro.build.characteristics and declares
-    # its television identity through these features instead; pass both sources.
-    CINEMA_RESULT_ARGS+=(--features "$(qa_adb shell pm list features 2>/dev/null | grep -E '^feature:(android\.hardware\.type\.television|android\.software\.leanback_only)$' | paste -sd, - | tr -d '\r')")
-  fi
-  run_stage results-audit timeout --kill-after=5s 30s python3 scripts/qa-results-audit.py \
-    "${CINEMA_RESULT_ARGS[@]}" || CINEMA_RESULTS_STATUS=$?
+CINEMA_RESULT_ARGS=(--results app/build/outputs/androidTest-results/connected
+  --forbid-skipped --require-executed "$CINEMA_CLASSES")
+if [ "${CINEMA_TARGET:-}" = "tvNative" ]; then
+  CINEMA_RESULT_ARGS+=(--require-tv)
+  CINEMA_RESULT_ARGS+=(--characteristics "$(qa_adb shell getprop ro.build.characteristics | tr -d '\r')")
+  # The API33 Google TV image reports `emulator` in ro.build.characteristics and declares
+  # its television identity through these features instead; pass both sources.
+  CINEMA_RESULT_ARGS+=(--features "$(qa_adb shell pm list features 2>/dev/null | grep -E '^feature:(android\.hardware\.type\.television|android\.software\.leanback_only)$' | paste -sd, - | tr -d '\r')")
 fi
+run_stage results-audit timeout --kill-after=5s 30s python3 scripts/qa-results-audit.py \
+  "${CINEMA_RESULT_ARGS[@]}" || CINEMA_RESULTS_STATUS=$?
 CINEMA_EXPORT_STATUS=0
 run_stage evidence-export timeout --kill-after=5s 30s python3 scripts/merge-ui-evidence.py \
   --source app/build/outputs/connected_android_test_additional_output \

@@ -59,6 +59,7 @@ import java.util.concurrent.atomic.AtomicLong
 import dev.cinematv.ui.tv.components.CinemaGlassSurface
 import dev.cinematv.ui.tv.components.TvProgressBar
 import dev.cinematv.ui.tv.design.LocalTvLayout
+import dev.cinematv.ui.tv.focus.awaitFocus
 import dev.cinematv.ui.tv.focus.trackTvContentFocus
 import dev.cinematv.ui.shared.RemoteBackPress
 import dev.cinematv.Page
@@ -84,8 +85,8 @@ internal fun playerBackStep(
     exitArmed: Boolean,
 ): PlayerBackStep =
     when {
-        panelOpen -> PlayerBackStep.CLOSE_PANEL
         hasError -> PlayerBackStep.EXIT
+        panelOpen -> PlayerBackStep.CLOSE_PANEL
         !controlsVisible -> PlayerBackStep.SHOW_CONTROLS
         exitArmed -> PlayerBackStep.EXIT
         else -> PlayerBackStep.HIDE_CONTROLS
@@ -145,12 +146,15 @@ fun TvPlayerPage(model: CinemaViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val session = model.playbackSession
     if (session == null) {
+        val backFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { awaitFocus(backFocus) { model.playbackSession == null } }
         Box(Modifier.fillMaxSize().background(Color.Black).testTag("tv-page-player"), contentAlignment = Alignment.Center) {
             TvErrorState(
                 title = "播放会话未就绪",
                 detail = "请返回详情页重新选择剧集",
                 retryLabel = "返回",
                 onRetry = { model.back() },
+                retryModifier = Modifier.focusRequester(backFocus),
             )
         }
         return
@@ -209,6 +213,12 @@ fun TvPlayerPage(model: CinemaViewModel) {
             model.savePlaybackPosition(positionForRecovery, episodeAtCreation, player.duration.coerceAtLeast(0L), session)
         model.recoverPlayback(copy, positionForRecovery, session, failure = failure,
             durationMs = player.duration.coerceAtLeast(0L))
+        // The error overlay sits above the player controls and owns focus; clear any
+        // panel state so Back follows the error rule instead of closing an invisible panel.
+        panel = null
+        returnFocus = playFocus
+        exitArmed = false
+        controlsVisible = true
         player.pause()
         player.stop()
     }
@@ -231,17 +241,14 @@ fun TvPlayerPage(model: CinemaViewModel) {
         // would still act on the covered play button. It is composed in the same frame as the
         // error state, so retry briefly until its actionable target is attached. Stop as soon
         // as focus is accepted; a later key press then owns focus normally.
-        if (error.isNotBlank()) {
+        if (error.isNotBlank() || model.failoverBusy) {
             val target = when {
                 model.failoverBusy -> errorSourceFocus
                 model.playbackRecovery.candidates.isNotEmpty() -> recoveryFirstFocus
                 else -> retryFocus
             }
-            repeat(6) {
-                if (runCatching { target.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
-                withFrameNanos { }
-            }
-        } else if (!model.failoverBusy) runCatching { playFocus.requestFocus() }
+            awaitFocus(target) { error.isNotBlank() || model.failoverBusy }
+        }
     }
     val openPanel: (PlayerPanel, FocusRequester) -> Unit = { next, trigger ->
         controlsVisible = true
@@ -345,7 +352,7 @@ fun TvPlayerPage(model: CinemaViewModel) {
             delay(1000)
         }
     }
-    LaunchedEffect(session) { rootFocus.requestFocus() }
+    LaunchedEffect(session) { awaitFocus(rootFocus) }
     LaunchedEffect(controlsVisible, panel, interaction, isPlaying) {
         if (controlsVisible && panel == null && isPlaying) {
             delay(6500)
@@ -358,18 +365,23 @@ fun TvPlayerPage(model: CinemaViewModel) {
             exitArmed = false
         }
     }
-    LaunchedEffect(controlsVisible, panel) {
+    LaunchedEffect(controlsVisible, panel, error.isNotBlank(), model.failoverBusy) {
+        if (error.isNotBlank() || model.failoverBusy) return@LaunchedEffect
         when {
-            panel == PlayerPanel.EPISODES -> runCatching { activeEpisodeFocus.requestFocus() }
-            panel != null -> runCatching { panelFocus.requestFocus() }
-            !controlsVisible -> rootFocus.requestFocus()
-            else -> runCatching { returnFocus.requestFocus() }
+            panel == PlayerPanel.EPISODES ->
+                awaitFocus(activeEpisodeFocus) { error.isBlank() && !model.failoverBusy && panel == PlayerPanel.EPISODES }
+            panel != null ->
+                awaitFocus(panelFocus) { error.isBlank() && !model.failoverBusy && panel != null }
+            !controlsVisible -> awaitFocus(rootFocus) { error.isBlank() && !model.failoverBusy && !controlsVisible }
+            else -> awaitFocus(returnFocus) { error.isBlank() && !model.failoverBusy && controlsVisible && panel == null }
         }
     }
     LaunchedEffect(panel, episodeAtCreation) {
-        if (panel == PlayerPanel.EPISODES) {
+        if (panel == PlayerPanel.EPISODES && error.isBlank() && !model.failoverBusy) {
             withFrameNanos { }
-            runCatching { activeEpisodeFocus.requestFocus() }
+            awaitFocus(activeEpisodeFocus) {
+                error.isBlank() && !model.failoverBusy && panel == PlayerPanel.EPISODES
+            }
         }
     }
 

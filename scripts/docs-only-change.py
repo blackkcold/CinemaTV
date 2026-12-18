@@ -10,10 +10,7 @@ import sys
 
 DOC_PREFIXES = ("docs/", "design/ui/goldens/")
 DOC_SUFFIXES = (".md",)
-DOC_CONTRACT_TESTS = frozenset({
-    "scripts/tests/test_release_docs.py",
-    "scripts/tests/test_readme_assets.py",
-})
+NON_DOC_ROOTS = ("app/", "backdrop/", "scripts/", "backend/", ".github/")
 UPDATE_CHANNEL_TRIGGERS = frozenset({
     "docs/UPDATE_CHANNELS.md",
     "scripts/tests/test_release_docs.py",
@@ -36,7 +33,8 @@ def is_docs_only(paths):
     if not changed:
         return False
     return all(
-        path.startswith(DOC_PREFIXES) or path.endswith(DOC_SUFFIXES) or path in DOC_CONTRACT_TESTS
+        path.startswith(DOC_PREFIXES)
+        or (path.endswith(DOC_SUFFIXES) and not path.startswith(NON_DOC_ROOTS))
         for path in changed
     )
 

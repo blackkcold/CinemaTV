@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import dev.cinematv.diagnostics.DiagnosticLevel
 import dev.cinematv.diagnostics.DiagnosticLog
 import dev.cinematv.diagnostics.DiagnosticWriter
+import dev.cinematv.ui.tv.focus.awaitFocus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -70,11 +71,7 @@ fun DiagnosticsSection(tv: Boolean) {
         if (open) {
             while (open) { refresh(); delay(2_000) }
         } else if (wasOpen) {
-            withFrameNanos { }
-            if (runCatching { entry.requestFocus() }.isFailure) {
-                withFrameNanos { }
-                runCatching { entry.requestFocus() }
-            }
+            awaitFocus(entry) { !open }
         }
     }
 
@@ -128,7 +125,7 @@ fun DiagnosticsSection(tv: Boolean) {
                     DiagnosticButton(tv, enabled = stats.files > 0, onClick = {
                         scope.launch {
                             val file = withContext(Dispatchers.IO + NonCancellable) {
-                                DiagnosticLog.export(context)
+                                DiagnosticLog.export(context, external = tv)
                             }
                             exportPath = file?.absolutePath
                             status = if (file != null) "已导出：${file.absolutePath}" else "导出失败，请重试"
@@ -150,7 +147,8 @@ fun DiagnosticsSection(tv: Boolean) {
                 if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.testTag("diagnostics-export-status")
                         .semantics { liveRegion = LiveRegionMode.Polite })
-                Text("导出目录：Android/data/${context.packageName}/files/diagnostics",
+                Text(if (tv) "导出目录：Android/data/${context.packageName}/files/diagnostics"
+                    else "导出文件保存在应用私有目录，可通过上方分享导出",
                     style = MaterialTheme.typography.bodySmall)
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -203,10 +201,7 @@ fun DiagnosticsSection(tv: Boolean) {
 
 /** A dialog-content effect runs inside the new window, which is what makes a focus request stick. */
 private suspend fun focusAfterDialogAttaches(requester: FocusRequester) {
-    for (attempt in 0 until 4) {
-        withFrameNanos { }
-        if (runCatching { requester.requestFocus() }.isSuccess) return
-    }
+    awaitFocus(requester, maxFrames = 4)
 }
 
 private fun summaryText(enabled: Boolean, level: DiagnosticLevel,

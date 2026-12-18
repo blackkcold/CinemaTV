@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -22,6 +21,7 @@ import dev.cinematv.ui.tv.design.TvGlassRole
 import dev.cinematv.ui.tv.design.TvSpace
 import dev.cinematv.ui.tv.design.TvText
 import dev.cinematv.ui.tv.design.TvType
+import dev.cinematv.ui.tv.focus.awaitFocus
 
 /**
  * A dialog never samples the page scene. Compose's dialog window is another owner,
@@ -65,12 +65,7 @@ fun TvConfirmDialog(
         // across frames; the old one-shot request was swallowed by runCatching, which left a
         // slow device focused on the page behind instead of the safe action.
         LaunchedEffect(cancelFocus) {
-            var attempts = 0
-            while (attempts < 6) {
-                if (runCatching { cancelFocus.requestFocus() }.isSuccess) break
-                withFrameNanos { }
-                attempts++
-            }
+            awaitFocus(cancelFocus)
         }
         TvText(title, style = TvType.h2, color = TvColors.Text)
         TvText(message, style = TvType.body, color = TvColors.Secondary)

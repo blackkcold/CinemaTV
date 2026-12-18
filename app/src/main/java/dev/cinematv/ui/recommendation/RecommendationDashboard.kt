@@ -22,6 +22,7 @@ import dev.cinematv.data.recommendation.LocalRecommendationWeights
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.shared.presentationKey
 import dev.cinematv.ui.tv.components.CinemaGlassSurface
+import dev.cinematv.ui.tv.focus.awaitFocus
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -124,11 +125,11 @@ fun RecommendationDashboardDialog(
                 }
             }
         }
-        if (tv) LaunchedEffect(Unit) { withFrameNanos { }; close.requestFocus() }
+        if (tv) LaunchedEffect(Unit) { awaitFocus(close) }
     }
     if (showLicenses) RecommendationLicensesDialog(tv) {
         showLicenses = false
-        if (tv) scope.launch { withFrameNanos { }; licensesOpener.requestFocus() }
+        if (tv) scope.launch { awaitFocus(licensesOpener) { !showLicenses } }
     }
 }
 

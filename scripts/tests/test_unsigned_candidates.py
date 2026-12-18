@@ -29,6 +29,7 @@ class UnsignedCandidateTest(unittest.TestCase):
             'backdrop/src/main/keep.txt': 'accepted backdrop source\n',
             'app/build.gradle.kts': 'synthetic build configuration\n',
             'release/signing-identity.json': json.dumps({'applicationId': 'dev.cinematv', 'certificateSha256': 'a' * 64}) + '\n',
+            'release/version-ledger.json': (ROOT / 'release/version-ledger.json').read_text(),
         }.items():
             target = self.repo / path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -128,10 +129,10 @@ print((pathlib.Path(os.environ['ANDROID_HOME']) / 'manifest.xml').read_text())
             self.assertIn(expected, build_args)
 
     def test_default_stable_candidate_uses_the_next_global_code(self):
-        self.check_candidate([], 'stable', 26, '0.12.0', 'candidate')
+        self.check_candidate([], 'stable', 28, '0.12.1', 'candidate')
 
     def test_explicit_stable_reservation(self):
-        self.check_candidate(['stable'], 'stable', 26, '0.12.0', 'candidate')
+        self.check_candidate(['stable'], 'stable', 28, '0.12.1', 'candidate')
 
     def test_legacy_dev_safety_fixture_keeps_its_non_release_metadata(self):
         self.check_candidate(['dev'], 'dev', 20, '0.11.0-dev.1', 'candidate-dev')

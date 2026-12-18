@@ -130,28 +130,43 @@ fun SearchScreen(model: CinemaViewModel) {
         navigationOwner?.update(false)
         focusJob?.cancel()
         focusJob = scope.launch {
+            val owner = navigationOwner
+            val contentEpoch = owner?.contentAcquisition
+            fun contentTookOver(): Boolean =
+                pageHasFocus || (owner != null && contentEpoch != null && owner.contentAcquisition != contentEpoch)
             var attempts = 0
             // The removed summary leaves the page briefly unfocused. Only a target taken
             // after that gap is a newer user choice; the stale focus of a disappearing
             // node must not make us give up on the navigation.
-            var pageWentEmpty = false
+            var sawEmptyGap = false
             while (attempts < 12) {
                 withFrameNanos { }
                 if (chrome.browsing || filterOpen || route != model.focusRoute) return@launch
+                if (!pageHasFocus) sawEmptyGap = true
+                // Content took focus after the empty gap (for example the user pressed
+                // Down): check before requesting navigation so we never steal that choice.
+                if (sawEmptyGap && contentTookOver()) return@launch
                 if (navigationOwner?.available == true) {
+                    // Do not request navigation while the old summary still reports focus;
+                    // wait for the gap or an actually empty page first.
+                    if (pageHasFocus && !sawEmptyGap) {
+                        attempts++
+                        continue
+                    }
+                    if (contentTookOver()) return@launch
                     runCatching { navigation.requestFocus() }
                     withFrameNanos { }
                     if (navigationOwner.hasFocus) return@launch
-                    if (!pageHasFocus) pageWentEmpty = true
-                    // Content took focus after the empty gap (for example the user pressed
-                    // Down): keeping the retry would steal that choice.
-                    else if (pageWentEmpty) return@launch
+                    if (!pageHasFocus) sawEmptyGap = true
+                    if (sawEmptyGap && contentTookOver()) return@launch
                 }
                 attempts++
             }
             // The navigation never became available: keep the page reachable instead of
             // leaving an empty focus tree, but never over a target the user just chose.
-            if (!chrome.browsing && !filterOpen && route == model.focusRoute && !pageHasFocus) {
+            if (!chrome.browsing && !filterOpen && route == model.focusRoute &&
+                !pageHasFocus &&
+                (owner == null || contentEpoch == null || owner.contentAcquisition == contentEpoch)) {
                 runCatching { entry.requestFocus() }
             }
         }

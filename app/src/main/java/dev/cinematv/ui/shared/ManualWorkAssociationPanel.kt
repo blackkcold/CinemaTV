@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.mobile.MobileGlassOutlinedButton
 import dev.cinematv.ui.tv.design.TvColors
+import dev.cinematv.ui.tv.focus.awaitFocus
 import dev.cinematv.ui.tv.focus.rememberFocusTarget
 import dev.cinematv.ui.typography.CinemaText as Text
 
@@ -38,7 +39,9 @@ fun ManualWorkAssociationPanel(model: CinemaViewModel, tv: Boolean) {
     val opener = remember(sourceId) { FocusRequester() }
     val overlay = model.workAssociations
     LaunchedEffect(editing) {
-        if (tv && !editing && opened) { withFrameNanos { }; runCatching { opener.requestFocus() } }
+        if (tv && !editing && opened) {
+            awaitFocus(opener) { !editing && model.selected?.let { MediaDomainMapper.entryId(it) } == sourceId }
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (sourceId in overlay.entries) Text("手动关联 · 本机用户确认，非目录验证", color = TvColors.Secondary, fontSize = 13.sp)
@@ -66,7 +69,7 @@ fun ManualWorkAssociationPanel(model: CinemaViewModel, tv: Boolean) {
     val visibleTarget = target?.let { visibleAssociationItems(listOf(it), renderTime).firstOrNull() }
     val close = remember(sourceId) { FocusRequester() }
     Dialog(onDismissRequest = { editing = false }) {
-        LaunchedEffect(Unit) { if (tv) { withFrameNanos { }; runCatching { close.requestFocus() } } }
+        LaunchedEffect(Unit) { if (tv) awaitFocus(close) { editing } }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 620.dp).background(TvColors.Background).padding(20.dp)
             .testTag("association-dialog-list"),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {

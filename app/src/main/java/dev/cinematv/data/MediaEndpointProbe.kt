@@ -42,13 +42,8 @@ object MediaEndpointProbePolicy {
                 return MediaEndpointProbe(MediaEndpointDisposition.UNKNOWN,
                     "播放清单包含受保护内容，无法确认能否播放")
             }
-            val hasSegment = lines.zipWithNext().any { (tag, uri) ->
-                tag.startsWith("#EXTINF:") && uri.isNotBlank() && !uri.startsWith('#')
-            }
-            val hasVariant = lines.zipWithNext().any { (tag, uri) ->
-                tag.startsWith("#EXT-X-STREAM-INF:") && uri.isNotBlank() && !uri.startsWith('#')
-            }
-            val valid = playlist.startsWith("#EXTM3U") && (hasSegment || hasVariant)
+            val entries = scanHlsEntries(lines)
+            val valid = playlist.startsWith("#EXTM3U") && (entries.hasSegment || entries.hasVariant)
             return if (valid) MediaEndpointProbe(MediaEndpointDisposition.HLS_PLAYLIST_AVAILABLE, "媒体清单可读取，解码仍由播放器确认")
             else MediaEndpointProbe(MediaEndpointDisposition.UNKNOWN, "未能确认媒体清单格式")
         }
@@ -61,16 +56,52 @@ object MediaEndpointProbePolicy {
         } else MediaEndpointProbe(MediaEndpointDisposition.UNKNOWN, "响应不是已识别的媒体格式")
     }
 
+    private data class HlsEntries(
+        val hasSegment: Boolean,
+        val hasVariant: Boolean,
+        val firstEntry: String?
+    )
+
+    /**
+     * HLS tags and their URI may have other tags (program date, discontinuity, byterange)
+     * or blank lines between them. Consume the next non-comment line after each pending tag.
+     */
+    private fun scanHlsEntries(lines: List<String>): HlsEntries {
+        var waitingForSegment = false
+        var waitingForVariant = false
+        var hasSegment = false
+        var hasVariant = false
+        var firstVariant: String? = null
+        var firstSegment: String? = null
+        for (raw in lines) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            if (line.startsWith("#")) {
+                if (line.startsWith("#EXTINF:")) waitingForSegment = true
+                else if (line.startsWith("#EXT-X-STREAM-INF:")) waitingForVariant = true
+                continue
+            }
+            if (waitingForVariant) {
+                hasVariant = true
+                if (firstVariant == null) firstVariant = line
+                waitingForVariant = false
+            }
+            if (waitingForSegment) {
+                hasSegment = true
+                if (firstSegment == null) firstSegment = line
+                waitingForSegment = false
+            }
+        }
+        return HlsEntries(hasSegment, hasVariant, firstVariant ?: firstSegment)
+    }
+
     /** First media entry, preferring a variant playlist. The caller restricts it to same origin. */
     fun firstHlsEntry(baseUrl: String, body: ByteArray): String? = runCatching {
         val text = body.toString(Charsets.UTF_8).removePrefix("\uFEFF").trimStart()
         if (!text.startsWith("#EXTM3U")) return null
         val lines = text.lineSequence().map(String::trim).toList()
         if (lines.any(::hasEncryptedOrProtectedHlsTag)) return null
-        val child = lines.zipWithNext().firstNotNullOfOrNull { (tag, uri) ->
-            if ((tag.startsWith("#EXT-X-STREAM-INF:") || tag.startsWith("#EXTINF:")) &&
-                uri.isNotBlank() && !uri.startsWith('#')) uri else null
-        } ?: return null
+        val child = scanHlsEntries(lines).firstEntry ?: return null
         val base = URI(baseUrl)
         val resolved = base.resolve(child).normalize()
         if (resolved.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https") ||

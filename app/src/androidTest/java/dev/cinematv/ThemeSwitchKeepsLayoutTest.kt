@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutModifier
@@ -63,12 +64,17 @@ class ThemeSwitchKeepsLayoutTest {
 
     @androidx.compose.runtime.Composable
     private fun themedContent(visual: TvVisual, counter: AtomicInteger, tag: String) {
+        // Keep the counting modifiers stable across the theme recomposition. Constructing a
+        // fresh LayoutModifier in the second composition would invalidate measurement by itself
+        // and measure the test harness rather than the theme's geometry dependency.
+        val countedModifier = remember(tag, counter) { Modifier.testTag("$tag-counted").then(MeasureCounter(counter)) }
+        val surfaceModifier = remember(tag, counter) { Modifier.testTag("$tag-surface").then(MeasureCounter(counter)) }
         CompositionLocalProvider(LocalTvVisual provides visual, LocalTvLayout provides TvLayout(960.dp, 540.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Box(Modifier.testTag("$tag-counted").then(MeasureCounter(counter))) {
+                Box(countedModifier) {
                     GlassAction("播放", Modifier.height(44.dp), onClick = {})
                 }
-                Box(Modifier.testTag("$tag-surface").then(MeasureCounter(counter))) {
+                Box(surfaceModifier) {
                     // A poster-shaped surface: the theme decides its depth/shadow, not its size.
                     Box(Modifier.height(160.dp).fillMaxWidth())
                 }

@@ -117,6 +117,8 @@ class PlaybackAlternativeResolver(private val repository: LibreTvRepository) {
                     } catch (error: IOException) {
                         if (!SourceResolutionPolicy.mayTryAlternative(error)) throw error
                         null
+                    } catch (_: IllegalArgumentException) {
+                        null
                     }
                 }
             } catch (cancelled: CancellationException) {

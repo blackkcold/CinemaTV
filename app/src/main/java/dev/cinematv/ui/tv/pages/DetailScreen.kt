@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import dev.cinematv.ui.typography.CinemaTvText as Text
 import dev.cinematv.FocusCoordinator
 import dev.cinematv.CinemaViewModel
+import dev.cinematv.Page
 import dev.cinematv.data.LibraryStatus
 import dev.cinematv.data.EpisodePlaybackAction
 import dev.cinematv.data.MediaDomainMapper
@@ -49,11 +50,13 @@ fun DetailScreen(model: CinemaViewModel) {
     val item = model.selected
     if (item == null) {
         // A restored DETAIL route can outlive its selection; never leave a blank page.
+        val backFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { awaitFocus(backFocus) { model.selected == null } }
         Box(Modifier.fillMaxSize().testTag("tv-page-detail"), contentAlignment = Alignment.Center) {
             TvEmptyState(
                 title = "作品信息未加载",
                 detail = "返回列表并重新选择一部作品",
-                action = { TvChip("返回") { model.back() } },
+                action = { TvChip("返回", modifier = Modifier.focusRequester(backFocus)) { model.back() } },
             )
         }
         return
@@ -110,7 +113,9 @@ fun DetailScreen(model: CinemaViewModel) {
     // bookmarks remain authoritative, so a late response never pulls focus away from the viewer.
     RestorePageFocus(model)
     LaunchedEffect(picker) {
-        if (!picker && pickerWasOpened) { withFrameNanos { }; runCatching { moreFocus.requestFocus() } }
+        if (!picker && pickerWasOpened) {
+            awaitFocus(moreFocus) { !picker && pickerWasOpened && model.page == Page.DETAIL }
+        }
     }
     LaunchedEffect(moreOpen) {
         if (moreOpen) {
@@ -119,9 +124,7 @@ fun DetailScreen(model: CinemaViewModel) {
             moreWasOpened = false
             val target = if (moreOpenForSource) sourceFocus else moreFocus
             moreOpenForSource = false
-            var attempts = 0
-            while (attempts++ < 6 && !runCatching { target.requestFocus() }.getOrDefault(false))
-                withFrameNanos { }
+            awaitFocus(target) { !moreOpen && !picker && model.page == Page.DETAIL }
         }
     }
     LaunchedEffect(model.detailSourcePickerRequested, item.presentationKey) {
@@ -395,13 +398,8 @@ fun DetailScreen(model: CinemaViewModel) {
             LaunchedEffect(moreOpenForSource) {
                 if (!initialFocusCompleted) {
                     val target = if (moreOpenForSource) sourceSearchFocus else moreCloseFocus
-                    var attempts = 0
-                    while (attempts < 6 && !initialFocusCompleted) {
-                        initialFocusCompleted = runCatching { target.requestFocus() }.getOrDefault(false)
-                        if (!initialFocusCompleted) {
-                            withFrameNanos { }
-                            attempts++
-                        }
+                    if (awaitFocus(target) { moreOpen && !initialFocusCompleted }) {
+                        initialFocusCompleted = true
                     }
                 }
             }
@@ -468,7 +466,7 @@ fun DetailScreen(model: CinemaViewModel) {
                 }
             }
             GlassAction("取消", Modifier.focusRequester(cancel).fillMaxWidth().height(44.dp)) { picker = false }
-            LaunchedEffect(Unit) { withFrameNanos { }; runCatching { cancel.requestFocus() } }
+            LaunchedEffect(Unit) { awaitFocus(cancel) { picker && model.page == Page.DETAIL } }
         }
     }
 

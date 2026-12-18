@@ -51,4 +51,22 @@ class MediaEndpointProbePolicyTest {
         assertEquals(MediaEndpointDisposition.UNKNOWN,
             MediaEndpointProbePolicy.classify(200, "application/vnd.apple.mpegurl", "https://fixture.invalid/list.m3u8", tagOnly).disposition)
     }
+
+@Test fun hlsAllowsOtherTagsBetweenExtInfAndUri() {
+        val segment = ("#EXTM3U\n#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z\n#EXTINF:4.0,\n" +
+            "#EXT-X-DISCONTINUITY\n#EXT-X-BYTERANGE:10@0\nseg1.ts\n").toByteArray()
+        assertEquals(MediaEndpointDisposition.HLS_PLAYLIST_AVAILABLE,
+            MediaEndpointProbePolicy.classify(200, "application/vnd.apple.mpegurl", "https://fixture.invalid/list.m3u8", segment).disposition)
+        assertEquals("https://fixture.invalid/seg1.ts",
+            MediaEndpointProbePolicy.firstHlsEntry("https://fixture.invalid/list.m3u8", segment))
+    }
+
+    @Test fun hlsVariantAllowsTagsBetweenStreamInfAndUri() {
+        val variant = ("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\n#EXT-X-FAKE:ignored\n" +
+            "high.m3u8\n#EXTINF:2,\nlow.ts\n").toByteArray()
+        assertEquals(MediaEndpointDisposition.HLS_PLAYLIST_AVAILABLE,
+            MediaEndpointProbePolicy.classify(200, "application/vnd.apple.mpegurl", "https://fixture.invalid/list.m3u8", variant).disposition)
+        assertEquals("https://fixture.invalid/high.m3u8",
+            MediaEndpointProbePolicy.firstHlsEntry("https://fixture.invalid/list.m3u8", variant))
+    }
 }

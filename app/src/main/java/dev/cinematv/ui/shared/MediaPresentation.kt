@@ -3,6 +3,7 @@ package dev.cinematv.ui.shared
 import dev.cinematv.data.MediaItem
 import dev.cinematv.data.RatingPolicy
 import dev.cinematv.data.MediaDomainMapper
+import dev.cinematv.data.MediaUrlPolicy
 import dev.cinematv.data.ratings.Rating
 import dev.cinematv.data.ratings.RatingKinds
 import dev.cinematv.data.ratings.RatingRepository
@@ -156,6 +157,7 @@ data class CatalogFilter(val category: String? = null, val year: String? = null,
 }
 
 /** A poster is never a valid full-screen landscape fallback. */
-fun landscapeArt(item: MediaItem?): String? = item?.backdrop?.takeIf {
-    it.startsWith("https://") || it.startsWith("http://") || it.startsWith("android.resource://")
-}
+fun landscapeArt(item: MediaItem?): String? =
+    item?.backdrop?.let { MediaUrlPolicy.artworkUrl(it) }?.takeIf {
+        it.startsWith("https://") || it.startsWith("http://") || it.startsWith("android.resource://")
+    }

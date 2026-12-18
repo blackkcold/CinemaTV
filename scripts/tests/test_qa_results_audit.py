@@ -109,6 +109,31 @@ class QaResultsAuditTest(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertIn("no-junit-xml", result.stdout)
 
+    def test_missing_results_directory_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            missing = Path(temp) / "does-not-exist"
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--results", str(missing)],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+        self.assertEqual(1, result.returncode)
+        self.assertIn("missing-results-dir", result.stdout)
+
+    def test_method_selector_matches_exact_method_and_not_skipped(self):
+        xml = (
+            '<testsuite tests="1" failures="0" errors="0" skipped="0">'
+            '<testcase classname="dev.cinematv.MobileNavigationSmokeTest" name="opensSearch"/>'
+            "</testsuite>"
+        )
+        result = self.run_audit(xml, "--require-executed", "MobileNavigationSmokeTest#opensSearch",
+                                "--forbid-skipped")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        missing = self.run_audit(xml, "--require-executed", "MobileNavigationSmokeTest#other")
+        self.assertEqual(1, missing.returncode)
+        self.assertIn("missing:MobileNavigationSmokeTest#other", missing.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

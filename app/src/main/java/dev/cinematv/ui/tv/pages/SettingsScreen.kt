@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -56,8 +57,7 @@ fun SettingsScreen(model: CinemaViewModel, initialSection: Int = 0) {
 
     LaunchedEffect(recommendationOpen) {
         if (!recommendationOpen && recommendationWasOpened) {
-            withFrameNanos { }
-            runCatching { recommendationEntry.requestFocus() }
+            awaitFocus(recommendationEntry) { !recommendationOpen && model.page == Page.SETTINGS }
         }
     }
     if (recommendationOpen) {
@@ -69,12 +69,18 @@ fun SettingsScreen(model: CinemaViewModel, initialSection: Int = 0) {
     val reviews = remember(model.libraryVersion) {
         LibraryProgressReviews.project(model.repo.library.snapshot)
     }
-    var pendingSectionFocus by remember { mutableStateOf<String?>(null) }
+    var pendingMenuFocus by remember { mutableStateOf<NativeSettingsSection?>(null) }
+    val connectActionFocus = remember { FocusRequester() }
+    val insecureLoginFocus = remember { FocusRequester() }
+    var loginAreaWasFocused by remember { mutableStateOf(false) }
+    var hadPasswordPrompt by remember {
+        mutableStateOf(model.passwordRequired && !model.authorized)
+    }
 
     fun selectSection(next: NativeSettingsSection) {
         model.setSettingsDestination(next.destination(anchor = route.returnAnchor))
         model.focusCoordinator.remember(model.focusRoute, "settings-menu", next.index.toString())
-        pendingSectionFocus = next.index.toString()
+        pendingMenuFocus = next
     }
 
     fun selectTarget(next: SettingsTarget) {
@@ -82,15 +88,42 @@ fun SettingsScreen(model: CinemaViewModel, initialSection: Int = 0) {
         model.focusCoordinator.remember(model.focusRoute, "settings-target", next.name)
     }
 
-    LaunchedEffect(pendingSectionFocus, route.section, model.page) {
-        val requested = pendingSectionFocus ?: return@LaunchedEffect
-        withFrameNanos { }
-        val bookmark = model.focusCoordinator.last(model.focusRoute)
-        if (model.page == Page.SETTINGS && section.index.toString() == requested &&
-            bookmark?.region == "settings-menu" && bookmark.itemKey == requested) {
-            runCatching { entry.requestFocus() }
+    fun openConnectionFromSubscriptions() {
+        val next = NativeSettingsSection.CONNECTION
+        model.setSettingsDestination(next.destination(anchor = route.returnAnchor))
+        model.focusCoordinator.remember(model.focusRoute, "settings-menu", next.index.toString())
+        model.focusCoordinator.remember(model.focusRoute, "settings-target",
+            SettingsTarget.SERVER_CONNECTION.name)
+        pendingMenuFocus = next
+    }
+
+    LaunchedEffect(pendingMenuFocus, route.section, model.page) {
+        val requested = pendingMenuFocus ?: return@LaunchedEffect
+        if (model.page != Page.SETTINGS || section != requested) {
+            pendingMenuFocus = null
+            return@LaunchedEffect
         }
-        pendingSectionFocus = null
+        awaitFocus(entry) {
+            model.page == Page.SETTINGS && model.settingsDestination.section == requested.domainSection
+        }
+        pendingMenuFocus = null
+    }
+
+    val passwordPromptVisible = model.passwordRequired && !model.authorized
+    LaunchedEffect(passwordPromptVisible) {
+        if (hadPasswordPrompt && !passwordPromptVisible) {
+            if (loginAreaWasFocused && model.page == Page.SETTINGS &&
+                route.target == SettingsTarget.SERVER_CONNECTION) {
+                val focused = awaitFocus(connectActionFocus) {
+                    model.page == Page.SETTINGS &&
+                        model.settingsDestination.target == SettingsTarget.SERVER_CONNECTION &&
+                        !model.passwordRequired && model.authorized
+                }
+                if (!focused) awaitFocus(entry) { model.page == Page.SETTINGS }
+            }
+            loginAreaWasFocused = false
+        }
+        hadPasswordPrompt = passwordPromptVisible
     }
 
     RestorePageFocus(model)
@@ -163,10 +196,7 @@ fun SettingsScreen(model: CinemaViewModel, initialSection: Int = 0) {
                                 model,
                                 tv = true,
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                                onOpenConnection = {
-                                    selectSection(NativeSettingsSection.CONNECTION)
-                                    selectTarget(SettingsTarget.SERVER_CONNECTION)
-                                }
+                                onOpenConnection = { openConnectionFromSubscriptions() }
                             )
                         } else {
                             val listState = rememberTvListState(model, "settings:${target.name}")
@@ -179,77 +209,129 @@ fun SettingsScreen(model: CinemaViewModel, initialSection: Int = 0) {
                             ) {
                                 when (target) {
                                 SettingsTarget.OVERVIEW, SettingsTarget.SERVER_CONNECTION -> {
-                                    item { SettingTitle("连接 LibreTV", "输入你有权访问的服务器地址；连接状态会同步到首页与发现。") }
-                                    item {
+                                    item(key = "connection-title") { SettingTitle("连接 LibreTV", "输入你有权访问的服务器地址；连接状态会同步到首页与发现。") }
+                                    item(key = "server-field") {
                                         TvField(
                                             model.serverAddress, { model.serverAddress = it },
                                             "https://your-libretv.example",
                                             Modifier.fillMaxWidth().testTag("settings-server-address"),
+                                            shellModifier = Modifier.onFocusChanged {
+                                                if (it.hasFocus) loginAreaWasFocused = false
+                                            },
                                             onSubmit = model::connect
                                         )
                                     }
-                                    item {
+                                    item(key = "connect-action") {
                                         GlassAction(
                                             if (model.busy) "正在连接…" else "连接 / 刷新",
-                                            Modifier.width(160.dp).height(43.dp),
+                                            Modifier.focusRequester(connectActionFocus).width(160.dp).height(43.dp),
                                             prominent = true,
                                             enabled = model.serverAddress.isNotBlank() && !model.busy,
+                                            onFocus = { loginAreaWasFocused = false },
                                             onClick = model::connect
                                         )
                                     }
+                                    if (model.insecureLoginPrompt) {
+                                        item(key = "insecure-login-prompt") {
+                                            Column(Modifier.testTag("settings-insecure-login-prompt"),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text("当前服务器使用未加密的 HTTP 连接，登录凭据可能被窃听。",
+                                                    color = TvColors.Warning, fontSize = 13.sp)
+                                                GlassAction("仍要使用 HTTP 登录",
+                                                    Modifier.focusRequester(insecureLoginFocus)
+                                                        .width(190.dp).height(43.dp)
+                                                        .testTag("settings-insecure-login-confirm")) {
+                                                    model.confirmInsecureLogin()
+                                                }
+                                            }
+                                        }
+                                    }
                                     if (model.passwordRequired && !model.authorized) {
-                                        item {
+                                        item(key = "password-field") {
                                             TvField(
                                                 model.password, { model.password = it },
                                                 "LibreTV 登录密码",
                                                 Modifier.fillMaxWidth().testTag("settings-server-password"),
+                                                shellModifier = Modifier.onFocusChanged {
+                                                    if (it.hasFocus) loginAreaWasFocused = true
+                                                },
                                                 isPassword = true, onSubmit = model::login
                                             )
                                         }
-                                        item {
+                                        item(key = "login-action") {
                                             GlassAction("登录", Modifier.width(130.dp).height(43.dp),
                                                 prominent = true,
                                                 enabled = model.password.isNotBlank() && !model.busy,
+                                                onFocus = { loginAreaWasFocused = true },
                                                 onClick = model::login)
                                         }
                                     }
-                                    if (model.sourceCapabilities.canSearchVod) item {
+                                    if (model.sourceCapabilities.canSearchVod) item(key = "start-search") {
                                         GlassAction("开始找片", Modifier.width(150.dp).height(43.dp)
-                                            .testTag("settings-start-search")) { model.navigate(Page.SEARCH) }
+                                            .testTag("settings-start-search"),
+                                            onFocus = { loginAreaWasFocused = false }) { model.navigate(Page.SEARCH) }
                                     } else if (model.sourceCapabilities.canOpenLive) {
-                                        item {
-                                            GlassAction("打开直播", Modifier.width(150.dp).height(43.dp)) {
+                                        item(key = "open-live") {
+                                            GlassAction("打开直播", Modifier.width(150.dp).height(43.dp),
+                                                onFocus = { loginAreaWasFocused = false }) {
                                                 model.navigate(Page.LIVE)
                                             }
                                         }
-                                        item {
-                                            GlassAction("添加点播源", Modifier.width(150.dp).height(43.dp)) {
+                                        item(key = "add-vod-sources") {
+                                            GlassAction("添加点播源", Modifier.width(150.dp).height(43.dp),
+                                                onFocus = { loginAreaWasFocused = false }) {
                                                 selectTarget(SettingsTarget.VOD_SOURCES)
                                             }
                                         }
-                                    } else if (model.authorized) item {
-                                        GlassAction("添加点播源", Modifier.width(150.dp).height(43.dp)) {
+                                    } else if (model.authorized) item(key = "add-vod-sources-authorized") {
+                                        GlassAction("添加点播源", Modifier.width(150.dp).height(43.dp),
+                                            onFocus = { loginAreaWasFocused = false }) {
                                             selectTarget(SettingsTarget.VOD_SOURCES)
                                         }
                                     }
-                                    item {
+                                    item(key = "metadata-toggle") {
                                         GlassAction(
                                             if (metadataAdvancedOpen) "收起可选元数据服务" else "可选：高清剧照服务",
                                             Modifier.fillMaxWidth().height(42.dp)
                                                 .testTag("settings-metadata-advanced"),
-                                            selected = metadataAdvancedOpen
+                                            selected = metadataAdvancedOpen,
+                                            onFocus = { loginAreaWasFocused = false }
                                         ) { metadataAdvancedOpen = !metadataAdvancedOpen }
                                     }
                                     if (metadataAdvancedOpen) {
-                                        item { Text("元数据代理只补充剧照与资料，不参与点播源连接。", color = TvColors.Secondary, fontSize = 13.sp) }
-                                        item { TvField(model.metadataAddress, { model.metadataAddress = it },
-                                            "BFF 服务地址", Modifier.fillMaxWidth()) }
-                                        item { TvField(model.metadataAccessToken, { model.metadataAccessToken = it },
-                                            "BFF 访问令牌（本次会话有效）", Modifier.fillMaxWidth(), isPassword = true) }
-                                        item {
+                                        item(key = "metadata-note") { Text("元数据代理只补充剧照与资料，不参与点播源连接。", color = TvColors.Secondary, fontSize = 13.sp) }
+                                        item(key = "metadata-address") {
+                                            TvField(model.metadataAddress, { model.metadataAddress = it },
+                                                "BFF 服务地址", Modifier.fillMaxWidth(),
+                                                shellModifier = Modifier.onFocusChanged {
+                                                    if (it.hasFocus) loginAreaWasFocused = false
+                                                })
+                                        }
+                                        item(key = "metadata-token") {
+                                            TvField(model.metadataAccessToken, { model.metadataAccessToken = it },
+                                                "BFF 访问令牌（本次会话有效）", Modifier.fillMaxWidth(), isPassword = true,
+                                                shellModifier = Modifier.onFocusChanged {
+                                                    if (it.hasFocus) loginAreaWasFocused = false
+                                                })
+                                        }
+                                        item(key = "metadata-save") {
                                             GlassAction("保存元数据连接", Modifier.width(170.dp).height(43.dp),
                                                 enabled = model.metadataAddress.isNotBlank() && !model.busy,
+                                                onFocus = { loginAreaWasFocused = false },
                                                 onClick = model::configureMetadata)
+                                        }
+                                        if (model.insecureMetadataPrompt) {
+                                            item(key = "metadata-insecure-prompt") {
+                                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Text("该元数据服务使用未加密的 HTTP；访问令牌将以明文发送。确认后才会保存并发送。",
+                                                        color = TvColors.Secondary, fontSize = 13.sp)
+                                                    GlassAction("仍要使用 HTTP 保存",
+                                                        Modifier.width(210.dp).height(43.dp)
+                                                            .testTag("settings-metadata-insecure-confirm"),
+                                                        onFocus = { loginAreaWasFocused = false },
+                                                        onClick = model::confirmInsecureMetadata)
+                                                }
+                                            }
                                         }
                                     }
                                 }

@@ -77,7 +77,9 @@ fun ExploreScreen(model: CinemaViewModel) {
         }
     }
     LaunchedEffect(pagingOpen) {
-        if (!pagingOpen && pagingWasOpened) { withFrameNanos { }; runCatching { pagingOpener.requestFocus() } }
+        if (!pagingOpen && pagingWasOpened) {
+            awaitFocus(pagingOpener) { !pagingOpen && model.focusRoute == route }
+        }
     }
     LaunchedEffect(itemKeys, model.focusRoute) {
         if (activeKey !in itemKeys) activeKey = itemKeys.firstOrNull().orEmpty()
@@ -211,7 +213,7 @@ fun ExploreScreen(model: CinemaViewModel) {
             }
             CatalogPagingControls(model, false)
             CatalogPagingControls(model, true)
-            LaunchedEffect(Unit) { withFrameNanos { }; runCatching { close.requestFocus() } }
+            LaunchedEffect(Unit) { awaitFocus(close) }
         }
     }
 }

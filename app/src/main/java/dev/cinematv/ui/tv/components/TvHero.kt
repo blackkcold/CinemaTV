@@ -19,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.cinematv.ui.tv.design.TvColors
 import dev.cinematv.ui.tv.focus.LocalNavigationFocus
@@ -48,7 +50,8 @@ fun TvHero(
                 horizontalArrangement = Arrangement.spacedBy(TvSpace.xs),
             ) {
                 GlassAction("‹", Modifier.size(width = 36.dp, height = 36.dp)
-                    .focusProperties { up = navigation }.testTag("hero-page-prev"),
+                    .focusProperties { up = navigation }.testTag("hero-page-prev")
+                    .semantics { contentDescription = "上一页" },
                     enabled = page > 0) { page-- }
                 repeat(itemCount) { index ->
                     val active = index == page
@@ -58,7 +61,8 @@ fun TvHero(
                         .testTag("hero-page-dot-$index"))
                 }
                 GlassAction("›", Modifier.size(width = 36.dp, height = 36.dp)
-                    .focusProperties { up = navigation }.testTag("hero-page-next"),
+                    .focusProperties { up = navigation }.testTag("hero-page-next")
+                    .semantics { contentDescription = "下一页" },
                     enabled = page < itemCount - 1) { page++ }
             }
         }
