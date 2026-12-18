@@ -1,25 +1,20 @@
 # 界面截图来源
 
-本目录展示 **v0.7.0-preview 已发布预览版**的实际 Android 界面，不是设计稿，也不包含未发布玻璃/动效候选的截图。
+本目录展示当前 Stable 界面的模拟器捕获；旧 `v0.7.0-preview` 截图已归档到 [archive/v0.7.0-preview](archive/v0.7.0-preview/)。
 
-测试使用虚构片名、原创矢量画面和合成媒体。`Synthetic` 为测试评分标识，不是真实电影评分；截图不代表 APK 内置这些影视资源。所有 PNG 保留发布附件中的原始字节，没有补画、替换文字或后期移除界面元素。
+- 电视与手机截图来自 Dev CI 的已审阅捕获（run `49297029293` / `49465993926`）；`tv1080` 基线随后随集成提交进入 Stable 0.12.0，并非从当前 `main` 重新捕获。
+- 四张电视图为 1920×1080 模拟器捕获，与 [golden manifest](../../design/ui/goldens/tv1080/manifest.json) 中对应 screen 的原始捕获字节一致；手机图为同批次 CI `phone` lane 的 1080×1731 竖屏播放器。
+- 全部画面使用虚构片名、原创矢量背景与合成媒体；`Synthetic` 是测试评分标识，不代表应用内置影视资源。
+- 图片保留原始字节，没有补画、替换文字或后期移除界面元素。
 
-| 图片 | 页面 | 运行环境 |
-|---|---|---|
-| [tv-home.png](tv-home.png) | 电视首页 | AOSP API 33，1920×1080，density 320 |
-| [tv-detail.png](tv-detail.png) | 电视详情与选集 | 同上 |
-| [tv-library.png](tv-library.png) | 本地片库 | 同上 |
-| [tv-recommendations.png](tv-recommendations.png) | 电视推荐看板 | 同上，按真实 Dialog 边界捕获 |
-| [phone-recommendations.png](phone-recommendations.png) | 手机推荐看板 | API 30，1080×1920，按真实 Dialog 边界捕获 |
+| 图片 | 页面 | 来源运行 | 产物 | 原始尺寸 |
+|---|---|---|---|---:|
+| [tv-home.png](tv-home.png) | 电视首页 | [49297029293](https://github.com/blackkcold/CinemaTV/actions/runs/49297029293) | [16757502115](https://github.com/blackkcold/CinemaTV/actions/runs/49297029293/artifacts) | 1920×1080 |
+| [tv-detail.png](tv-detail.png) | 详情与选集 | [49465993926](https://github.com/blackkcold/CinemaTV/actions/runs/49465993926) | [16847240069](https://github.com/blackkcold/CinemaTV/actions/runs/49465993926/artifacts) | 1920×1080 |
+| [tv-discovery.png](tv-discovery.png) | 发现 | [49297029293](https://github.com/blackkcold/CinemaTV/actions/runs/49297029293) | [16757502115](https://github.com/blackkcold/CinemaTV/actions/runs/49297029293/artifacts) | 1920×1080 |
+| [tv-settings.png](tv-settings.png) | 设置 | [49465993926](https://github.com/blackkcold/CinemaTV/actions/runs/49465993926) | [16847240069](https://github.com/blackkcold/CinemaTV/actions/runs/49465993926/artifacts) | 1920×1080 |
+| [phone-player.png](phone-player.png) | 手机播放器 | [49465993926](https://github.com/blackkcold/CinemaTV/actions/runs/49465993926) | [16845846259](https://github.com/blackkcold/CinemaTV/actions/runs/49465993926/artifacts) | 1080×1731 |
 
-- [公开版本与原始验收附件](https://github.com/blackkcold/CinemaTV/releases/tag/v0.7.0-preview)
-- [对应完整构建与 UI 验收](https://github.com/blackkcold/CinemaTV/actions/runs/41974230917)
-- 测试提交：`5d119a4c0b32a94ed6099e54895ccec253511ace`
-- 同树发布提交：`298e2a0c4f4065d994dafe27a10d0433c459c994`
-- Git tree：`8f5bf237239cbc11d6047dd5d1b2a8400473938a`
-- 原始附件：`CinemaTV-v0.7.0-preview-ui-evidence.zip`
-- 附件 SHA-256：`94c34346f4bb6dfd195462f7a0b1a0e84b375000ea3d07b937eef694e96b92a2`
+[manifest.json](manifest.json) 保存逐图源提交、Git tree、workflow run、artifact、原始文件字节数与 SHA-256。当前画廊是 UI 预览与回归基线，不是 APK 附件或发布验收证据；模拟器截图也不代表实体电视性能认证。
 
-[manifest.json](manifest.json) 保存各图的归档路径、提交与 SHA-256；文档测试核验图片字节、尺寸和相对链接。要更新画廊，请使用新的已发布验收附件，并同时更新来源说明和清单，不能仅改哈希让校验通过。
-
-模拟器界面截图不等于物理电视、HDR/编解码器覆盖或硬件图形性能认证。
+历史归档见 [archive/v0.7.0-preview](archive/v0.7.0-preview/)，只用于保留旧版本的原始归属。
