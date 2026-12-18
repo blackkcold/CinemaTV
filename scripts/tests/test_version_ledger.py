@@ -19,14 +19,14 @@ class VersionLedgerTest(unittest.TestCase):
     def test_repository_ledger_records_published_and_consumed_codes(self):
         data = LEDGER.load(ROOT / "release/version-ledger.json")
         result = LEDGER.validate(data)
-        self.assertEqual(result["nextCode"], 27)
-        for code in (10, 12, 14, 15, 16, 17, 18, 19, 20, 21, 24, 25, 26):
+        self.assertEqual(result["nextCode"], 28)
+        for code in (10, 12, 14, 15, 16, 17, 18, 19, 20, 21, 24, 25, 26, 27):
             self.assertEqual(result["used"][code]["state"], "published")
+        self.assertEqual(result["used"][27]["channel"], "dev")
+        self.assertEqual(result["used"][27]["versionName"], "0.13.0-dev.3")
         for code in (13, 22, 23):
             self.assertEqual(result["used"][code]["state"], "consumed")
-        self.assertEqual(set(result["reserved"]), {27, 28})
-        self.assertEqual(result["reserved"][27]["channel"], "dev")
-        self.assertEqual(result["reserved"][27]["versionName"], "0.13.0-dev.3")
+        self.assertEqual(set(result["reserved"]), {28})
         self.assertEqual(result["reserved"][28]["channel"], "stable")
         self.assertEqual(result["reserved"][28]["versionName"], "0.12.1")
 
@@ -39,15 +39,15 @@ class VersionLedgerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not reserved"):
             LEDGER.validate_release(data, 30, "0.13.1", "stable")
         with self.assertRaisesRegex(ValueError, "channel mismatch"):
-            LEDGER.validate_release(data, 27, "0.13.0-dev.3", "stable")
+            LEDGER.validate_release(data, 28, "0.12.1", "dev")
 
     def test_explicit_reservation_is_checked_against_channel_and_name(self):
         data = copy.deepcopy(LEDGER.load(ROOT / "release/version-ledger.json"))
-        data["reservations"] = [{"versionCode": 27, "versionName": "0.13.0", "channel": "stable"}]
-        self.assertEqual(LEDGER.validate_release(data, 27, "0.13.0", "stable")["nextCode"], 27)
+        data["reservations"] = [{"versionCode": 30, "versionName": "0.13.1", "channel": "stable"}]
+        self.assertEqual(LEDGER.validate_release(data, 30, "0.13.1", "stable")["nextCode"], 28)
         for code, name, channel, message in (
-            (27, "0.13.0", "dev", "channel mismatch"),
-            (27, "0.13.1", "stable", "versionName mismatch"),
+            (30, "0.13.1", "dev", "channel mismatch"),
+            (30, "0.13.2", "stable", "versionName mismatch"),
             (26, "0.12.0", "stable", "already published"),
         ):
             with self.subTest(code=code, name=name, channel=channel), self.assertRaisesRegex(ValueError, message):
@@ -67,15 +67,15 @@ class VersionLedgerTest(unittest.TestCase):
     def test_cli_validates_repository_ledger(self):
         result = subprocess.run([sys.executable, str(SCRIPT), "validate"], capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("nextCode=27", result.stdout)
+        self.assertIn("nextCode=28", result.stdout)
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "ledger.json"
             data = LEDGER.load(ROOT / "release/version-ledger.json")
-            data["reservations"] = [{"versionCode": 27, "versionName": "0.13.0", "channel": "stable"}]
+            data["reservations"] = [{"versionCode": 30, "versionName": "0.13.1", "channel": "stable"}]
             path.write_text(json.dumps(data))
             result = subprocess.run(
                 [sys.executable, str(SCRIPT), "--ledger", str(path), "validate-release",
-                 "--version-code", "27", "--version-name", "0.13.0", "--channel", "stable"],
+                 "--version-code", "30", "--version-name", "0.13.1", "--channel", "stable"],
                 capture_output=True, text=True, timeout=10,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
