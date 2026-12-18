@@ -109,5 +109,16 @@
       "state": "published"
     }
   ],
-  "reservations": []
+  "reservations": [
+    {
+      "versionCode": 27,
+      "versionName": "0.13.0-dev.3",
+      "channel": "dev"
+    },
+    {
+      "versionCode": 28,
+      "versionName": "0.12.1",
+      "channel": "stable"
+    }
+  ]
 }

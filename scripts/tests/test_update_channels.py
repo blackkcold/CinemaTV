@@ -84,7 +84,7 @@ class UpdateChannelsTest(unittest.TestCase):
             .replace('android:versionName="0.7.0-dev.1"', 'android:versionName="0.12.0"')
         with self.assertRaisesRegex(ValueError, "already published"):
             self.prepare(manifest=published, channel="stable", ledger=repo_ledger)
-        unreserved = MANIFEST.replace('android:versionCode="100"', 'android:versionCode="27"')
+        unreserved = MANIFEST.replace('android:versionCode="100"', 'android:versionCode="30"')
         with self.assertRaisesRegex(ValueError, "not reserved"):
             self.prepare(manifest=unreserved, ledger=repo_ledger)
 
