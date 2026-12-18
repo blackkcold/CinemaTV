@@ -73,7 +73,7 @@ jobs:
           python3 -m unittest discover -s scripts/native-tv-perf -p 'test_*.py' -v
           python3 -m unittest discover -s scripts/libretv-contracts -p 'test_*.py' -v
           python3 scripts/libretv-contracts/fixtures/test_fixture.py
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.changes.outputs.code == 'true'
         with:
           node-version: '22'
