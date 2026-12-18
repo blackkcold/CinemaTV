@@ -1,8 +1,8 @@
 """Offline contracts for the release documentation, not APK certification.
 
-The published acceptance facts live in the release record; the public README and install
-guide describe the current channel state. Both are asserted here so a channel or
-version edit cannot silently drop either one.
+The published acceptance facts live in the release record; the install and
+channel docs describe the current channel state. The product README and its
+current-UI gallery are checked by test_readme_assets.py.
 """
 from pathlib import Path
 import unittest
@@ -19,7 +19,7 @@ class ReleaseDocsTest(unittest.TestCase):
         return (ROOT / path).read_text()
 
     def test_public_versions_and_source_separation(self):
-        for path in ('README.md', 'docs/INSTALL.md', 'docs/UPDATE_CHANNELS.md'):
+        for path in ('docs/INSTALL.md', 'docs/UPDATE_CHANNELS.md'):
             with self.subTest(document=path):
                 text = self.read(path)
                 self.assertIn('main', text)
@@ -36,20 +36,19 @@ class ReleaseDocsTest(unittest.TestCase):
                       'channel-dev publication is frozen', 'only stable is published'):
             self.assertNotIn(stale, checklist)
 
-    def test_public_entry_documents_both_channels(self):
-        readme = self.read('README.md')
-        self.assertIn(STABLE_RELEASE, readme)
-        self.assertIn(DEV_RELEASE, readme)
-        self.assertIn(DEV_APK, readme)
-        self.assertIn('dev-compose', readme)
-        self.assertIn('archive/tv-web-5c24360', readme)
-        self.assertIn('都不包含豆瓣个人账号模块', readme)
+    def test_extended_docs_document_channels_and_history(self):
         install = self.read('docs/INSTALL.md')
         self.assertIn(DEV_RELEASE, install)
         self.assertIn(DEV_APK, install)
         self.assertIn('code 21', install)
         self.assertIn('code 20', install)
         self.assertIn('都不包含豆瓣个人账号模块', install)
+        channels = self.read('docs/UPDATE_CHANNELS.md')
+        self.assertIn(STABLE_RELEASE, channels)
+        self.assertIn(DEV_RELEASE, channels)
+        self.assertIn('dev-compose', channels)
+        architecture = self.read('docs/ARCHITECTURE.md')
+        self.assertIn('archive/tv-web-5c24360', architecture)
 
     def test_account_experiment_is_not_advertised_in_stable_docs(self):
         for path in ('README.md', 'docs/INSTALL.md'):
