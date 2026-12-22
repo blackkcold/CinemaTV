@@ -62,6 +62,9 @@ jobs:
       matrix: ${{ fromJSON(needs.select-devices.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 6
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -99,6 +102,23 @@ jobs:
           printf 'assemble\t%s\t%s\n' "$STATUS" "$((SECONDS - START))" > qa/stages.tsv
           free -m
           exit "$STATUS"
+      - name: Build baseline production APK for same-emulator ABBA diagnostics
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'legacyPerf' && github.ref_name == 'codex/legacy-tv-same-emulator-lab' }}
+        timeout-minutes: 13
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE=4ea8a213277cdb9894a9db6f8f1a00ef6c42e5bc
+          FINAL=27cfcc8fee90c87b1e0303d2871ddc600a8c9ec4
+          test "$(git rev-parse HEAD:app/src/main)" = 4bf224c060160a464a065e0b9cda0b4e7d9b901f
+          test "$(git rev-parse "$BASE:app/src/main")" = 6ac902a44abf9b372d6dc1c164be2ec6a5681157
+          git diff --exit-code "$FINAL" HEAD -- app/src/main app/src/androidTest app/build.gradle.kts app/noto-fonts.gradle
+          WORK=$(mktemp -d "$RUNNER_TEMP/cinematv-abba.XXXXXX")
+          git archive "$BASE" | tar -x -C "$WORK"
+          if [ -d "$GITHUB_WORKSPACE/.cache" ]; then ln -s "$GITHUB_WORKSPACE/.cache" "$WORK/.cache"; fi
+          gradle -p "$WORK" --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :app:assembleDebug
+          test -f "$WORK/app/build/outputs/apk/debug/app-debug.apk"
+          echo "CINEMA_ABBA_BASELINE_APK=$WORK/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
       - name: Verify exact Noto font bytes before further gates
         run: python3 scripts/fonts/verify-noto-fonts.py
       - name: Prepare checksum-pinned official LibreTV and Node for phone and TV
@@ -142,7 +162,7 @@ jobs:
           # compositor readback and every pixel/geometry assertion unchanged.
           emulator-options: "-no-window -no-audio -gpu lavapipe -feature -Vulkan -no-snapshot -no-boot-anim -memory 2048 ${{ matrix.api == 26 && '-skin 1920x1080' || '' }}"
           # The action executes each script line independently via sh -c.
-          script: bash scripts/run-device-qa-target.sh '${{ matrix.name }}' '${{ matrix.size }}' '${{ matrix.density }}' '${{ matrix.classes }}'
+          script: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'legacyPerf' && github.ref_name == 'codex/legacy-tv-same-emulator-lab' && 'python3 scripts/qa-legacy-abba.py' || 'bash scripts/run-device-qa-target.sh' }} '${{ matrix.name }}' '${{ matrix.size }}' '${{ matrix.density }}' '${{ matrix.classes }}'
 
       - name: Record successful device provenance for preview promotion
         if: ${{ !startsWith(matrix.name, 'legacy') }}
