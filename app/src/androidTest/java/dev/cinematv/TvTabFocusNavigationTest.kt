@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -32,6 +33,42 @@ class TvTabFocusNavigationTest {
     private val rule get() = composeRule
     private val model get() = rule.activity.model
     private fun press(key: Key) = rule.onRoot().performKeyInput { pressKey(key) }
+
+    private fun awaitCard(title: String) {
+        rule.waitUntil(10_000) {
+            runCatching { rule.onNodeWithContentDescription(title).assertIsFocused(); true }.getOrDefault(false)
+        }
+    }
+
+    @Test fun homeRailsRestoreTheChosenNonFirstCardAcrossRepeatedEntries() {
+        UiFixtureServer(rule.activity).use { server ->
+            server.homeCatalog = true
+            rule.runOnUiThread {
+                model.repo.configureMetadata(server.base, "offline-fixture-token")
+                model.serverAddress = server.base
+                model.connect()
+                model.navigate(Page.HOME)
+            }
+            rule.waitUntil(20_000) { model.featured.size == 24 && model.tvShows.size == 24 }
+            rule.waitUntil(10_000) {
+                runCatching { rule.onNodeWithText("观看详情").assertIsFocused(); true }.getOrDefault(false)
+            }
+            press(Key.DirectionDown)
+            awaitCard(server.title(0))
+            press(Key.DirectionRight)
+            awaitCard(server.title(1))
+            press(Key.DirectionDown)
+            awaitCard(server.title(0, tv = true))
+            press(Key.DirectionRight)
+            awaitCard(server.title(1, tv = true))
+            repeat(4) {
+                press(Key.DirectionUp)
+                awaitCard(server.title(1))
+                press(Key.DirectionDown)
+                awaitCard(server.title(1, tv = true))
+            }
+        }
+    }
 
     @Test fun remoteNavigationRespectsTheSavedPreference() {
         val previous = model.tvFocusTabSwitch

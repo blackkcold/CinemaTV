@@ -131,7 +131,11 @@ fun ContentRail(title: String, items: List<MediaItem>, model: CinemaViewModel, p
                 .bringIntoViewRequester(rowVisibility)
                 .onSizeChanged { rowSize.value = it }
                 .onFocusChanged { onRailFocusChanged?.invoke(it.hasFocus) }
-                .focusRestorer(),
+                // HOME owns vertical navigation by stable item key. A second
+                // LazyRow restorer can redirect entry to its old slot while
+                // the parent column is reattaching. Other rails retain the
+                // standard Compose restoration behavior.
+                .then(if (onVerticalMove == null) Modifier.focusRestorer() else Modifier),
             contentPadding = PaddingValues(horizontal = layout.gutter, vertical = 15.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             items(items.size, key = { items[it].presentationKey }) { index ->
