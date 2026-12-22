@@ -18,10 +18,14 @@ p.add_argument("--navigation", choices=["v1", "grouped"], required=True)
 p.add_argument("--suite", choices=["detail", "dialogs", "tasks", "legacy12", "legacy36"], required=True)
 p.add_argument("--renderer", required=True)
 p.add_argument("--repeats", type=int, default=3)
+p.add_argument("--allow-no-new-material-draw", action="store_true",
+               help="Opt in to the legacy12 protocol that records zero new material draws separately")
 p.add_argument("--only", action="append", help="Select jobs by scenario, method or episode count; repeat to include more")
 a = p.parse_args()
 assert len(a.source_sha) == 40 and all(c in "0123456789abcdef" for c in a.source_sha)
 assert 1 <= a.repeats <= 10
+if a.allow_no_new_material_draw and a.suite != "legacy12":
+    p.error("--allow-no-new-material-draw is only valid for legacy12")
 adb = [a.adb, "-P", "5047", "-s", "emulator-5588"]
 def call(args, binary=False):
     return subprocess.check_output(adb + args, text=not binary)
@@ -74,7 +78,8 @@ elif a.suite == "tasks":
             for q in ["FULL", "BLUR"] for n in [36, 101] for _ in range(a.repeats)]
 else:
     jobs = [("dev.cinematv.TvDetailDesignPilotTest#inputToFocusedDrawAndFrameDeadlines",
-             {"quality": q, "episodes": "12" if a.suite == "legacy12" else "36", "cycles": "2"})
+             {"quality": q, "episodes": "12" if a.suite == "legacy12" else "36", "cycles": "2",
+              **({"allowNoNewMaterialDraw": "true"} if a.allow_no_new_material_draw else {})})
             for q in ["FULL", "BLUR"] for _ in range(a.repeats)]
 if a.only:
     jobs = [(cls, opts) for cls, opts in jobs if any(

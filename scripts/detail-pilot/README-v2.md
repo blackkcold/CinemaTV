@@ -15,6 +15,8 @@ python3 scripts/detail-pilot/run-v2.py --adb /path/to/adb \
 
 其他套件为 `dialogs`、`tasks`、`legacy12`、`legacy36`。旧版使用 `--navigation v1`。输出目录必须不存在。脚本保留每次 instrumentation 日志、原始 PNG 和 JSON。失败或跳过不会计入性能汇总。运行 `python3 scripts/detail-pilot/analyze-v2.py /path/to/tasks-directory` 汇总等价的末集任务。使用 `compare-v2.py BASELINE CANDIDATE` 对照末集任务，使用 `compare-legacy12-v2.py BASELINE CANDIDATE` 对照同输入的短剧任务。旧性能测试的 36 集用例会根据分组标签识别 4 列或 8 列，结果中记录实际列数。
 
+12 集正式复验可在两版命令都显式加 `--allow-no-new-material-draw`。默认仍执行严格的窗口内重绘断言。显式协议先证明同一详情页已绘制目标材质且有背景源，再检查稳定策略、正常动效、每次输入对应的焦点绘制和有效帧。窗口内出现材质绘制时仍按严格档位校验。零次只记录为「未观测到新材质绘制」，不能据此认定缓存命中或产生了新的光学绘制。对照工具分别列出各档零次轮数。旧失败批次须保留，不能混入正式汇总。
+
 ## 验证范围
 
 - 单片播放、短剧单步与返回、续播收藏、加载取消与失败恢复、无数据、详情换源和更多及片库状态、减动各自按断言验证。

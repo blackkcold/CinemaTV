@@ -17,7 +17,7 @@ def read(directory):
     m = json.loads((directory / "manifest.json").read_text())
     if m["suite"] != "legacy12" or not m["runs"] or any(not r["passed"] for r in m["runs"]):
         raise SystemExit("Incomplete legacy12 run")
-    groups, env = {}, None
+    groups, env, protocol = {}, None, None
     for run in m["runs"]:
         if run["test"] != "dev.cinematv.TvDetailDesignPilotTest#inputToFocusedDrawAndFrameDeadlines":
             raise SystemExit("Unexpected legacy12 test")
@@ -34,20 +34,36 @@ def read(directory):
         tier = run["options"]["quality"]
         if tier not in ("FULL", "BLUR") or run["options"].get("episodes") != "12":
             raise SystemExit("Unexpected legacy12 options")
+        opted = run["options"].get("allowNoNewMaterialDraw") == "true"
+        if d.get("allowNoNewMaterialDraw", False) != opted:
+            raise SystemExit("Material protocol mismatch")
+        if protocol is not None and protocol != opted: raise SystemExit("Mixed material protocols")
+        protocol = opted
         counts = d["detailDrawCounts"]
+        zero = all(counts[k] == 0 for k in ("full", "blur", "basic", "sourcePresent"))
+        if d.get("noNewMaterialDraws", zero) != zero:
+            raise SystemExit("Inconsistent material draw counts")
+        material = d["initialDetailDrawCounts"] if opted and zero else counts
         if (d["requested"] != tier or d["actualDrawnTier"] != tier or d["episodes"] != 12
-            or d["columns"] != 4 or d["policyFailed"] or counts["basic"] or counts["sourcePresent"] <= 0
-            or any(x != tier + ":false:true" for x in d["policyHistory"])):
+            or d["columns"] != 4 or d["policyFailed"] or counts["basic"] or material["sourcePresent"] <= 0
+            or d["policyHistory"] != [tier + ":false:true"]):
             raise SystemExit("Invalid 12-episode material or layout")
-        if (tier == "FULL" and (not counts["full"] or counts["blur"])) or (
-            tier == "BLUR" and (not counts["blur"] or counts["full"])):
+        if (tier == "FULL" and (not material["full"] or material["blur"])) or (
+            tier == "BLUR" and (not material["blur"] or material["full"])):
             raise SystemExit("Drawn tier mismatch")
+        all_inputs = d["inputs"]
+        if len(all_inputs) != 21 or not any(f["totalNs"] > 0 and f["deadlineNs"] > 0 and any(
+            s["dispatchNs"] <= f["vsyncNs"] <= s["endNs"] for s in all_inputs
+        ) for f in d["frames"]):
+            raise SystemExit("Missing input or valid frame samples")
         e = tuple(d[k] for k in ("device", "sdk", "abi", "renderer", "refreshHz", "widthPx", "heightPx"))
         if env is not None and e != env: raise SystemExit("Environment changed")
         env = e
         for axis in ("entry", "horizontal", "vertical"):
-            g = groups.setdefault((tier, axis), {"runs": 0, "focus": [], "frames": [], "miss": 0, "dropped": 0})
+            g = groups.setdefault((tier, axis), {"runs": 0, "focus": [], "frames": [], "miss": 0,
+                                               "dropped": 0, "noNewMaterialDrawRuns": 0})
             g["runs"] += 1
+            g["noNewMaterialDrawRuns"] += int(zero)
             inputs = [s for s in d["inputs"] if s["axis"] == axis]
             if any(not s["handled"] or not 0 < s["dispatchNs"] <= s["focusDrawNs"] <= s["endNs"] for s in inputs):
                 raise SystemExit("Invalid input")
@@ -63,14 +79,15 @@ def read(directory):
         g["runs"] != a.expected_repeats for g in groups.values()
     ):
         raise SystemExit("Incomplete legacy12 groups or repetitions")
-    return m, env, groups
-bm, be, bg = read(a.baseline)
-cm, ce, cg = read(a.candidate)
-if be != ce or bm["renderer"] != cm["renderer"] or bg.keys() != cg.keys():
+    return m, env, groups, protocol
+bm, be, bg, bp = read(a.baseline)
+cm, ce, cg, cp = read(a.candidate)
+if be != ce or bp != cp or bm["renderer"] != cm["renderer"] or bg.keys() != cg.keys():
     raise SystemExit("Environment or protocol mismatch")
 def metrics(g):
     if not g["focus"] or not g["frames"]: raise SystemExit("No valid samples")
-    return {"runs": g["runs"], "focusSamples": len(g["focus"]), "focusP95Ms": p95(g["focus"]),
+    return {"runs": g["runs"], "noNewMaterialDrawRuns": g["noNewMaterialDrawRuns"],
+            "focusSamples": len(g["focus"]), "focusP95Ms": p95(g["focus"]),
             "validFrames": len(g["frames"]), "frameTotalP95Ms": p95(g["frames"]),
             "deadlineMissRate": g["miss"] / len(g["frames"]), "droppedCallbacks": g["dropped"]}
 rows = []
@@ -80,4 +97,4 @@ for key in sorted(bg):
         raise SystemExit("Input count mismatch")
     rows.append({"quality": key[0], "axis": key[1], "baseline": x, "candidate": y})
 print(json.dumps({"baselineSource": bm["sourceSha"], "candidateSource": cm["sourceSha"],
-                  "environment": be, "groups": rows}, ensure_ascii=False, indent=2))
+                  "allowNoNewMaterialDraw": bp, "environment": be, "groups": rows}, ensure_ascii=False, indent=2))

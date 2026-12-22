@@ -26,6 +26,7 @@ import dev.cinematv.ui.tv.TvRootApp
 import dev.cinematv.ui.tv.components.LocalGlassDrawDiagnostics
 import dev.cinematv.ui.tv.components.LocalGlassDrawScope
 import dev.cinematv.ui.tv.components.LocalProductionGlassObserver
+import dev.cinematv.ui.tv.components.ScopedGlassDraws
 import dev.cinematv.ui.tv.design.GlassQuality
 import dev.cinematv.ui.typography.CinemaNotoProvider
 import kotlinx.coroutines.runBlocking
@@ -333,6 +334,8 @@ class TvDetailDesignPilotTest {
         val count = (args.getString("cycles")?.toIntOrNull() ?: 3).coerceIn(1, 10)
         val sampleCount = args.getString("episodes")?.toIntOrNull() ?: 36
         require(sampleCount in listOf(12, 36))
+        val allowNoNewDraw = args.getString("allowNoNewMaterialDraw") == "true"
+        require(!allowNoNewDraw || sampleCount == 12)
         open(item(sampleCount), sampleCount)
         compose.onNodeWithTag("detail-play").assertIsFocused()
         val expectedTier = if (quality == GlassQuality.ENHANCED) "FULL" else "BLUR"
@@ -341,13 +344,21 @@ class TvDetailDesignPilotTest {
             val d = detailDraws()
             if (expectedTier == "FULL") d.fullDraws > 0 else d.blurDraws > 0
         }
-        fun assertDetailTier(stable: Boolean) {
+        fun assertDetailTier(stable: Boolean, initial: ScopedGlassDraws? = null) {
             val d = detailDraws()
-            assertTrue("DETAIL must use the requested tier: $d", if (expectedTier == "FULL")
-                d.fullDraws > 0 && d.blurDraws == 0
-                else d.blurDraws > 0 && d.fullDraws == 0)
+            val noNewDraw = d.fullDraws == 0 && d.blurDraws == 0 && d.basicDraws == 0 && d.sourcePresentDraws == 0
+            if (stable && allowNoNewDraw && noNewDraw) {
+                val first = checkNotNull(initial)
+                assertTrue("Initial DETAIL must draw the requested material with a source: $first",
+                    first.sourcePresentDraws > 0 && if (expectedTier == "FULL")
+                        first.fullDraws > 0 && first.blurDraws == 0 else first.blurDraws > 0 && first.fullDraws == 0)
+            } else {
+                assertTrue("DETAIL must use the requested tier: $d", if (expectedTier == "FULL")
+                    d.fullDraws > 0 && d.blurDraws == 0
+                    else d.blurDraws > 0 && d.fullDraws == 0)
+                assertTrue("DETAIL must have a backdrop", d.sourcePresentDraws > 0)
+            }
             if (stable) assertEquals("No Basic draws in the stable window: $d", 0, d.basicDraws)
-            assertTrue("DETAIL must have a backdrop", d.sourcePresentDraws > 0)
             val policy = checkNotNull(observation.get())
             assertFalse(policy.failed)
             assertEquals(expectedTier, policy.actualMode.name)
@@ -434,7 +445,7 @@ class TvDetailDesignPilotTest {
                 for (row in lastRow - 1 downTo 0) press(KeyEvent.KEYCODE_DPAD_UP,
                     if (row == 0) "detail-episode-first" else "detail-episode:${row * columns}", "vertical")
             }
-            assertDetailTier(true)
+            assertDetailTier(true, initialDetailDraws)
         } finally {
             observing.set(false)
             compose.runOnUiThread {
@@ -454,6 +465,9 @@ class TvDetailDesignPilotTest {
                 .put("actualDrawnTier", NativeGlassProbe.drawnTier())
                 .put("policyMode", actual?.actualMode?.name).put("policyFailed", actual?.failed)
                 .put("policyHistory", JSONArray(policyHistory.toList()))
+                .put("allowNoNewMaterialDraw", allowNoNewDraw)
+                .put("noNewMaterialDraws", detail.fullDraws == 0 && detail.blurDraws == 0 &&
+                    detail.basicDraws == 0 && detail.sourcePresentDraws == 0)
                 .put("decodedScene", decoded.get() != null)
                 .put("initialDetailDrawCounts", JSONObject().put("full", initialDetailDraws.fullDraws)
                     .put("blur", initialDetailDraws.blurDraws).put("basic", initialDetailDraws.basicDraws)
@@ -477,6 +491,12 @@ class TvDetailDesignPilotTest {
             File(output, "${args.getString("runId")}.json").writeText(result.toString(2))
         }
         assertTrue(steps.all { it.dispatch > 0 && it.draw >= it.dispatch && it.end >= it.draw })
+        assertTrue("Every input must be handled", steps.all { it.handled })
+        assertTrue("No valid frame deadline samples", frames.any { f ->
+            f.getLong("totalNs") > 0 && f.getLong("deadlineNs") > 0 && steps.any { s ->
+                f.getLong("vsyncNs") in s.dispatch..s.end
+            }
+        })
     }
 }
 
