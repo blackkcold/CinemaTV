@@ -7,6 +7,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "app/src/main/java/dev/cinematv/ui/tv/components/GlassAction.kt"
 CONTROL = ROOT / "ui-tv/src/main/java/dev/nativekit/tv/TvGlassAction.kt"
+DIRECTOR = ROOT / "app/src/main/java/dev/cinematv/ui/tv/components/TvDialogSurface.kt"
+POLICY = ROOT / "app/src/main/java/dev/cinematv/ui/tv/design/ProductionGlassPolicy.kt"
 PALETTE = ROOT / "app/src/main/java/dev/cinematv/ui/CinemaWidgets.kt"
 NATIVE = ROOT / "app/src/androidTest/java/dev/cinematv/GlassActionLayoutTest.kt"
 
@@ -89,7 +91,20 @@ class GlassActionSelectionTest(unittest.TestCase):
         host = SOURCE.read_text()
         self.assertIn("focusScale = LocalTvVisual.current.actionFocusScale", host)
         self.assertIn("layerBlock = layer", host)
-        self.assertIn("role = role", host)
+        self.assertIn("role = actualRole", host)
+
+    def test_dialog_actions_are_basic_and_cannot_inherit_the_page_scene(self):
+        host = SOURCE.read_text()
+        for required in ("val dialogStyle = LocalTvDialogStyle.current",
+                         "val actualRole = if (dialogStyle) TvGlassRole.DIALOG else role",
+                         "level = glassLevelFor(actualRole), role = actualRole, layerBlock = layer",
+                         "material = { materialModifier, motion, layer ->"):
+            self.assertIn(required, host)
+        surface = DIRECTOR.read_text()
+        self.assertIn("LocalProductionGlassScene provides null", surface)
+        self.assertIn("LocalTvDialogStyle provides true", surface)
+        self.assertIn("CinemaGlassSurface(modifier, radius, GlassRenderMode.BASIC)", surface)
+        self.assertIn("TvGlassRole.DIALOG, TvGlassRole.PLAYER_OVERLAY -> GlassRenderMode.BASIC", POLICY.read_text())
 
     def test_focus_regression_requires_compositor_pixels_and_native_touch_edges(self):
         source = NATIVE.read_text().split("fun nativeFocusRingRemainsVisibleWithReducedMotionAndKeepsTouchBounds()", 1)[1]
