@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 data class KitPalette(
     val background: Color = Color(0xff0b141b),
@@ -26,12 +27,21 @@ object KitSize {
     val Choice = 40.dp
     val PanelRadius = 24.dp
     val SecondaryRadius = 16.dp
-    val ChoiceRadius = 8.dp
-    val ChoiceCornerExtent = 16.dp
     val DialogRadius = 26.dp
     // RoundedCornerShape and the optical renderer clamp this to half the short side.
     val CapsuleRadius = Action / 2
     val Gap = 8.dp
+}
+
+/** Rounded geometry shared by optical actions and lightweight choices. */
+object KitShapes {
+    val Secondary = RoundedCornerShape(KitSize.SecondaryRadius)
+    val Capsule = RoundedCornerShape(KitSize.CapsuleRadius)
+    fun rounded(radius: androidx.compose.ui.unit.Dp) = when (radius) {
+        KitSize.SecondaryRadius -> Secondary
+        KitSize.CapsuleRadius -> Capsule
+        else -> RoundedCornerShape(radius)
+    }
 }
 
 /** Shared motion tokens can be overridden with the host's brand theme. */

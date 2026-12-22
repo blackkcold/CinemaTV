@@ -2,8 +2,19 @@ package dev.nativekit.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 
 class DesignTest {
+    @Test fun secondaryControlsShareTheRoundedGeometry() {
+        assertEquals(16.dp, KitSize.SecondaryRadius)
+        assertEquals(RoundedCornerShape(16.dp), KitShapes.Secondary)
+        assertEquals(KitShapes.Secondary, KitShapes.rounded(KitSize.SecondaryRadius))
+        assertEquals(KitSize.Action / 2, KitSize.CapsuleRadius)
+        assertEquals(24.dp, KitSize.PanelRadius)
+        assertEquals(26.dp, KitSize.DialogRadius)
+    }
+
     @Test fun cornerRadiusIsBounded() {
         assertEquals(10f, ContinuousCornerGeometry.radius(80f, 20f, 50f), 0f)
         assertEquals(0f, ContinuousCornerGeometry.radius(80f, 20f, -1f), 0f)

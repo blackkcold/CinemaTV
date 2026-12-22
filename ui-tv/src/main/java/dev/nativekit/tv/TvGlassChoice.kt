@@ -12,16 +12,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -37,7 +31,7 @@ import dev.nativekit.core.*
 fun TvGlassChoice(
     modifier: Modifier = Modifier, selected: Boolean = false, enabled: Boolean = true,
     reducedMotion: Boolean = false, protectLabel: Boolean = false,
-    shape: Shape = ContinuousCornerShape(KitSize.ChoiceCornerExtent),
+    cornerRadius: Dp = KitSize.SecondaryRadius, shape: Shape? = null,
     minHeight: Dp = KitSize.Choice, focusScale: Float = LocalKitMotion.current.focusScale,
     rim: Color = LocalKitPalette.current.background,
     core: Color = LocalKitPalette.current.focus,
@@ -61,30 +55,9 @@ fun TvGlassChoice(
         contentAlignment = Alignment.Center) {
         Box(Modifier.matchParentSize().graphicsLayer { alpha = if (enabled) 1f else .4f
             scaleX = scale(); scaleY = scale()
-        }.drawWithCache {
-                val outline = shape.createOutline(size, layoutDirection, this).toPath()
-                val brush = if (protectLabel) {
-                    val shade = rim.copy(alpha = .38f)
-                    Brush.radialGradient(0f to shade, .55f to shade, 1f to rim.copy(alpha = 0f),
-                        center = Offset.Zero, radius = 1f)
-                } else null
-                onDrawBehind {
-                    drawPath(outline, core.copy(alpha = if (selected) .15f else .055f))
-                    if (brush != null && !focused) clipPath(outline) {
-                        withTransform({
-                            translate(size.width / 2, size.height / 2)
-                            scale(size.width * .49f, size.height * .49f, pivot = Offset.Zero)
-                        }) { drawCircle(brush, radius = 1f, center = Offset.Zero) }
-                    }
-                    if (focused && enabled) {
-                        drawPath(outline, core)
-                        drawPath(outline, rim, style = Stroke(4.dp.toPx()))
-                        drawPath(outline, core, style = Stroke(2.dp.toPx()))
-                    } else {
-                        drawPath(outline, core.copy(alpha = .28f), style = Stroke(1.dp.toPx()))
-                    }
-                }
-            })
+        }.tvControlContour(cornerRadius, { focused && enabled }, rim, core,
+            focusFace = core, idleFace = core.copy(alpha = if (selected) .15f else .055f),
+            idleRim = true, protectLabel = protectLabel, shape = shape))
         CompositionLocalProvider(LocalTvActionFocused provides (focused && enabled)) {
             Row(Modifier.graphicsLayer { scaleX = scale(); scaleY = scale() },
                 verticalAlignment = Alignment.CenterVertically, content = content)

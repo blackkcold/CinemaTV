@@ -39,13 +39,14 @@ class GlassActionSelectionTest(unittest.TestCase):
         source = CONTROL.read_text().split("fun TvGlassAction(", 1)[1]
         marker = source.split("if (selected) {", 1)[1]
         self.assertLess(source.index("Row("), source.index("if (selected) {"))
-        for required in ("Box(Modifier.matchParentSize())", "Alignment.BottomCenter",
+        for required in ("Box(Modifier.matchParentSize().graphicsLayer { scaleX = scale; scaleY = scale })", "Alignment.BottomCenter",
                          "offset(y = (-1).dp)", ".size(width = 16.dp, height = 4.dp)",
                          '.testTag("glass-action-selection-indicator")',
                          ".background(rim, RoundedCornerShape(50))", ".padding(1.dp)",
                          ".background(core, RoundedCornerShape(50))"):
             self.assertIn(required, marker)
-        for forbidden in ("focus =", "press =", "effects.", "graphicsLayer", "animate", "clickable",
+        self.assertEqual(marker.count("graphicsLayer"), 1)
+        for forbidden in ("focus =", "press =", "effects.", "animate", "clickable",
                           "focusable", "cinemaGlassMaterial", "saveLayer", "drawBackdrop"):
             self.assertNotIn(forbidden, marker)
 
@@ -75,19 +76,22 @@ class GlassActionSelectionTest(unittest.TestCase):
         for forbidden in ("captureToImage(", "PixelCopy", "takeScreenshot("):
             self.assertNotIn(forbidden, source)
 
-    def test_focus_outline_is_foreground_two_tone_and_uses_existing_geometry(self):
+    def test_focus_outline_uses_shared_geometry_and_two_tone_rims(self):
         source = CONTROL.read_text().split("fun TvGlassAction(", 1)[1]
-        ring = source.split("Box(Modifier.matchParentSize().drawWithCache {", 1)[1].split("if (selected) {", 1)[0]
-        self.assertLess(source.index("Row("), source.index("Box(Modifier.matchParentSize().drawWithCache {"))
-        for required in ("if (focused)", "scaleCanvas(scale)", "minOf(cornerRadius.toPx(), size.width / 2, size.height / 2)",
-                         "drawRoundRect(rim", "drawRoundRect(core", "Stroke(4.dp.toPx())", "Stroke(2.dp.toPx())"):
-            self.assertIn(required, ring)
-        for forbidden in ("graphicsLayer", "saveLayer", "Offscreen", "drawBackdrop", "selected", "reducedMotion", "alpha =", "animate"):
-            self.assertNotIn(forbidden, ring)
-        self.assertIn("motion.scale(focus, press, reducedMotion, focusScale)", source)
-        self.assertIn("shape?.createOutline(size, layoutDirection, this)?.toPath()", ring)
-        self.assertIn("drawPath(outline, rim", ring)
-        self.assertIn("drawPath(outline, core", ring)
+        contour = (ROOT / "ui-tv/src/main/java/dev/nativekit/tv/TvControlContour.kt").read_text()
+        for required in (".tvControlContour(cornerRadius, { focused && enabled }",
+                         "graphicsLayer { scaleX = scale; scaleY = scale }",
+                         "motion.scale(focus, press, reducedMotion, focusScale)"):
+            self.assertIn(required, source)
+        for required in ("minOf(radius.toPx(), size.width / 2, size.height / 2)",
+                         "val edgeInset = 1.dp.toPx()", "val faceInset = 3.dp.toPx()",
+                         "contour(faceInset, focusFace, customFace)",
+                         "contour(edgeInset, rim, customEdge, Stroke(4.dp.toPx()))",
+                         "contour(edgeInset, core, customEdge, Stroke(2.dp.toPx()))",
+                         "drawRoundRect(color", "CornerRadius((r - inset).coerceAtLeast(0f))"):
+            self.assertIn(required, contour)
+        for forbidden in ("saveLayer", "Offscreen", "drawBackdrop", "animate"):
+            self.assertNotIn(forbidden, contour)
         host = SOURCE.read_text()
         self.assertIn("focusScale = LocalTvVisual.current.actionFocusScale", host)
         self.assertIn("layerBlock = layer", host)
@@ -116,19 +120,19 @@ class GlassActionSelectionTest(unittest.TestCase):
         self.assertNotIn("Stroke(", panel)
         self.assertNotIn("ContinuousCornerShape", panel)
 
-    def test_choice_focus_fill_and_rims_share_one_scaled_outline(self):
-        source = (ROOT / "ui-tv/src/main/java/dev/nativekit/tv/TvGlassChoice.kt").read_text()
-        self.assertIn("ContinuousCornerShape(KitSize.ChoiceCornerExtent)", source)
-        self.assertEqual(source.count("shape.createOutline(size, layoutDirection, this).toPath()"), 1)
-        self.assertNotIn(".background(core.copy(alpha = if (selected)", source)
-        self.assertNotIn("val inset = 3.dp.toPx()", source)
-        self.assertIn("val brush = if (protectLabel)", source)
-        for fragment in ("scaleX = scale(); scaleY = scale()", "drawPath(outline, core)",
-                         "drawPath(outline, rim, style = Stroke(4.dp.toPx()))",
-                         "drawPath(outline, core, style = Stroke(2.dp.toPx()))",
-                         "drawPath(outline, core.copy(alpha = .28f), style = Stroke(1.dp.toPx()))",
-                         "Box(Modifier.matchParentSize().graphicsLayer { scaleX = scale(); scaleY = scale() })"):
-            self.assertIn(fragment, source)
+    def test_choices_actions_and_optics_share_secondary_radius(self):
+        choice = (ROOT / "ui-tv/src/main/java/dev/nativekit/tv/TvGlassChoice.kt").read_text()
+        action = CONTROL.read_text()
+        shapes = (ROOT / "ui-core/src/main/java/dev/nativekit/core/Design.kt").read_text()
+        optics = (ROOT / "ui-render-backdrop/src/main/java/dev/nativekit/render/BackdropGlass.kt").read_text()
+        self.assertIn("cornerRadius: Dp = KitSize.SecondaryRadius", choice)
+        self.assertIn(".tvControlContour(cornerRadius, { focused && enabled }", choice)
+        self.assertIn(".tvControlContour(cornerRadius, { focused && enabled }", action)
+        self.assertIn("graphicsLayer { alpha = if (enabled) 1f else .4f", choice)
+        self.assertIn("scaleX = scale(); scaleY = scale()", choice)
+        self.assertIn("val Secondary = RoundedCornerShape(KitSize.SecondaryRadius)", shapes)
+        self.assertIn("shape = { KitShapes.rounded(radius) }", optics)
+        self.assertNotIn("ContinuousCornerShape", choice)
 
     def test_focus_regression_requires_compositor_pixels_and_native_touch_edges(self):
         source = NATIVE.read_text().split("fun nativeFocusRingRemainsVisibleWithReducedMotionAndKeepsTouchBounds()", 1)[1]

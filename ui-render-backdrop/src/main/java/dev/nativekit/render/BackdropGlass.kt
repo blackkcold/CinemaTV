@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.nativekit.core.KitShapes
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropFailureState
 import com.kyant.backdrop.drawBackdrop
@@ -31,7 +32,7 @@ fun Modifier.backdropGlass(
     safe: DrawScope.() -> Unit,
 ): Modifier = this.drawBackdrop(
         backdrop = backdrop,
-        shape = { RoundedCornerShape(radius) },
+        shape = { KitShapes.rounded(radius) },
         effects = {
             vibrancy()
             blur((if (!full) 9f else if (dense) 6f else 1.6f).dp.toPx())

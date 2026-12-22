@@ -13,17 +13,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale as scaleCanvas
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -100,36 +94,15 @@ fun TvGlassAction(
         material(Modifier.matchParentSize(), TvActionMotion(focus, press, scale)) {
             scaleX = scale; scaleY = scale
         }
-        if (focused && enabled && focusFace != null) {
-            Box(Modifier.matchParentSize().padding(3.dp).graphicsLayer { scaleX = scale; scaleY = scale }
-                .background(focusFace, shape ?: RoundedCornerShape((cornerRadius - 3.dp).coerceAtLeast(0.dp))))
-        }
+        Box(Modifier.matchParentSize().graphicsLayer { scaleX = scale; scaleY = scale }
+            .tvControlContour(cornerRadius, { focused && enabled }, rim, core,
+                focusFace = focusFace, shape = shape))
         CompositionLocalProvider(LocalTvActionFocused provides (focused && enabled && focusFace != null)) {
             Row(Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
                 verticalAlignment = Alignment.CenterVertically, content = content)
         }
-        Box(Modifier.matchParentSize().drawWithCache {
-            val inset = 1.dp.toPx()
-            val outlineSize = Size((size.width - 2 * inset).coerceAtLeast(0f),
-                (size.height - 2 * inset).coerceAtLeast(0f))
-            val radius = (minOf(cornerRadius.toPx(), size.width / 2, size.height / 2) - inset).coerceAtLeast(0f)
-            val outline = shape?.createOutline(size, layoutDirection, this)?.toPath()
-            onDrawBehind {
-                if (focused) {
-                    scaleCanvas(scale) {
-                        if (outline == null) {
-                            drawRoundRect(rim, Offset(inset, inset), outlineSize, CornerRadius(radius), style = Stroke(4.dp.toPx()))
-                            drawRoundRect(core, Offset(inset, inset), outlineSize, CornerRadius(radius), style = Stroke(2.dp.toPx()))
-                        } else {
-                            drawPath(outline, rim, style = Stroke(4.dp.toPx()))
-                            drawPath(outline, core, style = Stroke(2.dp.toPx()))
-                        }
-                    }
-                }
-            }
-        })
         if (selected) {
-            Box(Modifier.matchParentSize()) {
+            Box(Modifier.matchParentSize().graphicsLayer { scaleX = scale; scaleY = scale }) {
                 Box(Modifier.align(Alignment.BottomCenter).offset(y = (-1).dp)
                     .size(width = 16.dp, height = 4.dp)
                     .testTag("glass-action-selection-indicator")
