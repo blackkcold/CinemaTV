@@ -18,7 +18,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.cinematv.ui.tv.design.TvColors
@@ -27,7 +26,7 @@ import dev.cinematv.ui.tv.design.TvSpace
 import dev.cinematv.ui.tv.design.TvText
 import dev.cinematv.ui.tv.design.TvType
 import dev.cinematv.ui.tv.focus.awaitFocus
-import dev.nativekit.tv.ContinuousCornerShape
+import dev.nativekit.core.ContinuousCornerShape
 
 @Composable
 fun TvDialogHeading(title: String, description: String? = null, modifier: Modifier = Modifier) {
