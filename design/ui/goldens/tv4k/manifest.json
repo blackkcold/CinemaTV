@@ -28,17 +28,17 @@
     {
       "file": "03-detail.png",
       "masks": [],
-      "sourceCommit": "d3f788942c3c2a6fb895697a0862fedfde5fc94d",
-      "workflowRun": 49465993926,
-      "artifactId": 16847450703,
+      "sourceCommit": "e00c274b8beec6386cf0fd10c420815fd8fe08fa",
+      "workflowRun": 51001521448,
+      "artifactId": 17525797523,
       "rawCaptureSize": [
         3840,
         2160
       ],
-      "rawCaptureSha256": "7df182084c4b7b9bdab643a0112626d939674f6c4c3b3f532946479690b647ab",
-      "baselineSha256": "613e1d1a385a1d71a606056c8bb9f5573e2bd56156272126abc862157b7d7ff3",
-      "reviewedDate": "2026-12-15",
-      "reviewReason": "Codex 主代理于 2026-12-15 逐屏目视复核 CI 新截图：详情页预检状态与“检测当前集”操作加入后，标题、播放、换源、收藏和剧集入口的层级仍清楚；文字与焦点无截断或遮挡。按当前认可界面刷新基线；不加掩码。"
+      "rawCaptureSha256": "d5b100a77931dc1b34c699a99f5a7736668d6321de3a6d29ca2c7174417a64d5",
+      "baselineSha256": "02ddd48e7b47e896c75cc989176a2c045180ea472c2283da858e3f21f7853ae4",
+      "reviewedDate": "2026-12-22",
+      "reviewReason": "Codex 于 2026-12-22 视觉复核两档试点截图。标题、返回与主次动作层级清楚，主按钮焦点环完整，玻璃组底内四列选集文字可读且未见截断。旧图显示已检查，新图显示检查中，属于测试时状态差异。遮罩保持为空，比较阈值不变。供 PR 人工审阅，未记录人工批准。"
     },
     {
       "file": "05-movies.png",
@@ -135,5 +135,5 @@
       "reviewReason": "Codex 主代理于 2026-12-15 逐屏目视复核 CI 新截图：六组设置导航、连接服务面板和状态摘要层级清楚，未见焦点异常或截字。按当前设置布局刷新基线，沿用现有两个掩码原坐标和大小，掩码不烘焙进 PNG。"
     }
   ],
-  "provenanceNotes": "2026-12-15 only 03-detail.png and 11-settings.png are refreshed from workflow run 49465993926 (source d3f788942c3c2a6fb895697a0862fedfde5fc94d); the other four rows retain their 2026-12-14 provenance. Top-level defaults remain the 2026-12-14 source for unchanged screens. See ../REVIEW.md; masks, normalized size and thresholds are unchanged."
+  "provenanceNotes": "2026-12-22 only 03-detail.png refreshed from workflow run 51001521448 (source e00c274b8beec6386cf0fd10c420815fd8fe08fa). The settings row retains its 2026-12-15 provenance and the other four rows retain their 2026-12-14 provenance. Top-level defaults remain unchanged. See ../REVIEW.md; masks, normalized size and thresholds are unchanged."
 }

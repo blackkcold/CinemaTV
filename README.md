@@ -27,7 +27,7 @@ CinemaTV 连接你自建的 [LibreTV](https://github.com/LibreSpark/LibreTV)，�
 <table>
 <tr>
 <td width="50%"><img src="docs/images/tv-home.png" alt="CinemaTV 电视首页：全屏场景、悬浮导航与内容轨道"><br><sub>电视首页</sub></td>
-<td width="50%"><img src="docs/images/tv-detail.png" alt="CinemaTV 电视详情：作品信息、操作、来源与分集"><br><sub>详情与选集</sub></td>
+<td width="50%"><img src="docs/images/tv-detail.png" alt="CinemaTV 电视详情开发版预览：作品信息、操作、来源与分集"><br><sub>详情与选集 · 开发版预览</sub></td>
 </tr>
 <tr>
 <td><img src="docs/images/tv-discovery.png" alt="CinemaTV 发现页：居中探索视廊与当前选中作品"><br><sub>发现</sub></td>
@@ -40,7 +40,7 @@ CinemaTV 连接你自建的 [LibreTV](https://github.com/LibreSpark/LibreTV)，�
 <sub>手机播放器</sub>
 </p>
 
-以上截图来自当前界面的模拟器捕获与视觉回归基线（由 Dev CI 已审阅基线集成进 Stable），使用虚构片名、原创背景与合成媒体，不代表应用内置影视资源；来源与哈希见[截图说明](docs/images/README.md)。
+以上截图来自 Dev CI 模拟器捕获与视觉回归基线。详情与选集为开发版试点预览，其余电视图对应已集成进 Stable 的基线，使用虚构片名、原创背景与合成媒体，不代表应用内置影视资源；来源与哈希见[截图说明](docs/images/README.md)。
 
 ## 功能
 

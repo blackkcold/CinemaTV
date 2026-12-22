@@ -398,3 +398,46 @@ These records preserve the prior capture source and hashes after the two manifes
 | tv1080/11-settings.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847240069 | 1920×1080 | dcb83ee2f66e7407eb93a59de4ea1d64e855fdc4abc898ac86abdd93899a7614 | fa73c8b8f7f583a0d7619f578698714874f54ccf99b65f02f7eb6349c5e5ac36 |
 | tv4k/03-detail.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847450703 | 3840×2160 | 7df182084c4b7b9bdab643a0112626d939674f6c4c3b3f532946479690b647ab | 613e1d1a385a1d71a606056c8bb9f5573e2bd56156272126abc862157b7d7ff3 |
 | tv4k/11-settings.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847450703 | 3840×2160 | db956bfbfb3db385e53c77e9036aa80ab5c9eed86a85dddcdc495e2cc6ac0339 | 6acd67aa58243b2b5e4448bf6304b96175e22e9508ee3ceb06632a8d074a008d |
+
+## Native detail pilot refresh · 2026-12-22
+
+Only 03-detail.png is refreshed in each viewport from source
+e00c274b8beec6386cf0fd10c420815fd8fe08fa, [run 51001521448](https://github.com/blackkcold/CinemaTV/actions/runs/51001521448).
+The other ten PNGs, manifest defaults, masks, normalization and comparison limits remain unchanged.
+The source run remains failed. The 1080p lane passed 81/81 ordinary tests but its independent
+official LibreTV test stopped at the HTTP credential consent guard before golden comparison.
+The 4K lane passed 32/32 tests and failed the old detail golden. The independent HTTP test
+was corrected in d14ac9a07a8533ae222e5c76f41a7f0669436155 and passed in its 1080p run
+51003813727. That run reproduced the identical 1080p detail raw PNG. These results do not
+establish a passing full matrix for the refreshed tree.
+
+Codex visual review of both normalized captures found the action focus, title, glass group
+and four-column episode grid legible. The old capture shows the completed preflight state
+while the new capture shows checking in progress. The refresh is provided for human review in the PR.
+No human approval is recorded here.
+
+The comparison used Pillow 11.3.0, RGB/LANCZOS at 960×540, no baked masks and the unchanged
+mean ≤ 0.020 and changed ≤ 0.08 limits. Before refresh, detail mean / changed was
+0.074136 / 0.222463 at 1080p and 0.073390 / 0.215424 at 4K. The other five screens in each
+viewport passed the old comparison.
+
+| viewport | artifact | ZIP SHA-256 |
+|---|---:|---|
+| tv1080 | 17523208932 | 2312d623b4c64000d9def5b3de9b42f4cb29934d8ac271d2caaca18c1843208d |
+| tv4k | 17525797523 | c18d3025571b0347bb88b8cb28f3bc4bfd955042c41f1055e71c9636c30ea0d2 |
+
+### Superseded detail records
+
+| viewport / screen | source | run | artifact | raw capture SHA-256 | normalized SHA-256 |
+|---|---|---:|---:|---|---|
+| tv1080/03-detail.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847240069 | 91c0a65c8d35ed207eb421d7dd596815185b3d8d582fd6869ca59dd11a778f38 | 84adffa6560721b78b54e30c2be24f9ee87d07d094be2b0eba14fa9f39ab2f37 |
+| tv4k/03-detail.png | d3f788942c3c2a6fb895697a0862fedfde5fc94d | 49465993926 | 16847450703 | 7df182084c4b7b9bdab643a0112626d939674f6c4c3b3f532946479690b647ab | 613e1d1a385a1d71a606056c8bb9f5573e2bd56156272126abc862157b7d7ff3 |
+
+### Refreshed detail records
+
+| viewport / screen | source | run | artifact | raw capture SHA-256 | normalized SHA-256 |
+|---|---|---:|---:|---|---|
+| tv1080/03-detail.png | e00c274b8beec6386cf0fd10c420815fd8fe08fa | 51001521448 | 17523208932 | e42a54d1a9aecbfdb1db613eeeb5d8ced274728934063d1bbdad82ee0004dc6b | b75dbb675dd3576ce3739673e06a7975ba8c7dc06422869a39f7062bcbdf7644 |
+| tv4k/03-detail.png | e00c274b8beec6386cf0fd10c420815fd8fe08fa | 51001521448 | 17525797523 | d5b100a77931dc1b34c699a99f5a7736668d6321de3a6d29ca2c7174417a64d5 | 02ddd48e7b47e896c75cc989176a2c045180ea472c2283da858e3f21f7853ae4 |
+
+Fresh exact-commit acceptance remains required for the updated tree.
