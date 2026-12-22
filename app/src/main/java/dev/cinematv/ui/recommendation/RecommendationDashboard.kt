@@ -21,7 +21,8 @@ import dev.cinematv.data.recommendation.LocalRecommendationSnapshot
 import dev.cinematv.data.recommendation.LocalRecommendationWeights
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.shared.presentationKey
-import dev.cinematv.ui.tv.components.CinemaGlassSurface
+import dev.cinematv.ui.tv.components.NativeDialogSurface
+import dev.cinematv.ui.tv.components.TvDialogHeading
 import dev.cinematv.ui.tv.focus.awaitFocus
 import java.text.DateFormat
 import java.util.Date
@@ -45,12 +46,13 @@ fun RecommendationDashboardDialog(
     val bodySize = if (tv) 16.sp else 13.sp
     val detailSize = if (tv) 15.sp else 12.sp
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        CinemaGlassSurface(Modifier.fillMaxWidth(if (tv) .82f else .96f).fillMaxHeight(.9f), radius = 24.dp) {
+        NativeDialogSurface(tv, Modifier.fillMaxWidth(if (tv) .82f else .96f).fillMaxHeight(.9f), radius = 24.dp) {
             LazyColumn(Modifier.testTag("recommendation-dashboard").fillMaxSize().padding(if (tv) 24.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("本地推荐看板", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        if (tv) TvDialogHeading("本地推荐看板")
+                        else Text("本地推荐看板", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         DashboardAction("关闭", tv, Modifier.testTag("recommendation-dashboard-close").focusRequester(close), onDismiss)
                     }
                 }

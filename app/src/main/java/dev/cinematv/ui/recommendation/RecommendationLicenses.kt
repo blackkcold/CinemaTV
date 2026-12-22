@@ -26,7 +26,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.cinematv.ui.tv.components.GlassAction
-import dev.cinematv.ui.tv.components.CinemaGlassSurface
+import dev.cinematv.ui.tv.components.NativeDialogSurface
+import dev.cinematv.ui.tv.components.TvDialogHeading
 import dev.cinematv.ui.tv.design.LocalTvEffects
 import dev.cinematv.ui.tv.focus.awaitFocus
 import dev.cinematv.ui.tv.focus.trackTvContentFocus
@@ -63,10 +64,11 @@ fun RecommendationLicensesDialog(tv: Boolean, onDismiss: () -> Unit) {
         // Keep asynchronous text state/effects in the visible dialog composition.
         // Its window can recompose independently from the obscured settings window.
         val text = rememberLicenseText()
-        CinemaGlassSurface(Modifier.fillMaxWidth(if (tv) .85f else .96f).fillMaxHeight(.9f), radius = 24.dp) {
+        NativeDialogSurface(tv, Modifier.fillMaxWidth(if (tv) .85f else .96f).fillMaxHeight(.9f), radius = 24.dp) {
             Column(Modifier.padding(20.dp).testTag("recommendation-licenses"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("推荐 core 开源声明", color = Color.White, fontSize = 22.sp)
+                    if (tv) TvDialogHeading("推荐 core 开源声明")
+                    else Text("推荐 core 开源声明", color = Color.White, fontSize = 22.sp)
                     LicenseAction("关闭", tv, Modifier.focusRequester(close).testTag("recommendation-licenses-close"), onDismiss)
                 }
                 LicenseAction("导出开源源码 ZIP", tv) {

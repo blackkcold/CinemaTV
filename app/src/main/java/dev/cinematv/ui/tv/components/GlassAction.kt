@@ -3,6 +3,7 @@ package dev.cinematv.ui.tv.components
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -29,9 +30,12 @@ fun GlassAction(
     prominent: Boolean = false, onFocus: () -> Unit = {}, icon: CinemaSymbol? = null,
     iconSelected: Boolean = selected, enabled: Boolean = true,
     role: TvGlassRole = TvGlassRole.ACTION, detailStyle: Boolean = false,
-    groupCell: Boolean = false, onClick: () -> Unit,
+    groupCell: Boolean = false, destructive: Boolean = false, onClick: () -> Unit,
 ) {
     val effects = LocalTvEffects.current
+    val dialogStyle = LocalTvDialogStyle.current
+    val face = if (destructive) Color(0xFFFFA69A) else Ivory
+    val actualRole = if (dialogStyle) TvGlassRole.DIALOG else role
     val actionContent: @Composable RowScope.() -> Unit = {
         Row(if (label.isEmpty()) TvActionIconPadding else TvActionLabelPadding,
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -50,20 +54,20 @@ fun GlassAction(
         TvGlassChoice(modifier = modifier.trackTvContentFocus(), selected = selected, enabled = enabled,
             reducedMotion = effects.reducedMotion, protectLabel = detailStyle,
             focusScale = LocalTvVisual.current.actionFocusScale,
-            rim = Ink, core = Ivory,
+            rim = Ink, core = face,
             onFocus = onFocus, content = actionContent, onClick = onClick)
     } else {
         TvGlassAction(
             modifier = modifier.trackTvContentFocus(), selected = selected, prominent = prominent,
             enabled = enabled, reducedMotion = effects.reducedMotion,
             focusScale = LocalTvVisual.current.actionFocusScale, minHeight = TvHeight.button,
-            rim = Ink, core = Ivory, onFocus = onFocus, onClick = onClick,
-            cornerRadius = if (detailStyle && !prominent) 16.dp else 26.dp,
-            focusFace = if (detailStyle) Ivory else null,
+            rim = Ink, core = face, onFocus = onFocus, onClick = onClick,
+            cornerRadius = if (dialogStyle || detailStyle && !prominent) 16.dp else 26.dp,
+            focusFace = if (detailStyle || dialogStyle) face else null,
             material = { materialModifier, motion, layer ->
-                Box(materialModifier.cinemaGlassMaterial(radius = if (detailStyle && !prominent) 16.dp else 26.dp,
+                Box(materialModifier.cinemaGlassMaterial(radius = if (dialogStyle || detailStyle && !prominent) 16.dp else 26.dp,
                     focus = motion.focus, press = motion.press, selected = selected, prominent = prominent,
-                    level = glassLevelFor(role), role = role, layerBlock = layer))
+                    level = glassLevelFor(actualRole), role = actualRole, layerBlock = layer))
             }, content = actionContent,
         )
     }

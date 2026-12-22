@@ -4,19 +4,24 @@ import dev.cinematv.ui.icons.CinemaSymbol
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -37,17 +42,19 @@ import dev.cinematv.data.LibraryStatus
 import dev.cinematv.data.EpisodePlaybackAction
 import dev.cinematv.data.MediaDomainMapper
 import dev.cinematv.ui.tv.components.EpisodeGroupGlass
+import dev.cinematv.ui.tv.components.DetailEpisodePanelHeader
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.shared.*
 import dev.cinematv.ui.tv.components.CinemaGlassSurface
-import dev.cinematv.ui.tv.components.TvAboutSection
 import dev.cinematv.ui.tv.components.TvChip
 import dev.cinematv.ui.tv.components.TvEmptyState
 import dev.cinematv.ui.tv.components.TvDialogFrame
+import dev.cinematv.ui.tv.components.TvDialogHeading
 import dev.cinematv.ui.tv.components.TvLoadingState
 import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 import kotlinx.coroutines.launch
+import dev.nativekit.tv.TvChoiceGridRow
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
@@ -79,7 +86,6 @@ fun DetailScreen(model: CinemaViewModel) {
     val itemBringIntoViewSpec = LocalBringIntoViewSpec.current
     val state = rememberTvListState(model, "detail-page")
     val scope = rememberCoroutineScope()
-    val firstEpisodeFocus = remember { FocusRequester() }
     var episodeFocusEpoch by remember { mutableIntStateOf(0) }
     val moreCloseFocus = remember { FocusRequester() }
     val sourceSearchFocus = remember { FocusRequester() }
@@ -88,18 +94,69 @@ fun DetailScreen(model: CinemaViewModel) {
     var pickerWasOpened by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     var moreOpenForSource by remember { mutableStateOf(false) }
+    var sourceReturnToPrimary by remember { mutableStateOf(false) }
     var moreWasOpened by remember { mutableStateOf(false) }
     var synopsisExpanded by remember(item.presentationKey) { mutableStateOf(false) }
     var synopsisOverflows by remember(item.presentationKey, item.description) { mutableStateOf(false) }
     val registry = LocalTvFocusRegistry.current
     val episodeRowStart = 2
-    val episodeColumns = 4
+    val groupedEpisodes = item.episodes.size > 12
+    val grid = remember(item.episodes.size, groupedEpisodes) {
+        detailEpisodeGrid(item.episodes.size)
+    }
+    var episodePage by rememberSaveable(item.presentationKey, item.episodes.size) { mutableIntStateOf(0) }
+    var previewEpisode by rememberSaveable(item.presentationKey, item.episodes.size) { mutableIntStateOf(0) }
+    val groupFocus = remember { FocusRequester() }
+    val displayedPage = episodePage.coerceIn(0, (grid.pageCount - 1).coerceAtLeast(0))
+    val episodeRows = grid.rows(displayedPage)
+    fun focusEpisode(rawIndex: Int) {
+        if (item.episodes.isEmpty()) return
+        val index = rawIndex.coerceIn(0, item.episodes.lastIndex)
+        val route = model.focusRoute
+        val request = ++episodeFocusEpoch
+        val bookmark = model.focusCoordinator.last(route)
+        val page = grid.pageOf(index)
+        val samePage = episodePage == page
+        episodePage = page
+        previewEpisode = index
+        if (samePage && registry.request(route, "episodes", index.toString())) return
+        scope.launch {
+            withFrameNanos { }
+            if (request != episodeFocusEpoch || model.focusRoute != route ||
+                model.focusCoordinator.last(route) !== bookmark) return@launch
+            val row = episodeRowStart + grid.rowOf(index)
+            val visible = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == row }
+            if (visible == null) state.scrollToItem(row)
+            repeat(48) {
+                if (request != episodeFocusEpoch || model.focusRoute != route ||
+                    model.focusCoordinator.last(route) !== bookmark) return@launch
+                if (registry.request(route, "episodes", index.toString())) return@launch
+                withFrameNanos { }
+            }
+        }
+    }
+    fun focusEpisodeGroup() {
+        if (runCatching { groupFocus.requestFocus() }.getOrDefault(false)) return
+        val route = model.focusRoute
+        val request = ++episodeFocusEpoch
+        scope.launch {
+            state.scrollToItem(episodeRowStart - 1)
+            repeat(48) {
+                if (request != episodeFocusEpoch || model.focusRoute != route) return@launch
+                if (runCatching { groupFocus.requestFocus() }.getOrDefault(false)) return@launch
+                withFrameNanos { }
+            }
+        }
+    }
     DisposableEffect(model.focusRoute, state, item.episodes.size, episodeRowStart) {
         registry.attachLazyRegion(model.focusRoute, "episodes") { key, fallbackIndex ->
             if (item.episodes.isEmpty()) null else {
                 val episode = (key.toIntOrNull() ?: fallbackIndex)
                     .coerceIn(0, item.episodes.lastIndex)
-                state.scrollToItem(episodeRowStart + episode / 4)
+                episodePage = grid.pageOf(episode)
+                previewEpisode = episode
+                withFrameNanos { }
+                state.scrollToItem(episodeRowStart + grid.rowOf(episode))
                 episode.toString()
             }
         }
@@ -129,7 +186,8 @@ fun DetailScreen(model: CinemaViewModel) {
             moreWasOpened = true
         } else if (moreWasOpened && !picker) {
             moreWasOpened = false
-            val target = if (moreOpenForSource) sourceFocus else moreFocus
+            val target = if (sourceReturnToPrimary) primary else if (moreOpenForSource) sourceFocus else moreFocus
+            sourceReturnToPrimary = false
             moreOpenForSource = false
             awaitFocus(target) { !moreOpen && !picker && model.page == Page.DETAIL }
         }
@@ -137,12 +195,12 @@ fun DetailScreen(model: CinemaViewModel) {
     LaunchedEffect(model.detailSourcePickerRequested, item.presentationKey) {
         if (model.consumeDetailSourcePickerRequest()) {
             moreOpenForSource = true
+            sourceReturnToPrimary = false
             moreOpen = true
             model.findAlternatives()
         }
     }
-    val workNavigationIndex = episodeRowStart +
-        if (item.episodes.isEmpty()) 1 else (item.episodes.size + episodeColumns - 1) / episodeColumns
+    val workNavigationIndex = episodeRowStart + if (item.episodes.isEmpty()) 1 else episodeRows
     fun openWorkNavigation() {
         val navigation = model.workNavigation?.takeIf { it.visible } ?: return
         val seasonId = navigation.selectedSeasonId
@@ -196,7 +254,7 @@ fun DetailScreen(model: CinemaViewModel) {
     Box(Modifier.fillMaxSize()) {
     if (item.episodes.isNotEmpty()) {
         EpisodeGroupGlass(state, layout.gutter, episodeRowStart,
-            (item.episodes.size + episodeColumns - 1) / episodeColumns,
+            episodeRows,
             Modifier.matchParentSize())
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides RailViewportBringIntoViewSpec) {
@@ -254,16 +312,7 @@ fun DetailScreen(model: CinemaViewModel) {
                             .testTag("detail-play")
                             .onPreviewKeyEvent { event ->
                                 if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && item.episodes.isNotEmpty()) {
-                                    val route = model.focusRoute
-                                    val request = ++episodeFocusEpoch
-                                    if (!registry.request(route, "episodes", "0")) scope.launch {
-                                        state.scrollToItem(episodeRowStart)
-                                        withFrameNanos { }; withFrameNanos { }
-                                        val bookmark = model.focusCoordinator.last(route)
-                                        if (request == episodeFocusEpoch && model.focusRoute == route &&
-                                            bookmark?.region == "actions" && bookmark.itemKey == "play")
-                                            registry.request(route, "episodes", "0")
-                                    }
+                                    focusEpisode(0)
                                     true
                                 } else false
                             },
@@ -274,7 +323,12 @@ fun DetailScreen(model: CinemaViewModel) {
                                 if (resumeProgress?.completed == true) EpisodePlaybackAction.RESTART else EpisodePlaybackAction.RESUME)
                             model.detailLoading -> model.cancelDetailLoad()
                             model.detailError.isNotBlank() -> model.retryDetail()
-                            else -> { moreOpen = true; model.findAlternatives() }
+                            else -> {
+                                sourceReturnToPrimary = true
+                                moreOpenForSource = true
+                                moreOpen = true
+                                model.findAlternatives()
+                            }
                         }
                     }
                     if (resumeProgress != null && !resumeProgress.completed && resumeProgress.positionMs > 0) {
@@ -284,6 +338,7 @@ fun DetailScreen(model: CinemaViewModel) {
                     }
                     GlassAction("换源", Modifier.focusRequester(sourceFocus).width(82.dp).height(48.dp), detailStyle = true,
                         onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "source") }) {
+                        sourceReturnToPrimary = false
                         moreOpenForSource = true
                         moreOpen = true
                         model.findAlternatives()
@@ -339,9 +394,41 @@ fun DetailScreen(model: CinemaViewModel) {
                     modifier = Modifier.fillMaxWidth(.74f).testTag("detail-resume-checkpoint-notice"))
             }
         }
+        fun episodeName(index: Int): String =
+            item.episodeNames.getOrNull(index)?.takeIf(String::isNotBlank)
+                ?: if (item.episodes.size == 1) "播放" else "第 ${index + 1} 集"
+        fun episodeStatus(index: Int): String? {
+            val progress = model.episodeProgress(index)
+            val position = progress?.positionMs?.takeIf { it > 0L }
+            val time = position?.let {
+                if (it < 60_000L) "${(it / 1_000L).coerceAtLeast(1L)}秒" else "${it / 60_000L}分"
+            }
+            return when {
+                progress?.completed == true -> "已看完"
+                position != null && index == item.lastEpisode -> "当前集 · ${time.orEmpty()}"
+                position != null -> "已观看 · ${time.orEmpty()}"
+                else -> null
+            }
+        }
         item(key = "episode-heading") {
-            Text(if (item.episodes.size > 1) "${item.seasonNumber?.let { "第 $it 季 · " }.orEmpty()}剧集 · ${item.episodes.size} 集" else "播放列表", color = TvColors.Text,
-                fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+            val title = if (item.episodes.size > 1)
+                "${item.seasonNumber?.let { "第 $it 季 · " }.orEmpty()}剧集 · ${item.episodes.size} 集" else "播放列表"
+            if (groupedEpisodes) {
+                val preview = previewEpisode.coerceIn(0, item.episodes.lastIndex)
+                Box(Modifier.padding(horizontal = layout.gutter)) {
+                    DetailEpisodePanelHeader(grid, displayedPage, groupFocus, title,
+                        episodeName(preview), episodeStatus(preview),
+                        onPageFocus = { page ->
+                            if (episodePage != page) {
+                                episodePage = page
+                                previewEpisode = grid.start(page)
+                            }
+                        },
+                        onEnterPage = { focusEpisode(grid.start(it)) },
+                        onCurrent = { focusEpisode(resumeIndex) },
+                        onLast = { focusEpisode(item.episodes.lastIndex) })
+                }
+            } else Text(title, color = TvColors.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = layout.gutter + 16.dp, top = 22.dp, bottom = 8.dp))
         }
         if (item.episodes.isEmpty()) item(key = "episodes-empty") {
@@ -357,43 +444,72 @@ fun DetailScreen(model: CinemaViewModel) {
                 )
             }
         }
-        // Four columns keep every episode label readable; the old 3..7 estimate produced
-        // seven cramped chips on a 1080p panel.
-        items((item.episodes.size + episodeColumns - 1) / episodeColumns, key = { "episode-row:$it" }) { row ->
-            val entryPolicy = if (row == 0) Modifier.focusProperties {
-                onEnter = {
-                    if (requestedFocusDirection == FocusDirection.Down) firstEpisodeFocus.requestFocus()
+        items(episodeRows, key = { "episode-row:$displayedPage:$it" }) { row ->
+            TvChoiceGridRow(grid.columns,
+                (grid.endExclusive(displayedPage) - grid.start(displayedPage) - row * grid.columns)
+                    .coerceIn(0, grid.columns),
+                Modifier.padding(horizontal = layout.gutter + 16.dp, vertical = 4.dp)) { col, slot ->
+                val index = grid.start(displayedPage) + row * grid.columns + col
+                val target = rememberFocusTarget(model, "episodes", index.toString())
+                val progress = model.episodeProgress(index)
+                val status = episodeStatus(index)
+                val label = if (groupedEpisodes) "${index + 1}"
+                    else listOfNotNull(episodeName(index), status).joinToString(" · ")
+                val keyHandler = Modifier.onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) false
+                    else when (event.key) {
+                        Key.DirectionLeft -> if (groupedEpisodes && col == 0) {
+                            focusEpisodeGroup(); true
+                        } else false
+                        Key.DirectionUp -> if (index == 0) {
+                            val route = model.focusRoute
+                            val request = ++episodeFocusEpoch
+                            if (!registry.request(route, "actions", "play")) scope.launch {
+                                state.scrollToItem(0)
+                                repeat(48) {
+                                    if (request != episodeFocusEpoch || model.focusRoute != route) return@launch
+                                    if (registry.request(route, "actions", "play")) return@launch
+                                    withFrameNanos { }
+                                }
+                            }
+                            true
+                        } else episodeVerticalTarget(grid, index, -1)?.let {
+                            focusEpisode(it); true
+                        } ?: false
+                        Key.DirectionDown -> episodeVerticalTarget(grid, index, 1)?.let {
+                            focusEpisode(it); true
+                        } ?: false
+                        else -> false
+                    }
                 }
-            }.focusGroup() else Modifier
-            // The first episode is a stable direct target for one Down from the primary action.
-            Row(Modifier.padding(horizontal = layout.gutter + 16.dp, vertical = 4.dp).then(entryPolicy),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                repeat(episodeColumns) { col ->
-                    val index = row * episodeColumns + col
-                    if (index < item.episodes.size) {
-                        val target = rememberFocusTarget(model, "episodes", index.toString())
-                        val progress = model.episodeProgress(index)
-                        val episodeName = item.episodeNames.getOrNull(index)?.takeIf(String::isNotBlank)
-                            ?: if (item.episodes.size == 1) "播放" else "第 ${index + 1} 集"
-                        val savedPosition = progress?.positionMs?.takeIf { it > 0L }
-                        val savedPositionLabel = savedPosition?.let { position ->
-                            if (position < 60_000L) "${(position / 1_000L).coerceAtLeast(1L)}秒"
-                            else "${position / 60_000L}分"
+                Box(slot, contentAlignment = Alignment.Center) {
+                GlassAction(label, Modifier.fillMaxWidth().height(43.dp).focusRequester(target)
+                    .testTag(if (index == 0) "detail-episode-first" else "detail-episode:$index")
+                    .semantics {
+                        if (groupedEpisodes) contentDescription = episodeName(index)
+                        if (status != null) stateDescription = status
+                    }
+                    .then(keyHandler),
+                    detailStyle = !groupedEpisodes, groupCell = true,
+                    selected = progress?.positionMs?.let { it > 0L && index == item.lastEpisode } == true,
+                    onFocus = {
+                        previewEpisode = index
+                        model.focusCoordinator.remember(model.focusRoute, "episodes", index.toString(), index)
+                    }) { model.playEpisode(index) }
+                if (groupedEpisodes && status != null) {
+                    val mark = when {
+                        progress?.completed == true -> "✓"
+                        index == item.lastEpisode && (progress?.positionMs ?: 0L) > 0L -> "•"
+                        else -> "◦"
+                    }
+                    Text(mark, Modifier.align(Alignment.TopEnd).padding(end = 4.dp)
+                        .clearAndSetSemantics { }, color = TvColors.Secondary, fontSize = 11.sp)
+                    progress?.fraction?.takeIf { it > 0f }?.let { fraction ->
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 9.dp, vertical = 3.dp)) {
+                            Box(Modifier.fillMaxWidth(fraction).height(2.dp).background(TvColors.Accent.copy(alpha = .75f)))
                         }
-                        val episodeStatus = when {
-                            progress?.completed == true -> "已看完"
-                            savedPosition != null && index == item.lastEpisode -> "当前集 · ${savedPositionLabel.orEmpty()}"
-                            savedPosition != null -> "已观看 · ${savedPositionLabel.orEmpty()}"
-                            else -> null
-                        }
-                        GlassAction(listOfNotNull(episodeName, episodeStatus).joinToString(" · "),
-                            Modifier.weight(1f).height(43.dp).focusRequester(target)
-                                .testTag(if (index == 0) "detail-episode-first" else "detail-episode:$index")
-                                .then(if (index == 0) Modifier.focusRequester(firstEpisodeFocus) else Modifier),
-                            detailStyle = true, groupCell = true,
-                            selected = progress?.positionMs?.let { it > 0L && index == item.lastEpisode } == true,
-                            onFocus = { model.focusCoordinator.remember(model.focusRoute, "episodes", index.toString(), index) }) { model.playEpisode(index) }
-                    } else Spacer(Modifier.weight(1f))
+                    }
+                }
                 }
             }
         }
@@ -407,19 +523,16 @@ fun DetailScreen(model: CinemaViewModel) {
     }
     if (moreOpen) {
         val options = sourceOptionLabels(model.alternatives.distinctBy { MediaDomainMapper.versionId(it) })
-        val moreFacts = buildList {
-            item.source?.name?.takeIf(String::isNotBlank)?.let { add("片源" to it) }
-            model.resolutionStatus.takeIf(String::isNotBlank)?.let { add("状态" to it) }
-            if (model.selectedRecommendationReason.startsWith("因为") ||
-                model.selectedRecommendationReason.startsWith("来自"))
-                add("推荐" to model.selectedRecommendationReason)
-            item.catalogAttribution.takeIf(String::isNotBlank)?.let { add("来源" to it) }
-        }
+        val sourceSummary = listOfNotNull(
+            item.source?.name?.takeIf(String::isNotBlank)?.let { "片源 · $it" },
+            model.resolutionStatus.takeIf(String::isNotBlank)?.let { "状态 · $it" },
+        ).joinToString("    ")
         TvDialogFrame(onDismissRequest = { moreOpen = false }, maxWidth = 620.dp) {
             // This dialog owns a separate Android window and its LazyColumn items attach after
             // the page's open-state effect. Request focus here, once the target exists, and stop
             // retrying as soon as Compose accepts it so list updates cannot steal user focus.
             var initialFocusCompleted by remember { mutableStateOf(false) }
+            var showSourceResults by remember { mutableStateOf(moreOpenForSource) }
             LaunchedEffect(moreOpenForSource) {
                 if (!initialFocusCompleted) {
                     val target = if (moreOpenForSource) sourceSearchFocus else moreCloseFocus
@@ -431,66 +544,78 @@ fun DetailScreen(model: CinemaViewModel) {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 650.dp).testTag("detail-more-list"),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item(key = "more-title") {
-                    Text("更多操作 · ${item.title}", color = TvColors.Text, fontSize = 22.sp,
-                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (moreOpenForSource) TvDialogHeading("换源", item.title)
+                    else TvDialogHeading("更多操作 · ${item.title}")
                 }
                 item(key = "more-source-search") { GlassAction(
                     if (model.alternativesLoading) "停止查找片源" else "查找其他片源",
                     Modifier.focusRequester(sourceSearchFocus).fillMaxWidth().height(44.dp)
                         .testTag("detail-source-search")) {
+                    showSourceResults = true
                     if (model.alternativesLoading) model.cancelAlternativeSearch() else model.findAlternatives()
                 } }
-                if (moreFacts.isNotEmpty()) item(key = "more-facts") {
-                    TvAboutSection(description = "", modifier = Modifier.fillMaxWidth(), facts = moreFacts)
+                if (sourceSummary.isNotEmpty()) item(key = "more-facts") {
+                    Text(sourceSummary, color = TvColors.Secondary, fontSize = 13.sp)
                 }
-                item(key = "more-close") { GlassAction("返回详情",
+                if (!moreOpenForSource) item(key = "more-close") { GlassAction("返回详情",
                     Modifier.fillMaxWidth().height(44.dp).focusRequester(moreCloseFocus)) {
                     moreOpen = false
                 } }
-                if (model.alternativesLoading) item(key = "more-source-loading") {
+                if (showSourceResults && model.alternativesLoading) item(key = "more-source-loading") {
                     TvLoadingState("正在查找并核对片源…")
                 }
-                if (model.alternativesError.isNotBlank()) item(key = "more-source-error") {
+                if (showSourceResults && model.alternativesError.isNotBlank()) item(key = "more-source-error") {
                     Text(model.alternativesError, color = TvColors.Accent, fontSize = 14.sp)
                 }
-                if (options.isNotEmpty()) item(key = "more-source-heading") {
+                if (showSourceResults && options.isNotEmpty()) item(key = "more-source-heading") {
                     Text("可切换来源", color = TvColors.Secondary, fontSize = 14.sp)
                 }
-                items(options, key = { option -> "source:${MediaDomainMapper.versionId(option.first)}" }) { (candidate, label) ->
+                items(if (showSourceResults) options else emptyList(), key = { option -> "source:${MediaDomainMapper.versionId(option.first)}" }) { (candidate, label) ->
                     val versionId = MediaDomainMapper.versionId(candidate)
                     GlassAction(label, Modifier.fillMaxWidth().height(44.dp)) {
                         model.selectDetailSource(versionId)
                         moreOpen = false
                     }
                 }
-                item(key = "more-library-status") { GlassAction("片库状态",
+                if (moreOpenForSource) item(key = "source-close") { GlassAction("返回详情",
+                    Modifier.fillMaxWidth().height(44.dp).focusRequester(moreCloseFocus)) { moreOpen = false } }
+                if (!moreOpenForSource) item(key = "more-library-status") { GlassAction("片库状态",
                     Modifier.fillMaxWidth().height(44.dp)) {
                     pickerWasOpened = true
                     moreOpen = false
                     picker = true
                 } }
-                item(key = "more-association") { ManualWorkAssociationPanel(model, tv = true) }
+                if (!moreOpenForSource) item(key = "more-association") { ManualWorkAssociationPanel(model, tv = true) }
+                if (!moreOpenForSource) item(key = "more-attribution") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        item.catalogAttribution.takeIf(String::isNotBlank)?.let {
+                            Text("来源 · $it", color = TvColors.Secondary, fontSize = 13.sp)
+                        }
+                        model.selectedRecommendationReason.takeIf { it.startsWith("因为") || it.startsWith("来自") }?.let {
+                            Text("推荐 · $it", color = TvColors.Secondary, fontSize = 13.sp)
+                        }
+                    }
+                }
             }
         }
     }
     if (picker) {
         val cancel = remember { FocusRequester() }
-        TvDialogFrame(onDismissRequest = { picker = false }, maxWidth = 480.dp) {
-            Text("加入片库", color = TvColors.Text,
-                fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        TvDialogFrame(onDismissRequest = { picker = false }, maxWidth = 480.dp, compact = true) {
+            TvDialogHeading("加入片库", "选择这部作品的观看状态")
             LibraryStatus.entries.forEach { status ->
-                GlassAction(status.title, Modifier.fillMaxWidth().height(44.dp),
+                GlassAction(status.title, Modifier.fillMaxWidth().height(40.dp),
                     selected = model.repo.libraryStatus(item) == status) {
                     model.setLibraryStatus(status); picker = false
                 }
             }
             if (model.hasLibraryStatus(item)) {
-                GlassAction("移除片库状态", Modifier.fillMaxWidth().height(44.dp)) {
+                GlassAction("移除片库状态", Modifier.fillMaxWidth().height(40.dp), destructive = true) {
                     model.removeLibraryStatus()
                     picker = false
                 }
             }
-            GlassAction("取消", Modifier.focusRequester(cancel).fillMaxWidth().height(44.dp)) { picker = false }
+            GlassAction("取消", Modifier.focusRequester(cancel).fillMaxWidth().height(40.dp)) { picker = false }
             LaunchedEffect(Unit) { awaitFocus(cancel) { picker && model.page == Page.DETAIL } }
         }
     }
