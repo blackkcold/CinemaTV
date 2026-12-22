@@ -132,8 +132,8 @@ fun SearchFilterDialog(
                 FilterChip("全部", filters.isTv == null, Modifier.focusRequester(firstChip)) {
                     onFilters(filters.withType(null))
                 }
-                FilterChip("电影", filters.isTv == false) { onFilters(filters.withType(false)) }
-                FilterChip("剧集", filters.isTv == true) { onFilters(filters.withType(true)) }
+                FilterChip("电影", filters.isTv == false) { onFilters(filters.withType(if (filters.isTv == false) null else false)) }
+                FilterChip("剧集", filters.isTv == true) { onFilters(filters.withType(if (filters.isTv == true) null else true)) }
             }
             FilterGroup("年份") {
                 FilterChip("全部年份", filters.year == null) { onFilters(filters.withYear(null)) }
