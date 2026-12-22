@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TvTabFocusSwitchTest {
+    @Test fun deferredEntryExpiresOnNewTabInputOnlyWhenEnabled() {
+        val switch = TvTabFocusSwitch()
+        val lease = TvNavigationEntryLease(3, switch.generation)
+        val legacy = TvNavigationEntryLease(3, null)
+        assertTrue(lease.isCurrent(3, switch.generation))
+        switch.keyDown(1, 1)
+        assertFalse(lease.isCurrent(3, switch.generation))
+        assertTrue(legacy.isCurrent(3, switch.generation))
+        assertFalse(legacy.isCurrent(4, switch.generation))
+    }
     @Test fun programmaticFocusNeverArmsSwitch() {
         val switch = TvTabFocusSwitch()
         switch.focus(0)

@@ -61,8 +61,9 @@ fun ExploreScreen(model: CinemaViewModel) {
     val nav = LocalNavigationFocus.current
     val navigationOwner = LocalNavigationFocusOwner.current
     val navigationDown = LocalTvNavigationDown.current
+    val tabSwitch = LocalTvTabFocusSwitch.current
     val relayOwner = remember { Any() }
-    var requestedEntry by remember { mutableStateOf<Long?>(null) }
+    var requestedEntry by remember { mutableStateOf<TvNavigationEntryLease?>(null) }
     val connectionState = model.connectionState
     val retryableEntry = connectionState is dev.cinematv.ConnectionState.Unreachable ||
         connectionState is dev.cinematv.ConnectionState.Incompatible
@@ -71,16 +72,16 @@ fun ExploreScreen(model: CinemaViewModel) {
         if (model.tvFocusTabSwitch) navigationDown.setHandler(relayOwner) {
             val owner = navigationOwner
             if (owner?.hasFocus == true) {
-                requestedEntry = owner.acquisition
+                requestedEntry = TvNavigationEntryLease(owner.acquisition, tabSwitch?.generation)
                 true
             } else false
         }
         onDispose { navigationDown.clearHandler(relayOwner) }
     }
     LaunchedEffect(requestedEntry, items.isEmpty(), model.busy, retryableEntry, entryAction) {
-        val acquisition = requestedEntry ?: return@LaunchedEffect
+        val lease = requestedEntry ?: return@LaunchedEffect
         fun current() = model.focusRoute == route && navigationOwner?.hasFocus == true &&
-            navigationOwner.acquisition == acquisition
+            lease.isCurrent(navigationOwner.acquisition, tabSwitch?.generation)
         if (!current()) { requestedEntry = null; return@LaunchedEffect }
         val ready = items.isNotEmpty() || (!model.busy && (retryableEntry || entryAction != ConnectionAction.WAIT))
         if (ready) {

@@ -62,6 +62,7 @@ fun HomeScreen(
     val registry = LocalTvFocusRegistry.current
     val navigationDown = LocalTvNavigationDown.current
     val navigationOwner = LocalNavigationFocusOwner.current
+    val tabSwitch = LocalTvTabFocusSwitch.current
     val navHasFocus = rememberUpdatedState(LocalNavigationHasFocus.current)
     val scope = rememberCoroutineScope()
     val emptyTarget = rememberFocusTarget(model, HomeRegions.EMPTY, "primary")
@@ -161,6 +162,9 @@ fun HomeScreen(
         // other content taking focus, makes this request stale even while the route stays.
         val navAcquisition = navOwner?.acquisition
         val contentAcquisition = navOwner?.contentAcquisition
+        val entryLease = navAcquisition?.let {
+            TvNavigationEntryLease(it, if (model.tvFocusTabSwitch) tabSwitch?.generation else null)
+        }
         val layout = state.layoutInfo
         val visibleRow = layout.visibleItemsInfo.firstOrNull { it.key == row.key }
         val rowFullyVisible = visibleRow != null && HomeFocusTraversal.fullyVisible(
@@ -178,7 +182,7 @@ fun HomeScreen(
             try {
                 fun stillOwnsContent(): Boolean = !(navOwner?.hasFocus ?: navHasFocus.value)
                 fun stillOwnsNavigation(): Boolean = navOwner != null && navOwner.available &&
-                    navOwner.hasFocus && navOwner.acquisition == navAcquisition &&
+                    navOwner.hasFocus && entryLease?.isCurrent(navOwner.acquisition, tabSwitch?.generation) == true &&
                     navOwner.contentAcquisition == contentAcquisition
                 fun requestIsCurrent(): Boolean = token == requestToken && route == model.focusRoute &&
                     if (fromNavigation) stillOwnsNavigation() else

@@ -85,3 +85,10 @@ internal class TvTabFocusSwitch {
 }
 
 internal val LocalTvTabFocusSwitch = staticCompositionLocalOf<TvTabFocusSwitch?> { null }
+
+/** A deferred navigation entry expires on a newer horizontal input, even if
+ * focus has stayed within the navigation row throughout. */
+internal data class TvNavigationEntryLease(val acquisition: Long, val tabGeneration: Long?) {
+    fun isCurrent(currentAcquisition: Long, currentGeneration: Long?): Boolean =
+        acquisition == currentAcquisition && (tabGeneration == null || tabGeneration == currentGeneration)
+}
