@@ -1,10 +1,12 @@
 package dev.cinematv.ui.tv.components
 
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -135,7 +137,7 @@ fun SearchFilterDialog(
                 FilterChip("电影", filters.isTv == false) { onFilters(filters.withType(if (filters.isTv == false) null else false)) }
                 FilterChip("剧集", filters.isTv == true) { onFilters(filters.withType(if (filters.isTv == true) null else true)) }
             }
-            FilterGroup("年份") {
+            FilterGroup("年份", scrollable = true) {
                 FilterChip("全部年份", filters.year == null) { onFilters(filters.withYear(null)) }
                 years.forEach { year ->
                     // Choosing the selected year again clears it, like every other group.
@@ -165,11 +167,11 @@ fun SearchFilterDialog(
                 // "全部标签" is this group's neutral choice: selected when no tag is active,
                 // and never selected next to a selected tag chip. It clears only an active
                 // tag, so choosing it cannot wipe a separate ranking/score filter.
-                FilterChip("全部标签", selected = filters.doubanTag == null) {
+                FilterChip("全部标签", selected = filters.doubanTag == null, minWidth = 72.dp) {
                     if (filters.doubanTag != null) onFilters(filters.withRatingMode(SearchRatingMode.Any))
                 }
                 tags.forEach { tag ->
-                    FilterChip("标签：$tag", filters.doubanTag == tag) {
+                    FilterChip(tag, filters.doubanTag == tag, minWidth = 72.dp) {
                         onFilters(if (filters.doubanTag == tag) filters.withRatingMode(SearchRatingMode.Any)
                             else filters.withRatingMode(SearchRatingMode.DoubanTag, tag))
                     }
@@ -189,13 +191,24 @@ fun SearchFilterDialog(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FilterGroup(label: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TvSpace.xs)) {
-        TvText(label, style = TvType.label, color = TvColors.Text)
-        FlowRow(Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(TvSpace.xs),
-            verticalArrangement = Arrangement.spacedBy(TvSpace.xs)) {
-            content()
+private fun FilterGroup(label: String, scrollable: Boolean = false, content: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(TvSpace.sm)) {
+        // Match the centre of the first 36dp chip while leaving room for its focus ring.
+        TvText(label, style = TvType.label, color = TvColors.Text,
+            modifier = Modifier.width(92.dp).padding(start = 4.dp, top = 12.dp))
+        if (scrollable) {
+            // Keep years on one row so Down can always reach the next filter group.
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                content()
+            }
+        } else {
+            FlowRow(Modifier.weight(1f).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                content()
+            }
         }
     }
 }
@@ -206,8 +219,9 @@ private fun FilterChip(
     selected: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    minWidth: androidx.compose.ui.unit.Dp = 84.dp,
     onClick: () -> Unit,
 ) {
     TvChip(label, selected = selected, enabled = enabled,
-        modifier = modifier.widthIn(min = 84.dp), onClick = onClick)
+        modifier = modifier.widthIn(min = minWidth), onClick = onClick)
 }

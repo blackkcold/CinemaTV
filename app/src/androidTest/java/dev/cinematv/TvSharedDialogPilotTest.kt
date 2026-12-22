@@ -146,6 +146,33 @@ class TvSharedDialogPilotTest {
         assertEquals("2025", model.searchFilters.year)
         assertEquals("深海来信", model.query)
         key(Key.Back)
+        // Traverse the real dialog rows and the complete tag row with the remote.
+        compose.onNodeWithText("筛选 1 项").assertIsFocused()
+        key(Key.DirectionCenter)
+        fun dialogNode(label: String) = compose.onNode(hasText(label) and hasAnyAncestor(isDialog()))
+        fun fullyVisible(label: String) {
+            val node = dialogNode(label)
+            node.assertIsFocused().assertIsDisplayed()
+            val bounds = node.getUnclippedBoundsInRoot()
+            val panel = compose.onNodeWithTag("search-filter-panel").getUnclippedBoundsInRoot()
+            assertTrue("$label is clipped by the filter panel: $bounds / $panel",
+                bounds.left >= panel.left && bounds.right <= panel.right &&
+                    bounds.top >= panel.top && bounds.bottom <= panel.bottom)
+        }
+        fullyVisible("全部")
+        key(Key.DirectionDown); fullyVisible("全部年份")
+        key(Key.DirectionDown); fullyVisible("全部评分")
+        key(Key.DirectionDown); fullyVisible("全部标签")
+        for (label in listOf("热门", "悬疑", "科幻", "动画", "国产剧", "美剧")) {
+            key(Key.DirectionRight); fullyVisible(label)
+        }
+        shot("search-filters-last-tag")
+        key(Key.DirectionDown); dialogNode("完成").assertIsFocused().assertIsDisplayed()
+        key(Key.DirectionCenter)
+        compose.waitUntil(5000) { compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("筛选 1 项").assertIsFocused()
+        assertEquals("2025", model.searchFilters.year)
+        assertEquals("深海来信", model.query)
     }
 
     @Test fun pageEntryRemoteFocusTrace() {
