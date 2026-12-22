@@ -75,6 +75,18 @@ class LegacyPerfTest(unittest.TestCase):
         self.assertIn('args.getString("privateOutput") == "true"', focus)
         self.assertIn("else activity.getExternalFilesDir(null)", focus)
 
+    def test_failure_context_only_keeps_bounded_test_fields(self):
+        raw = {"stage": "matched-draw", "target": "hero-to-featured", "pressIndex": 1,
+               "exceptionType": "IllegalStateException", "page": "HOME", "windowFocus": True,
+               "message": "private text", "expectedFocused": False,
+               "stack": [{"method": "press", "line": 199}, {"method": "/private/path", "line": 3}]}
+        clean = perf.failure_context(raw)
+        self.assertEqual(clean["stack"], [{"method": "press", "line": 199}])
+        self.assertNotIn("message", clean)
+        self.assertFalse(clean["expectedFocused"])
+        self.assertIsNone(perf.failure_context(dict(raw, target="unexpected")))
+        self.assertIsNone(perf.failure_context(dict(raw, stage=[])))
+
 
 if __name__ == "__main__":
     unittest.main()

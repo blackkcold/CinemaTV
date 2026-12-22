@@ -76,6 +76,8 @@ class TvLegacyPerformanceTest {
         val steps = mutableListOf<JSONObject>()
         var active: JSONObject? = null
         var host: TvTestActivity? = null
+        var stage = "setup"
+        var pressIndex = 0
         val draw = ViewTreeObserver.OnDrawListener {
             val now = System.nanoTime()
             val step = active
@@ -163,10 +165,14 @@ class TvLegacyPerformanceTest {
                     instrumentation.runOnMainSync { result = check() }
                     return result
                 }
+                stage = "fixture"
                 waitFor("fixture home") { mainCheck { a.model.authorized && a.model.featured.size == 24 } }
+                stage = "initial-hero"
                 waitFor("hero focus") { mainCheck {
                     val mark = a.model.focusCoordinator.last(a.model.focusRoute)
-                    mark != null && mark.region == "hero" && mark.itemKey == "primary"
+                    a.window.decorView.hasWindowFocus() && a.model.page == Page.HOME &&
+                        mark != null && mark.region == "hero" && mark.itemKey == "primary" &&
+                        focusedSemantics(a.window.decorView, "观看详情")
                 } }
                 var firstKey = ""
                 instrumentation.runOnMainSync { firstKey = a.model.featured.first().presentationKey }
@@ -191,12 +197,16 @@ class TvLegacyPerformanceTest {
                 }
                 try {
                     fun press(key: Int, path: String, region: String, itemKey: String, expected: String) {
+                        pressIndex++
+                        stage = "dispatch"
                         val step = JSONObject().put("keyCode", key).put("path", path).put("expected", expected)
                             .put("region", region).put("itemKey", itemKey)
                         steps.add(step)
                         instrumentation.runOnMainSync { active = step }
                         instrumentation.sendKeyDownUpSync(key)
+                        stage = "matched-draw"
                         waitFor("matched root draw $expected") { mainCheck { step.has("matchedDrawNs") } }
+                        stage = "semantics"
                         check(mainCheck { focusedSemantics(a.window.decorView, expected) }) { "Focus semantics mismatch: $expected" }
                         step.put("correctFocus", true)
                         step.put("focusVerifiedNs", System.nanoTime())
@@ -209,10 +219,12 @@ class TvLegacyPerformanceTest {
                         press(KeyEvent.KEYCODE_DPAD_DOWN, "hero-to-featured", "rail:featured", firstKey, fixture.title(0))
                         press(KeyEvent.KEYCODE_DPAD_UP, "featured-to-hero", "hero", "primary", "观看详情")
                     }
+                    stage = "frame-drain"
                     instrumentation.runOnMainSync { a.window.removeOnFrameMetricsAvailableListener(metric) }
                     val drained = CountDownLatch(1)
                     handler.post { drained.countDown() }
                     check(drained.await(5, TimeUnit.SECONDS))
+                    stage = "result"
                     val result = JSONObject().put("schema", 1).put("sdk", Build.VERSION.SDK_INT)
                         .put("device", Build.MODEL).put("abi", Build.SUPPORTED_ABIS.joinToString())
                         .put("refreshHz", a.windowManager.defaultDisplay.refreshRate.toDouble())
@@ -236,6 +248,33 @@ class TvLegacyPerformanceTest {
                         runCatching { a.window.removeOnFrameMetricsAvailableListener(metric) }
                     }
                 }
+                } catch (failure: Throwable) {
+                    val context = JSONObject().put("stage", stage).put("pressIndex", pressIndex)
+                        .put("exceptionType", failure.javaClass.simpleName)
+                        .put("target", active?.optString("path") ?: stage)
+                    val stack = failure.stackTrace.filter {
+                        it.className.startsWith("dev.cinematv.TvLegacyPerformanceTest") && it.lineNumber > 0
+                    }.take(4).map {
+                        JSONObject().put("method", it.methodName).put("line", it.lineNumber)
+                    }
+                    context.put("stack", JSONArray(stack))
+                    runCatching {
+                        instrumentation.runOnMainSync {
+                            val a = host
+                            val model = a?.model
+                            val mark = model?.focusCoordinator?.last(model.focusRoute)
+                            context.put("page", model?.page?.name)
+                                .put("windowFocus", a?.window?.decorView?.hasWindowFocus())
+                                .put("heroFocused", a != null && focusedSemantics(a.window.decorView, "观看详情"))
+                                .put("expectedFocused", a != null && focusedSemantics(a.window.decorView,
+                                    active?.optString("expected") ?: "观看详情"))
+                                .put("bookmarkMatches", mark != null && mark.region == active?.optString("region") &&
+                                    mark.itemKey == active?.optString("itemKey"))
+                        }
+                        instrumentation.targetContext.filesDir.resolve("legacy-perf-$runId-failure.json")
+                            .writeText(context.toString())
+                    }
+                    throw failure
                 } finally {
                     scenario.onActivity { a ->
                         a.model.updateTvPerformancePreference(previousPreference)

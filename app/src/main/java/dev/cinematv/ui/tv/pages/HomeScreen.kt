@@ -369,17 +369,14 @@ fun HomeScreen(
                             HomeRailFocusHeader(currentHomeItem, model, layout.gutter)
                         } else {
                             val heroFocusTarget = rememberFocusTarget(model, HomeRegions.HERO, "primary")
-                            if (heroItems.isEmpty()) {
-                                SideEffect { onHeroItemChanged(null) }
-                                CinemaHero(null, model, belowFocus = heroBelow, primaryTarget = heroFocusTarget,
+                            // Keep the primary focus node at one composition location when
+                            // the empty hero receives its first catalog item.
+                            TvHero(maxOf(1, heroItems.size), Modifier.height(layout.heroHeight)) { page ->
+                                val heroItem = heroItems.getOrNull(page)
+                                SideEffect { onHeroItemChanged(heroItem) }
+                                CinemaHero(heroItem, model, eyebrow = if (heroItem == null) "" else heroEyebrow,
+                                    belowFocus = heroBelow, primaryTarget = heroFocusTarget,
                                     onPrimaryPlaced = heroHandoff::placed)
-                            } else {
-                                TvHero(heroItems.size, Modifier.height(layout.heroHeight)) { page ->
-                                    val heroItem = heroItems[page]
-                                    SideEffect { onHeroItemChanged(heroItem) }
-                                    CinemaHero(heroItem, model, eyebrow = heroEyebrow, belowFocus = heroBelow,
-                                        primaryTarget = heroFocusTarget, onPrimaryPlaced = heroHandoff::placed)
-                                }
                             }
                         }
                     }

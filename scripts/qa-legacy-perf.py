@@ -13,6 +13,9 @@ import uuid
 APP = Path("app/build/outputs/apk/debug/app-debug.apk")
 TEST = Path("app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk")
 EXPECTED_TESTS = 7
+FAILURE_STAGES = {"setup", "fixture", "initial-hero", "dispatch", "matched-draw",
+                  "semantics", "frame-drain", "result"}
+FAILURE_TARGETS = FAILURE_STAGES | {"hero-to-featured", "featured-to-hero"}
 CLASSES = ("dev.cinematv.TvLegacyPerformanceTest,dev.cinematv.TvPerformancePreferenceNavigationTest,"
            "dev.cinematv.TvTabFocusNavigationTest,"
            "dev.cinematv.TvRouteBackTest#detailBackReturnsToTheSectionThatOpenedIt,"
@@ -61,6 +64,35 @@ def summarize(raw):
             "actualDrawnTier": raw.get("actualDrawnTier"), "drawCounts": raw.get("drawCounts"),
             "sdk": raw["sdk"], "device": raw["device"], "abi": raw.get("abi"), "refreshHz": raw.get("refreshHz"),
             "scope": raw["scope"]}
+
+
+def failure_context(raw):
+    """Keep only bounded test-owned fields. Never include exception messages or arbitrary text."""
+    stage, target = raw.get("stage"), raw.get("target")
+    if not isinstance(stage, str) or not isinstance(target, str) or stage not in FAILURE_STAGES or target not in FAILURE_TARGETS:
+        return None
+    result = {"stage": stage, "target": target}
+    index = raw.get("pressIndex")
+    if type(index) is int and 0 <= index <= 8:
+        result["pressIndex"] = index
+    name = raw.get("exceptionType", "")
+    if isinstance(name, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,79}", name):
+        result["exceptionType"] = name
+    for key in ("windowFocus", "heroFocused", "expectedFocused", "bookmarkMatches"):
+        if type(raw.get(key)) is bool:
+            result[key] = raw[key]
+    page = raw.get("page", "")
+    if isinstance(page, str) and re.fullmatch(r"[A-Z_]{1,32}", page):
+        result["page"] = page
+    result["stack"] = []
+    frames = raw.get("stack", [])
+    for frame in (frames[:4] if isinstance(frames, list) else []):
+        if not isinstance(frame, dict):
+            continue
+        method, line = frame.get("method", ""), frame.get("line")
+        if isinstance(method, str) and re.fullmatch(r"[A-Za-z0-9_$]{1,120}", method) and type(line) is int and 0 < line < 10000:
+            result["stack"].append({"method": method, "line": line})
+    return result
 
 
 def select_emulator():
@@ -131,13 +163,23 @@ def main():
             raw = None
         match = re.search(r"OK \((\d+) tests?\)", output)
         if not match or int(match.group(1)) != EXPECTED_TESTS or "FAILURES!!!" in output or "INSTRUMENTATION_STATUS_CODE: -" in output:
+            try:
+                failure = json.loads(adb("exec-out", "run-as", "dev.cinematv", "cat",
+                                         "files/legacy-perf-" + result["runId"] + "-failure.json"))
+                safe = failure_context(failure)
+                if safe:
+                    result["failureContext"] = safe
+            except (ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                pass
             failures = []
             for block in output.split("INSTRUMENTATION_STATUS_CODE: -2")[:-1]:
                 tail = block.rsplit("INSTRUMENTATION_STATUS_CODE:", 1)[-1]
                 names = dict(re.findall(r"INSTRUMENTATION_STATUS: (class|test)=([A-Za-z0-9_.#$]+)", tail))
                 exception = re.search(r"(?:^|\n)(?:INSTRUMENTATION_STATUS: stack=)?([A-Za-z][A-Za-z0-9_.$]*(?:Exception|Error|Failure))", tail)
+                locations = re.findall(r"at (dev\.cinematv\.[A-Za-z0-9_.$]+\([A-Za-z0-9_]+\.kt:\d+\))", tail)
                 failures.append({"class": names.get("class"), "test": names.get("test"),
-                                 "exception": exception.group(1) if exception else None})
+                                 "exception": exception.group(1) if exception else None,
+                                 "locations": locations[:4]})
             result["testFailures"] = failures
             raise ValueError("Instrumentation failed or skipped tests")
         if raw is None:
