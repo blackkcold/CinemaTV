@@ -85,10 +85,16 @@ fun LiveScreen(model: CinemaViewModel) {
     var initialChannelFocusDone by remember(model.focusRoute) { mutableStateOf(false) }
     LaunchedEffect(model.focusRoute, channels.isEmpty()) {
         if (!initialChannelFocusDone && channels.isNotEmpty()) {
+            val acquisition = navigationOwner?.contentAcquisition
             withFrameNanos { }; withFrameNanos { }
+            if (model.focusRoute != route || (model.tvFocusTabSwitch && (navigationOwner?.hasFocus == true ||
+                navigationOwner?.contentAcquisition != acquisition))) return@LaunchedEffect
             val saved = liveBookmark?.takeIf { it.region == "channels" }?.itemKey
             val restored = saved != null && channelRegistry.request(model.focusRoute, "channels", saved)
-            if (!restored) awaitFocus(entry) { channels.isNotEmpty() && model.focusRoute == route }
+            if (!restored) awaitFocus(entry) {
+                channels.isNotEmpty() && model.focusRoute == route && (!model.tvFocusTabSwitch ||
+                    (navigationOwner?.hasFocus != true && navigationOwner?.contentAcquisition == acquisition))
+            }
             initialChannelFocusDone = true
         }
     }

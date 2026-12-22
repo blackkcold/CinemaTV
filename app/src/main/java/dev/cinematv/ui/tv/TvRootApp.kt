@@ -30,6 +30,7 @@ import dev.cinematv.ui.tv.motion.PosterMotionProvider
 import dev.cinematv.ui.tv.pages.*
 import dev.cinematv.data.MediaItem
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val HOME_EXIT_CONFIRMATION_MS = 2_200L
 private const val HOME_EXIT_CONFIRMATION_COPY = "再按一次返回退出"
@@ -40,6 +41,17 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
     CinemaTvTheme(model.reducedMotion, model.glassQuality, model.visualTheme) {
       PosterMotionProvider(resetKey = model.focusRoute) { posterInput ->
         val keyboard = LocalSoftwareKeyboardController.current
+        val tabFocusSwitch = remember { TvTabFocusSwitch() }
+        val navigation = remember { FocusRequester() }
+        val rootScope = rememberCoroutineScope()
+        fun cancelPendingTabSwitch(): Boolean {
+            if (!model.tvFocusTabSwitch || !tabFocusSwitch.consumeBack()) return false
+            val generation = tabFocusSwitch.generation
+            rootScope.launch {
+                awaitFocus(navigation) { generation == tabFocusSwitch.generation }
+            }
+            return true
+        }
         val imeVisible = WindowInsets.isImeVisible
         // Keep ownership in the persistent root: a restored Search editor can
         // finish showing its IME after that route has already been disposed.
@@ -51,7 +63,10 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
         // arms the exit, the second leaves. Dialogs and the player own their local Back
         // windows/handlers.
         BackHandler(enabled = model.page != Page.HOME || imeVisible) {
-            if (imeVisible) keyboard?.hide() else model.back()
+            if (!cancelPendingTabSwitch()) {
+                tabFocusSwitch.cancel()
+                if (imeVisible) keyboard?.hide() else model.back()
+            }
         }
         val activity = LocalActivity.current
         var homeExitArmed by remember { mutableStateOf(false) }
@@ -63,6 +78,8 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
             }
         }
         BackHandler(enabled = model.page == Page.HOME && !imeVisible) {
+            if (cancelPendingTabSwitch()) return@BackHandler
+            tabFocusSwitch.cancel()
             if (homeExitArmed) {
                 homeExitArmed = false
                 activity?.finish()
@@ -81,7 +98,6 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
             }
         }
         val registry = remember { TvFocusRegistry() }
-        val navigation = remember { FocusRequester() }
         val navigationDown = remember { TvNavigationDownRelay() }
         val searchChrome = remember { TvSearchChromeState() }
         var homeHeroItem by remember(model) { mutableStateOf<MediaItem?>(null) }
@@ -132,6 +148,7 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
         CompositionLocalProvider(LocalTvFocusRegistry provides registry, LocalNavigationFocus provides navigation,
             LocalContentFocus provides content, LocalNavigationHasFocus provides (navigationHasFocus && showNav),
             LocalNavigationFocusOwner provides navigationFocusOwner,
+            LocalTvTabFocusSwitch provides tabFocusSwitch,
             LocalTvContentFocusOwner provides navigationFocusOwner,
             LocalTvNavigationDown provides navigationDown,
             LocalTvSearchChrome provides searchChrome,
@@ -185,7 +202,11 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
                 }
                 }
                 if (showNav) CompositionLocalProvider(LocalTvContentFocusOwner provides null) {
-                    FloatingNavigation(model, { navigationFocusOwner.update(it); navigationHasFocus = it }, Modifier.align(Alignment.TopCenter).padding(top = layout.navigationTop))
+                    FloatingNavigation(model, {
+                        navigationFocusOwner.update(it)
+                        navigationHasFocus = it
+                        if (it) homeExitArmed = false
+                    }, Modifier.align(Alignment.TopCenter).padding(top = layout.navigationTop))
                 }
                 if (model.message.isNotBlank() && model.page != Page.PLAYER && !homeExitArmed) {
                     Text(model.message, color = TvColors.Text, fontSize = 14.sp, maxLines = 3,

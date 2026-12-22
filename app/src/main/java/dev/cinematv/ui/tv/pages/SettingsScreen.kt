@@ -523,6 +523,16 @@ fun SettingsScreen(model: CinemaViewModel, initialSection: Int = 0) {
                                             color = TvColors.Secondary, fontSize = 13.sp, lineHeight = 21.sp
                                         )
                                     }
+                                    item {
+                                        GlassAction(
+                                            if (model.tvFocusTabSwitch) "聚焦即切换：开启" else "聚焦即切换：关闭",
+                                            Modifier.width(230.dp).height(44.dp),
+                                            selected = model.tvFocusTabSwitch,
+                                            onClick = { model.updateTvFocusTabSwitch(!model.tvFocusTabSwitch) }
+                                        )
+                                    }
+                                    item { Text("仅影响精选、电影、剧集、发现和直播主栏，停稳后切换页面。",
+                                        color = TvColors.Secondary, fontSize = 13.sp) }
                                 }
                                 SettingsTarget.LIBRARY_MANAGEMENT -> {
                                     item { SettingTitle("观看记录", "核对进度、管理本地资料；清理操作需要再次确认。") }

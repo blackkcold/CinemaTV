@@ -70,6 +70,8 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     val focusCoordinator = FocusCoordinator()
     var reducedMotion by mutableStateOf(repo.reducedMotion)
         private set
+    var tvFocusTabSwitch by mutableStateOf(repo.tvFocusTabSwitch)
+        private set
     var glassQuality by mutableStateOf(runCatching { GlassQuality.valueOf(repo.glassQuality) }.getOrDefault(GlassQuality.AUTO))
         private set
     var visualTheme by mutableStateOf(runCatching { VisualTheme.valueOf(repo.visualTheme) }.getOrDefault(VisualTheme.AUTO))
@@ -85,6 +87,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         private set
 
     fun updateReducedMotion(enabled: Boolean) { repo.setReducedMotion(enabled); reducedMotion = enabled }
+    fun updateTvFocusTabSwitch(enabled: Boolean) { repo.setTvFocusTabSwitch(enabled); tvFocusTabSwitch = enabled }
     fun updateVisualTheme(theme: VisualTheme) { repo.setVisualTheme(theme.name); visualTheme = theme }
     fun updatePrimaryRatingSource(source: String) { repo.setPrimaryRatingSource(source); primaryRatingSource = source }
     fun updateSmartPlaybackPreference(value: SmartPlaybackPreference) {
