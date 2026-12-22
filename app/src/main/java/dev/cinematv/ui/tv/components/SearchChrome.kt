@@ -122,7 +122,7 @@ fun SearchFilterDialog(
     // list (no public channel) hides the group instead of showing an empty one.
     val showTags = tags.isNotEmpty()
     TvDialogFrame(onDismissRequest = onDismiss, maxWidth = 760.dp) {
-        TvText("筛选结果", style = TvType.h2, color = TvColors.Text)
+        TvDialogHeading("筛选结果")
         TvText(filters.summary().ifBlank { "当前显示全部内容" }, style = TvType.caption,
             color = TvColors.Secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Column(Modifier.fillMaxWidth().heightIn(max = layout.height * .5f)

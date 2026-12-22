@@ -31,6 +31,7 @@ import dev.cinematv.ui.shared.*
 import dev.cinematv.ui.tv.components.CatalogPagingControls
 import dev.cinematv.ui.tv.components.TvChip
 import dev.cinematv.ui.tv.components.TvDialogFrame
+import dev.cinematv.ui.tv.components.TvDialogHeading
 import dev.cinematv.ui.tv.components.TvEmptyState
 import dev.cinematv.ui.tv.components.TvErrorState
 import dev.cinematv.ui.tv.components.TvLoadingState
@@ -207,7 +208,7 @@ fun ExploreScreen(model: CinemaViewModel) {
     if (pagingOpen) {
         val close = remember { FocusRequester() }
         TvDialogFrame(onDismissRequest = { pagingOpen = false }, maxWidth = 600.dp) {
-            Text("目录状态与加载", color = TvColors.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            TvDialogHeading("目录状态与加载")
             GlassAction("关闭", Modifier.testTag("catalog-panel-close").focusRequester(close).width(125.dp).height(36.dp)) {
                 pagingOpen = false
             }
