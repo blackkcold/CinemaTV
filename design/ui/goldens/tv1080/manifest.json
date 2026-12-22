@@ -28,17 +28,32 @@
     {
       "file": "03-detail.png",
       "masks": [],
-      "sourceCommit": "e00c274b8beec6386cf0fd10c420815fd8fe08fa",
-      "workflowRun": 51001521448,
-      "artifactId": 17523208932,
+      "sourceCommit": "a9acb4d682c5f2dfd648df1b50a1023a45e3c2ee",
+      "workflowRun": 51030951365,
+      "artifactId": 17537032076,
       "rawCaptureSize": [
         1920,
         1080
       ],
-      "rawCaptureSha256": "e42a54d1a9aecbfdb1db613eeeb5d8ced274728934063d1bbdad82ee0004dc6b",
-      "baselineSha256": "b75dbb675dd3576ce3739673e06a7975ba8c7dc06422869a39f7062bcbdf7644",
+      "rawCaptureSha256": "5bab5d04df813e68e2fd180c6627a2f6ab7167b095898b99758b09bcba51519e",
+      "baselineSha256": "71395bcf4f16097935b2c0c3eff9ee7037ad53b90f5107370128a6f2c360cd7e",
       "reviewedDate": "2026-12-22",
-      "reviewReason": "Codex 于 2026-12-22 视觉复核两档试点截图。标题、返回与主次动作层级清楚，主按钮焦点环完整，玻璃组底内四列选集文字可读且未见截断。旧图显示已检查，新图显示检查中，属于测试时状态差异。遮罩保持为空，比较阈值不变。供 PR 人工审阅，未记录人工批准。"
+      "reviewReason": "Codex 视觉复核两档原生截图。主动作焦点清楚，次动作与选集采用统一 16dp 圆角，分组及首集布局清晰。1080p 预检显示检查中，4K 已响应，属于采集时序差异。掩码和阈值保持不变，供 PR 人工审阅，未记录所有者批准。",
+      "supersededCapture": {
+        "file": "03-detail.png",
+        "masks": [],
+        "sourceCommit": "e00c274b8beec6386cf0fd10c420815fd8fe08fa",
+        "workflowRun": 51001521448,
+        "artifactId": 17523208932,
+        "rawCaptureSize": [
+          1920,
+          1080
+        ],
+        "rawCaptureSha256": "e42a54d1a9aecbfdb1db613eeeb5d8ced274728934063d1bbdad82ee0004dc6b",
+        "baselineSha256": "b75dbb675dd3576ce3739673e06a7975ba8c7dc06422869a39f7062bcbdf7644",
+        "reviewedDate": "2026-12-22",
+        "reviewReason": "Codex 于 2026-12-22 视觉复核两档试点截图。标题、返回与主次动作层级清楚，主按钮焦点环完整，玻璃组底内四列选集文字可读且未见截断。旧图显示已检查，新图显示检查中，属于测试时状态差异。遮罩保持为空，比较阈值不变。供 PR 人工审阅，未记录人工批准。"
+      }
     },
     {
       "file": "05-movies.png",
@@ -135,5 +150,5 @@
       "reviewReason": "Codex 主代理于 2026-12-15 逐屏目视复核 CI 新截图：六组设置导航、连接服务面板和状态摘要层级清楚，未见焦点异常或截字。按当前设置布局刷新基线，沿用现有两个掩码原坐标和大小，掩码不烘焙进 PNG。"
     }
   ],
-  "provenanceNotes": "2026-12-22 only 03-detail.png refreshed from workflow run 51001521448 (source e00c274b8beec6386cf0fd10c420815fd8fe08fa). The settings row retains its 2026-12-15 provenance and the other four rows retain their 2026-12-14 provenance. Top-level defaults remain unchanged. See ../REVIEW.md; masks, normalized size and thresholds are unchanged."
+  "provenanceNotes": "2026-12-22 only 03-detail.png refreshed from workflow run 51001521448 (source e00c274b8beec6386cf0fd10c420815fd8fe08fa). The settings row retains its 2026-12-15 provenance and the other four rows retain their 2026-12-14 provenance. Top-level defaults remain unchanged. See ../REVIEW.md; masks, normalized size and thresholds are unchanged. 2026-12-22 refreshed only 03-detail from a9acb4d682c5f2dfd648df1b50a1023a45e3c2ee, run 51030951365, artifact 17537032076. Prior e00c274 capture retained in supersededCapture and REVIEW.md. Source job failed; see review."
 }

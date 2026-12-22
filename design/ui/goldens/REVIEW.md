@@ -441,3 +441,31 @@ viewport passed the old comparison.
 | tv4k/03-detail.png | e00c274b8beec6386cf0fd10c420815fd8fe08fa | 51001521448 | 17525797523 | d5b100a77931dc1b34c699a99f5a7736668d6321de3a6d29ca2c7174417a64d5 | 02ddd48e7b47e896c75cc989176a2c045180ea472c2283da858e3f21f7853ae4 |
 
 Fresh exact-commit acceptance remains required for the updated tree.
+
+## Native detail pilot v2 refresh · 2026-12-22
+
+Only `03-detail.png` is refreshed from source a9acb4d682c5f2dfd648df1b50a1023a45e3c2ee. Independent runs [51030951365](https://github.com/blackkcold/CinemaTV/actions/runs/51030951365) (1080p) and [51030944900](https://github.com/blackkcold/CinemaTV/actions/runs/51030944900) (4K) remain failed.
+The 1080p job passed 80/81 ordinary tests and the independent HTTP test 1/1. The selected-marker bounds assertion failed because focus/press scaled the persistent marker; 9feebbd fixes this. The 4K job passed 32/32 tests and failed the old detail golden comparison. These captures do not establish a green exact-commit matrix.
+The other ten PNGs, masks, normalization and comparison thresholds remain unchanged. Pillow 11.3.0 uses RGB/LANCZOS at 960×540 with mean ≤ 0.020 and changed ≤ 0.08.
+Codex visual review found clear primary focus, consistent 16dp secondary corners, and readable grouped episodes. The 1080p preflight shows checking in progress and 4K shows a response. This is pending human review in the PR. No owner sign-off is recorded.
+
+| viewport | artifact | ZIP SHA-256 | old mean / changed |
+|---|---:|---|---|
+| tv1080 | 17537032076 | aa8997f390dbc87341f1d099502d37d2ea41401912d20cde2f0f039685e0b841 | 0.028976 / 0.071030 |
+| tv4k | 17537242974 | baa4852ce25e3177b80c0440eb1fb759fbbd4972d922fb787fbba4ea8ee866a8 | 0.029814 / 0.071921 |
+
+### Superseded v1 detail records
+
+| viewport / screen | source | run | artifact | ZIP SHA-256 | raw capture SHA-256 | normalized SHA-256 |
+|---|---|---:|---:|---|---|---|
+| tv1080/03-detail.png | e00c274b8beec6386cf0fd10c420815fd8fe08fa | 51001521448 | 17523208932 | 2312d623b4c64000d9def5b3de9b42f4cb29934d8ac271d2caaca18c1843208d | e42a54d1a9aecbfdb1db613eeeb5d8ced274728934063d1bbdad82ee0004dc6b | b75dbb675dd3576ce3739673e06a7975ba8c7dc06422869a39f7062bcbdf7644 |
+| tv4k/03-detail.png | e00c274b8beec6386cf0fd10c420815fd8fe08fa | 51001521448 | 17525797523 | c18d3025571b0347bb88b8cb28f3bc4bfd955042c41f1055e71c9636c30ea0d2 | d5b100a77931dc1b34c699a99f5a7736668d6321de3a6d29ca2c7174417a64d5 | 02ddd48e7b47e896c75cc989176a2c045180ea472c2283da858e3f21f7853ae4 |
+
+### Refreshed v2 detail records
+
+| viewport / screen | source | run | artifact | ZIP SHA-256 | raw capture SHA-256 | normalized SHA-256 |
+|---|---|---:|---:|---|---|---|
+| tv1080/03-detail.png | a9acb4d682c5f2dfd648df1b50a1023a45e3c2ee | 51030951365 | 17537032076 | aa8997f390dbc87341f1d099502d37d2ea41401912d20cde2f0f039685e0b841 | 5bab5d04df813e68e2fd180c6627a2f6ab7167b095898b99758b09bcba51519e | 71395bcf4f16097935b2c0c3eff9ee7037ad53b90f5107370128a6f2c360cd7e |
+| tv4k/03-detail.png | a9acb4d682c5f2dfd648df1b50a1023a45e3c2ee | 51030944900 | 17537242974 | baa4852ce25e3177b80c0440eb1fb759fbbd4972d922fb787fbba4ea8ee866a8 | 0fc1c6c12058dc09dc6b91b52d91ec4e7077ea823e2d88f041096fe67716d224 | a1b3331444bbc5528354ddedd2a4ca510eed7f82d84d66d704b55e0d2be9c555 |
+
+Fresh exact-commit acceptance remains required for the updated tree.

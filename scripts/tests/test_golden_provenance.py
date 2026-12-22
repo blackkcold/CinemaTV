@@ -71,6 +71,24 @@ DETAIL_REFRESH = {
     },
 }
 
+DETAIL_V2 = {
+    "source": "a9acb4d682c5f2dfd648df1b50a1023a45e3c2ee",
+    "date": "2026-12-22",
+    "runs": {"tv1080": 51030951365, "tv4k": 51030944900},
+    "artifacts": {"tv1080": 17537032076, "tv4k": 17537242974},
+    "zipSha256": {
+        "tv1080": "aa8997f390dbc87341f1d099502d37d2ea41401912d20cde2f0f039685e0b841",
+        "tv4k": "baa4852ce25e3177b80c0440eb1fb759fbbd4972d922fb787fbba4ea8ee866a8",
+    },
+}
+
+DETAIL_V2_HASHES = {
+    "tv1080": ("5bab5d04df813e68e2fd180c6627a2f6ab7167b095898b99758b09bcba51519e",
+               "71395bcf4f16097935b2c0c3eff9ee7037ad53b90f5107370128a6f2c360cd7e"),
+    "tv4k": ("0fc1c6c12058dc09dc6b91b52d91ec4e7077ea823e2d88f041096fe67716d224",
+             "a1b3331444bbc5528354ddedd2a4ca510eed7f82d84d66d704b55e0d2be9c555"),
+}
+
 SUPERSEDED_DETAIL = {
     "tv1080": ("91c0a65c8d35ed207eb421d7dd596815185b3d8d582fd6869ca59dd11a778f38",
                "84adffa6560721b78b54e30c2be24f9ee87d07d094be2b0eba14fa9f39ab2f37"),
@@ -179,6 +197,26 @@ def read_manifest(viewport):
 
 
 class GoldenProvenanceTest(unittest.TestCase):
+    def test_detail_v2_preserves_previous_capture_and_independent_runs(self):
+        review = (ROOT / "design/ui/goldens/REVIEW.md").read_text()
+        section = review.split("\n## Native detail pilot v2 refresh · 2026-12-22", 1)[1]
+        for value in (DETAIL_V2["source"], *map(str, DETAIL_V2["runs"].values()),
+                      *map(str, DETAIL_V2["artifacts"].values()), *DETAIL_V2["zipSha256"].values(),
+                      "0.028976 / 0.071030", "0.029814 / 0.071921",
+                      "9feebbd", "Codex visual review", "human review in the PR",
+                      "No owner sign-off"):
+            self.assertIn(value, section)
+        for viewport in BASELINES:
+            row = next(r for r in read_manifest(viewport)["screens"] if r["file"] == "03-detail.png")
+            old = row["supersededCapture"]
+            self.assertEqual(old["sourceCommit"], DETAIL_REFRESH["source"])
+            self.assertEqual(old["workflowRun"], DETAIL_REFRESH["run"])
+            self.assertEqual(old["artifactId"], DETAIL_REFRESH["artifacts"][viewport])
+            self.assertEqual((old["rawCaptureSha256"], old["baselineSha256"]),
+                             CAPTURES[viewport]["03-detail.png"])
+            for value in (*CAPTURES[viewport]["03-detail.png"], *DETAIL_V2_HASHES[viewport]):
+                self.assertIn(value, section)
+
     def test_original_screen_retains_manifest_defaults(self):
         self.assertEqual(compare.baseline_provenance({"sourceCommit": "original", "workflowRun": 1}, {}),
                          {"baselineSourceCommit": "original", "baselineWorkflowRun": 1})
@@ -240,9 +278,10 @@ class GoldenProvenanceTest(unittest.TestCase):
             self.assertEqual(list(captures), list(SCREENS))
             for row in manifest["screens"]:
                 with self.subTest(viewport=viewport, screen=row["file"]):
-                    refresh = (DETAIL_REFRESH if row["file"] == "03-detail.png" else
+                    refresh = (DETAIL_V2 if row["file"] == "03-detail.png" else
                                LATEST_REFRESH if row["file"] == "11-settings.png" else None)
-                    expected = refresh or baseline
+                    expected = ({**DETAIL_V2, "run": DETAIL_V2["runs"][viewport]}
+                                if refresh is DETAIL_V2 else refresh or baseline)
                     self.assertEqual(row["sourceCommit"], expected["source"])
                     self.assertEqual(row["workflowRun"], expected["run"])
                     self.assertEqual(compare.baseline_provenance(manifest, row), {
@@ -251,7 +290,8 @@ class GoldenProvenanceTest(unittest.TestCase):
                     artifact = refresh["artifacts"][viewport] if refresh else baseline["artifact"]
                     self.assertEqual(row["artifactId"], artifact)
                     self.assertEqual(row["rawCaptureSize"], baseline["size"])
-                    self.assertEqual((row["rawCaptureSha256"], row["baselineSha256"]), captures[row["file"]])
+                    hashes = DETAIL_V2_HASHES[viewport] if row["file"] == "03-detail.png" else captures[row["file"]]
+                    self.assertEqual((row["rawCaptureSha256"], row["baselineSha256"]), hashes)
                     self.assertEqual(row["reviewedDate"], expected["date"])
                     self.assertGreater(len(row["reviewReason"]), 100)
             self.assertEqual(len({row["reviewReason"] for row in manifest["screens"]}), 6)
