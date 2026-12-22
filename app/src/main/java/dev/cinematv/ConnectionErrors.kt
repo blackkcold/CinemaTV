@@ -2,6 +2,8 @@ package dev.cinematv
 
 import dev.cinematv.data.LibreTvHttpException
 import dev.cinematv.data.LibreTvProtocolException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 
 enum class ConnectionFailure { AUTHENTICATION, FORBIDDEN, NOT_FOUND, RATE_LIMITED, TIMEOUT, NETWORK, SERVER, PROTOCOL, UNKNOWN }
 
@@ -23,8 +25,9 @@ object ConnectionErrors {
             "http 403" in msg -> ConnectionFailure.FORBIDDEN
             "http 404" in msg -> ConnectionFailure.NOT_FOUND
             "http 429" in msg -> ConnectionFailure.RATE_LIMITED
-            "timeout" in msg || "timed out" in msg -> ConnectionFailure.TIMEOUT
-            "connection" in msg || "unknownhost" in msg || "unable to resolve" in msg ||
+            error is SocketTimeoutException || "timeout" in msg || "timed out" in msg -> ConnectionFailure.TIMEOUT
+            error is ConnectException || "failed to connect" in msg ||
+                "connection" in msg || "unknownhost" in msg || "unable to resolve" in msg ||
                 "network" in msg -> ConnectionFailure.NETWORK
             "http 5" in msg -> ConnectionFailure.SERVER
             else -> ConnectionFailure.UNKNOWN

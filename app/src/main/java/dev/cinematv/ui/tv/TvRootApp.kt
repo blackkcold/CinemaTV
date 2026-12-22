@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cinematv.ui.typography.CinemaTvText as Text
@@ -188,9 +189,24 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
                     FloatingNavigation(model, { navigationFocusOwner.update(it); navigationHasFocus = it }, Modifier.align(Alignment.TopCenter).padding(top = layout.navigationTop))
                 }
                 if (model.message.isNotBlank() && model.page != Page.PLAYER && !homeExitArmed) {
-                    Text(model.message, color = TvColors.Text, fontSize = 14.sp, maxLines = 3,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = layout.gutter, vertical = 12.dp)
-                            .background(TvColors.Surface.copy(alpha = .96f), RoundedCornerShape(15.dp)).padding(horizontal = 22.dp, vertical = 12.dp))
+                    if (model.page == Page.DETAIL) {
+                        // Keep the notice in the return-button band. The bounded height leaves
+                        // the title below it and the episode controls free of the bottom overlay.
+                        val width = minOf(480.dp, (layout.width - layout.gutter * 2 - 128.dp).coerceAtLeast(1.dp))
+                        Box(Modifier.align(Alignment.TopEnd).padding(end = layout.gutter, top = 8.dp)
+                            .widthIn(max = width).heightIn(min = 40.dp, max = 56.dp)
+                            .testTag("detail-transient-notice")
+                            .background(TvColors.Surface.copy(alpha = .96f), RoundedCornerShape(15.dp))
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.CenterStart) {
+                            Text(model.message, color = TvColors.Text, fontSize = 14.sp, lineHeight = 16.sp,
+                                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                    } else {
+                        Text(model.message, color = TvColors.Text, fontSize = 14.sp, maxLines = 3,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = layout.gutter, vertical = 12.dp)
+                                .background(TvColors.Surface.copy(alpha = .96f), RoundedCornerShape(15.dp)).padding(horizontal = 22.dp, vertical = 12.dp))
+                    }
                     LaunchedEffect(model.message) { kotlinx.coroutines.delay(5500); model.dismissMessage() }
                 }
                 if (homeExitArmed && model.page == Page.HOME) {
