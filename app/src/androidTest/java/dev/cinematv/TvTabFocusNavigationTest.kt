@@ -22,11 +22,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.rules.RuleChain
 
 @RunWith(AndroidJUnit4::class)
 @OptIn(ExperimentalTestApi::class)
 class TvTabFocusNavigationTest {
-    @get:Rule val rule = createAndroidComposeRule<TvTestActivity>()
+    private val composeRule = createAndroidComposeRule<TvTestActivity>()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(TvTestLibraryIsolationRule()).around(composeRule)
+    private val rule get() = composeRule
     private val model get() = rule.activity.model
     private fun press(key: Key) = rule.onRoot().performKeyInput { pressKey(key) }
 
