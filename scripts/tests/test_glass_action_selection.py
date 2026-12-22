@@ -39,13 +39,13 @@ class GlassActionSelectionTest(unittest.TestCase):
         source = CONTROL.read_text().split("fun TvGlassAction(", 1)[1]
         marker = source.split("if (selected) {", 1)[1]
         self.assertLess(source.index("Row("), source.index("if (selected) {"))
-        for required in ("Box(Modifier.matchParentSize().graphicsLayer { scaleX = scale; scaleY = scale })", "Alignment.BottomCenter",
+        for required in ("Box(Modifier.matchParentSize())", "Alignment.BottomCenter",
                          "offset(y = (-1).dp)", ".size(width = 16.dp, height = 4.dp)",
                          '.testTag("glass-action-selection-indicator")',
                          ".background(rim, RoundedCornerShape(50))", ".padding(1.dp)",
                          ".background(core, RoundedCornerShape(50))"):
             self.assertIn(required, marker)
-        self.assertEqual(marker.count("graphicsLayer"), 1)
+        self.assertNotIn("graphicsLayer", marker)
         for forbidden in ("focus =", "press =", "effects.", "animate", "clickable",
                           "focusable", "cinemaGlassMaterial", "saveLayer", "drawBackdrop"):
             self.assertNotIn(forbidden, marker)
@@ -133,6 +133,13 @@ class GlassActionSelectionTest(unittest.TestCase):
         self.assertIn("val Secondary = RoundedCornerShape(KitSize.SecondaryRadius)", shapes)
         self.assertIn("shape = { KitShapes.rounded(radius) }", optics)
         self.assertNotIn("ContinuousCornerShape", choice)
+        marker = choice.split("if (selected) Box(", 1)[1]
+        for required in ("Modifier.matchParentSize()", "Alignment.BottomCenter", "offset(y = (-2).dp)",
+                         '.testTag("glass-action-selection-indicator")',
+                         ".background(core, RoundedCornerShape(50))"):
+            self.assertIn(required, marker)
+        for forbidden in ("graphicsLayer", "scale()", "animate", "clickable"):
+            self.assertNotIn(forbidden, marker)
 
     def test_focus_regression_requires_compositor_pixels_and_native_touch_edges(self):
         source = NATIVE.read_text().split("fun nativeFocusRingRemainsVisibleWithReducedMotionAndKeepsTouchBounds()", 1)[1]

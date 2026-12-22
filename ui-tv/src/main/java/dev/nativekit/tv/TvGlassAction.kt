@@ -102,7 +102,7 @@ fun TvGlassAction(
                 verticalAlignment = Alignment.CenterVertically, content = content)
         }
         if (selected) {
-            Box(Modifier.matchParentSize().graphicsLayer { scaleX = scale; scaleY = scale }) {
+            Box(Modifier.matchParentSize()) {
                 Box(Modifier.align(Alignment.BottomCenter).offset(y = (-1).dp)
                     .size(width = 16.dp, height = 4.dp)
                     .testTag("glass-action-selection-indicator")

@@ -62,7 +62,7 @@ fun TvGlassChoice(
             Row(Modifier.graphicsLayer { scaleX = scale(); scaleY = scale() },
                 verticalAlignment = Alignment.CenterVertically, content = content)
         }
-        if (selected) Box(Modifier.matchParentSize().graphicsLayer { scaleX = scale(); scaleY = scale() }) {
+        if (selected) Box(Modifier.matchParentSize()) {
             Box(Modifier.align(Alignment.BottomCenter).offset(y = (-2).dp).size(16.dp, 4.dp)
                 .testTag("glass-action-selection-indicator").background(rim, RoundedCornerShape(50))
                 .padding(1.dp).background(core, RoundedCornerShape(50)))
