@@ -138,10 +138,15 @@ fun SearchFilterDialog(
                 FilterChip("剧集", filters.isTv == true) { onFilters(filters.withType(if (filters.isTv == true) null else true)) }
             }
             FilterGroup("年份", scrollable = true) {
-                FilterChip("全部年份", filters.year == null) { onFilters(filters.withYear(null)) }
-                years.forEach { year ->
+                // Horizontal scrolling supplies unbounded width. Bound each chip so
+                // its weighted label still receives a finite measurement width.
+                FilterChip("全部年份", filters.year == null, Modifier.widthIn(max = 160.dp)) {
+                    onFilters(filters.withYear(null))
+                }
+                val visibleYears = listOfNotNull(filters.year).filterNot { it in years } + years
+                visibleYears.forEach { year ->
                     // Choosing the selected year again clears it, like every other group.
-                    FilterChip(year, filters.year == year) {
+                    FilterChip(year, filters.year == year, Modifier.widthIn(max = 160.dp)) {
                         onFilters(filters.withYear(if (filters.year == year) null else year))
                     }
                 }
