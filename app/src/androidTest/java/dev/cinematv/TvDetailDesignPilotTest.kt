@@ -268,10 +268,19 @@ class TvDetailDesignPilotTest {
         shot("returned-episode-second")
         key(KeyEvent.KEYCODE_DPAD_LEFT)
         compose.onNodeWithTag("detail-episode-first").assertIsFocused()
-        repeat(8) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
-        compose.onNodeWithTag("detail-episode:32").assertIsFocused().assertIsDisplayed()
-        shot("scroll-last-row")
-        repeat(3) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        val grouped = compose.onAllNodesWithTag("detail-episode-group:0").fetchSemanticsNodes().isNotEmpty()
+        if (grouped) {
+            key(KeyEvent.KEYCODE_DPAD_LEFT)
+            compose.onNodeWithTag("detail-episode-group:0").assertIsFocused()
+            key(KeyEvent.KEYCODE_DPAD_LEFT)
+            compose.onNodeWithTag("detail-episode-jump-last").assertIsFocused()
+            key(KeyEvent.KEYCODE_DPAD_CENTER)
+        } else {
+            repeat(8) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+            compose.onNodeWithTag("detail-episode:32").assertIsFocused().assertIsDisplayed()
+            shot("scroll-last-row")
+            repeat(3) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        }
         compose.onNodeWithTag("detail-episode:35").assertIsFocused().assertIsDisplayed()
         checkBounds("last-episode", compose.onNodeWithTag("detail-episode:35"))
         shot("last-episode-focused")
@@ -357,6 +366,8 @@ class TvDetailDesignPilotTest {
         assertFalse(model.reducedMotion)
         val owner = compose.onRoot().fetchSemanticsNode().root?.semanticsOwner
             ?: error("No Compose semantics owner")
+        val grouped = compose.onAllNodesWithTag("detail-episode-group:0").fetchSemanticsNodes().isNotEmpty()
+        val columns = if (grouped) 8 else 4
         val current = AtomicReference<Step?>()
         val observing = AtomicBoolean(true)
         val steps = mutableListOf<Step>()
@@ -415,10 +426,13 @@ class TvDetailDesignPilotTest {
                 for (index in 1..3) press(KeyEvent.KEYCODE_DPAD_RIGHT, "detail-episode:$index", "horizontal")
                 for (index in 2 downTo 0) press(KeyEvent.KEYCODE_DPAD_LEFT,
                     if (index == 0) "detail-episode-first" else "detail-episode:$index", "horizontal")
-                val lastRow = (sampleCount - 1) / 4
-                for (row in 1..lastRow) press(KeyEvent.KEYCODE_DPAD_DOWN, "detail-episode:${row * 4}", "vertical")
+                // Grouped navigation keeps 24 episodes in each grid. Use the first
+                // group for this axis probe; end-to-end long tasks are measured separately.
+                val gridCount = if (grouped) minOf(sampleCount, 24) else sampleCount
+                val lastRow = (gridCount - 1) / columns
+                for (row in 1..lastRow) press(KeyEvent.KEYCODE_DPAD_DOWN, "detail-episode:${row * columns}", "vertical")
                 for (row in lastRow - 1 downTo 0) press(KeyEvent.KEYCODE_DPAD_UP,
-                    if (row == 0) "detail-episode-first" else "detail-episode:${row * 4}", "vertical")
+                    if (row == 0) "detail-episode-first" else "detail-episode:${row * columns}", "vertical")
             }
             assertDetailTier(true)
         } finally {
@@ -453,7 +467,8 @@ class TvDetailDesignPilotTest {
                 .put("refreshHz", activity.windowManager.defaultDisplay.refreshRate.toDouble())
                 .put("widthPx", activity.resources.displayMetrics.widthPixels)
                 .put("heightPx", activity.resources.displayMetrics.heightPixels)
-                .put("episodes", sampleCount).put("cycles", count)
+                .put("episodes", sampleCount).put("cycles", count).put("columns", columns)
+                .put("navigation", if (grouped) "grouped" else "flat")
                 .put("inputs", JSONArray(steps.map { JSONObject().put("tag", it.tag).put("key", it.key).put("axis", it.axis)
                     .put("dispatchNs", it.dispatch).put("focusDrawNs", it.draw).put("endNs", it.end)
                     .put("handled", it.handled) }))
@@ -466,7 +481,7 @@ class TvDetailDesignPilotTest {
 }
 
 /** Loopback-only synthetic API and artwork. No fixture is included in the app APK. */
-private class DetailPilotFixture(private val art: ByteArray, private val media: ByteArray) : AutoCloseable {
+internal class DetailPilotFixture(private val art: ByteArray, private val media: ByteArray) : AutoCloseable {
     private val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
     val base = "http://127.0.0.1:${server.localPort}"
     private val workers = Executors.newCachedThreadPool()
@@ -500,14 +515,22 @@ private class DetailPilotFixture(private val art: ByteArray, private val media: 
                             if (fail) { status = "503 Service Unavailable"; "{}".toByteArray() }
                             else {
                                 val n = when { id == "empty" || id == "loading" -> 0
-                                    id == "series-12" -> 12
+                                    id == "film-1" -> 1
+                                    id == "long-36" -> 36
+                                    id.startsWith("series-") -> id.removePrefix("series-").toIntOrNull() ?: 36
                                     else -> 36 }
-                                val info = JSONObject().put("title", if (id.startsWith("series-"))
-                                    "深海来信 · $n 集" else "深海来信 · $id")
-                                    .put("isTv", true).put("sourceKey", "pilot").put("sourceUrl", "$base/provider")
+                                val info = JSONObject().put("title", when {
+                                    id == "film-1" -> "深海来信 · 单片"
+                                    id == "long-36" -> "深海来信：守塔人在漫长的冬夜收到来自遥远海岸的信"
+                                    id.startsWith("series-") -> "深海来信 · $n 集"
+                                    else -> "深海来信 · $id"
+                                })
+                                    .put("isTv", id != "film-1").put("sourceKey", "pilot").put("sourceUrl", "$base/provider")
                                     .put("cover", "$base/art.png").put("typeName", "剧情")
                                     .put("desc", "一封漂来的信，让守塔人重新听见了海的声音。海雾散去，迟到的信改变了海岛的夏天。")
-                                    .put("episodeNames", JSONArray((0 until n).map { j -> "第 ${j + 1} 集" }))
+                                    .put("episodeNames", JSONArray((0 until n).map { j ->
+                                        if (id == "long-36") "第 ${j + 1} 集：穿越海雾寻找遗失在灯塔里的最后一封来信" else "第 ${j + 1} 集"
+                                    }))
                                     .put("episodeIds", JSONArray((0 until n).map { j -> "ep-$j" }))
                                 JSONObject().put("videoInfo", info)
                                     .put("episodes", JSONArray((0 until n).map { j -> "$base/stream?episode=$j" }))

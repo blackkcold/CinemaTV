@@ -162,7 +162,7 @@ class DiagnosticsUiTest {
 @RunWith(AndroidJUnit4::class)
 class TvDiagnosticsUiTest {
     val rule = createAndroidComposeRule<TvTestActivity>()
-    @get:Rule val rules: TestRule = RuleChain.outerRule(TvDisplayOrientationRule()).around(rule)
+    @get:Rule val rules: TestRule = RuleChain.outerRule(TvTestLibraryIsolationRule()).around(TvDisplayOrientationRule()).around(rule)
 
     @Before fun startOff() = resetLogFiles()
     @After fun leaveOff() {
@@ -186,6 +186,7 @@ class TvDiagnosticsUiTest {
             listOf("diagnostics-toggle", "diagnostics-level-basic", "diagnostics-level-verbose",
                 "diagnostics-close", "diagnostics-clear-logs").any { rule.focused(it) }
         }
+        PilotV2Evidence.capture(rule.activity, "diagnostics-empty", rule)
 
         val toggle = rule.onNodeWithTag("diagnostics-toggle")
         toggle.performSemanticsAction(SemanticsActions.RequestFocus) { it() }
@@ -203,7 +204,7 @@ class TvDiagnosticsUiTest {
 @RunWith(AndroidJUnit4::class)
 class TvDiagnosticsConfirmFocusTest {
     val rule = createAndroidComposeRule<TvTestActivity>()
-    @get:Rule val rules: TestRule = RuleChain.outerRule(TvDisplayOrientationRule()).around(rule)
+    @get:Rule val rules: TestRule = RuleChain.outerRule(TvTestLibraryIsolationRule()).around(TvDisplayOrientationRule()).around(rule)
 
     @Before fun startOff() = resetLogFiles()
     @After fun leaveOff() {
@@ -233,6 +234,7 @@ class TvDiagnosticsConfirmFocusTest {
         // A destructive confirmation must never arm itself: Cancel holds the default focus.
         rule.waitUntil(WAIT_MS) { rule.focused("diagnostics-cancel") }
         rule.onNodeWithTag("diagnostics-cancel").assertIsFocused()
+        PilotV2Evidence.capture(rule.activity, "diagnostics-confirm-cancel", rule)
         rule.onNodeWithTag("diagnostics-cancel").performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitUntil(WAIT_MS) { !rule.present("diagnostics-confirm") }
         assertTrue("Cancel must not delete the logs", runBlocking { DiagnosticLog.stats().bytes } >= before)
