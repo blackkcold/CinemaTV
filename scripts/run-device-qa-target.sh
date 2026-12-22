@@ -11,6 +11,9 @@ export CINEMA_TARGET="$TARGET"
 shift
 case "$TARGET" in
   legacy26|legacy29|legacy31)
+    if [ "${CINEMA_LEGACY_ABBA:-false}" = true ]; then
+      exec python3 scripts/qa-legacy-abba.py "$TARGET" "$@"
+    fi
     exec python3 scripts/qa-legacy-perf.py "$TARGET" "$@"
     ;;
   phone|tv1080)

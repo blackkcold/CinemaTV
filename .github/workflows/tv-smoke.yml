@@ -139,6 +139,8 @@ jobs:
       - name: Enable KVM
         run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          CINEMA_LEGACY_ABBA: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'legacyPerf' && github.ref_name == 'codex/legacy-tv-same-emulator-lab' && 'true' || 'false' }}
         # 4K's bounded functional suite needs renderer variance plus setup/export; its
         # instrumentation budget is 40m. tv1080 has a 22m suite plus a separate 9m
         # official-source stage and evidence/golden work. Keep tvNative at its own cap
@@ -162,7 +164,7 @@ jobs:
           # compositor readback and every pixel/geometry assertion unchanged.
           emulator-options: "-no-window -no-audio -gpu lavapipe -feature -Vulkan -no-snapshot -no-boot-anim -memory 2048 ${{ matrix.api == 26 && '-skin 1920x1080' || '' }}"
           # The action executes each script line independently via sh -c.
-          script: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'legacyPerf' && github.ref_name == 'codex/legacy-tv-same-emulator-lab' && 'python3 scripts/qa-legacy-abba.py' || 'bash scripts/run-device-qa-target.sh' }} '${{ matrix.name }}' '${{ matrix.size }}' '${{ matrix.density }}' '${{ matrix.classes }}'
+          script: bash scripts/run-device-qa-target.sh '${{ matrix.name }}' '${{ matrix.size }}' '${{ matrix.density }}' '${{ matrix.classes }}'
 
       - name: Record successful device provenance for preview promotion
         if: ${{ !startsWith(matrix.name, 'legacy') }}

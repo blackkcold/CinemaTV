@@ -24,7 +24,9 @@ def sha(path):
 
 
 def main():
-    if os.environ.get("GITHUB_ACTIONS") != "true" or len(sys.argv) != 5:
+    if (os.environ.get("GITHUB_ACTIONS") != "true" or
+        os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch" or
+        os.environ.get("GITHUB_REF_NAME") != "codex/legacy-tv-same-emulator-lab" or len(sys.argv) != 5):
         raise SystemExit("GitHub Actions diagnostic arguments required")
     lane, size, density, _ = sys.argv[1:]
     if lane not in ("legacy26", "legacy29", "legacy31") or (size, density) != ("1920x1080", "320"):
