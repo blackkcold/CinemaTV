@@ -28,7 +28,8 @@ class VersionLedgerTest(unittest.TestCase):
         self.assertEqual(result["used"][28]["versionName"], "0.12.1")
         for code in (13, 22, 23):
             self.assertEqual(result["used"][code]["state"], "consumed")
-        self.assertEqual(result["reserved"], {})
+        self.assertEqual(result["reserved"], {29: {"versionCode": 29, "versionName": "0.13.0-dev.4", "channel": "dev"}})
+        LEDGER.validate_release(data, 29, "0.13.0-dev.4", "dev")
 
     def test_used_and_unreserved_codes_are_rejected(self):
         data = LEDGER.load(ROOT / "release/version-ledger.json")
