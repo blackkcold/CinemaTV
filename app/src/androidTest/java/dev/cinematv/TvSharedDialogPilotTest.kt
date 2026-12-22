@@ -3,6 +3,8 @@ package dev.cinematv
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -161,6 +163,16 @@ class TvSharedDialogPilotTest {
         }
         fullyVisible("全部")
         key(Key.DirectionDown); fullyVisible("全部年份")
+        val yearText = compose.onNode(hasText("全部年份") and hasAnyAncestor(isDialog()), useUnmergedTree = true)
+        val yearBounds = yearText.getUnclippedBoundsInRoot()
+        assertTrue("Year label must have visible width and height: $yearBounds", yearBounds.width.value > 0 && yearBounds.height.value > 0)
+        val layouts = mutableListOf<TextLayoutResult>()
+        yearText.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.size)
+        val yearLayout = layouts.single()
+        assertTrue("Year label must have readable, untruncated text", yearLayout.size.width > 0 &&
+            yearLayout.size.height > 0 && !yearLayout.didOverflowWidth && !yearLayout.didOverflowHeight &&
+            !yearLayout.isLineEllipsized(0))
         key(Key.DirectionDown); fullyVisible("全部评分")
         key(Key.DirectionDown); fullyVisible("全部标签")
         for (label in listOf("热门", "悬疑", "科幻", "动画", "国产剧", "美剧")) {
