@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "CinemaTV"
-include(":app", ":backdrop")
+include(":app", ":backdrop", ":ui-core", ":ui-tv", ":ui-mobile", ":ui-render-backdrop")

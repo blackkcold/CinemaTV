@@ -5,8 +5,12 @@
   "release_url": "https://github.com/blackkcold/CinemaTV/releases/tag/v0.12.0",
   "release_artifact": false,
   "golden_manifest": "design/ui/goldens/tv1080/manifest.json",
-  "source_runs": [49297029293, 49465993926],
-  "note": "Current UI previews copied byte-for-byte from reviewed pre-integration Dev CI tv1080/phone raw outputs; TV images match the tv1080 golden baselines integrated into Stable 0.12.0. Not APK or release evidence assets.",
+  "source_runs": [
+    49297029293,
+    49465993926,
+    51030951365
+  ],
+  "note": "UI previews copied byte-for-byte from Dev CI tv1080/phone raw outputs. The detail screen is the native UI pilot from a9acb4d and is a development preview, not a Stable 0.12.0 screen. Other TV images match the golden baselines integrated into Stable 0.12.0. Not APK or release evidence assets.",
   "images": [
     {
       "file": "tv-home.png",
@@ -27,12 +31,12 @@
       "label": "详情与选集",
       "device": "tv1080",
       "archive_entry": "ui-evidence-tv1080/qa/ui-evidence/03-detail.png",
-      "sha256": "91c0a65c8d35ed207eb421d7dd596815185b3d8d582fd6869ca59dd11a778f38",
-      "source_commit": "d3f788942c3c2a6fb895697a0862fedfde5fc94d",
-      "checkout_tree": "f46eb48199c22ca6bd683202665f2a2e09c6e2d3",
-      "source_run": 49465993926,
-      "source_run_url": "https://github.com/blackkcold/CinemaTV/actions/runs/49465993926",
-      "artifact_id": 16847240069,
+      "sha256": "5bab5d04df813e68e2fd180c6627a2f6ab7167b095898b99758b09bcba51519e",
+      "source_commit": "a9acb4d682c5f2dfd648df1b50a1023a45e3c2ee",
+      "checkout_tree": "444f3f4a9946a0d735785de11ba2b9766517400c",
+      "source_run": 51030951365,
+      "source_run_url": "https://github.com/blackkcold/CinemaTV/actions/runs/51030951365",
+      "artifact_id": 17537032076,
       "golden_file": "03-detail.png",
       "modifications": "none"
     },

@@ -1,5 +1,8 @@
 package dev.cinematv.ui.tv.components
 
+import dev.nativekit.render.backdropGlass
+import dev.nativekit.render.GlassFace
+import dev.nativekit.render.navigationGlass
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -17,12 +20,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.*
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.*
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.highlight.HighlightStyle
-import com.kyant.backdrop.shadow.InnerShadow
-import com.kyant.backdrop.shadow.Shadow
 import dev.cinematv.ui.tv.design.*
 
 /** Approved f49a5bf material. A real live scene is mandatory; video/dialogs stay safe. */
@@ -80,45 +77,14 @@ fun Modifier.cinemaGlassMaterial(
             if (failure?.failed == true) GlassRenderMode.BASIC else if (full) GlassRenderMode.FULL else GlassRenderMode.BLUR,
             diagnosticScope, sourcePresent = source != null,
         )
-    }.drawBackdrop(
-        backdrop = backdropOverride ?: source!!.backdrop,
-        shape = { RoundedCornerShape(radius) },
-        effects = {
-            vibrancy()
-            blur((if (!full) 9f else if (dense) 6f else 1.6f).dp.toPx())
-            if (full) lens((18f + 5f * emphasis + 3f * press).dp.toPx(),
-                (26f + 9f * emphasis + 10f * press).dp.toPx(),
-                depthEffect = true, chromaticAberration = true)
-        },
-        highlight = {
-            if (full) Highlight(width = (.65f + .20f * emphasis).dp, blurRadius = .8.dp, alpha = .72f,
-                style = HighlightStyle.Default(color = Color.White.copy(.46f + .12f * emphasis),
-                    angle = 45f + press * 32f, falloff = 1.5f))
-            else Highlight(width = (.72f + .18f * emphasis).dp, blurRadius = .7.dp, alpha = .72f,
-                style = HighlightStyle.Plain(color = Color.White.copy(.36f + .14f * emphasis), blendMode = BlendMode.SrcOver))
-        },
-        shadow = { Shadow(radius = 20.dp, offset = DpOffset(0.dp, 8.dp), color = Color.Black.copy(.14f)) },
-        innerShadow = { InnerShadow(radius = if (full) 8.dp else 3.dp,
-            offset = DpOffset(0.dp, if (full) 3.dp else 1.dp), color = Color(0xFF021425).copy(if (full) .22f else .07f)) },
-        layerBlock = layerBlock,
-        failureState = failure,
-        onDrawBehind = safe,
-        onDrawFallback = safe,
-        onDrawSurface = {
-            val navigation = role == TvGlassRole.NAVIGATION
-            val faceWhite = if (navigation) NavigationGlassFace.WHITE else .13f
-            val faceEmphasis = if (navigation) .02f else .04f
-            drawRect(Brush.verticalGradient(listOf(Color.White.copy(faceWhite + emphasis * faceEmphasis),
-                Color(0xFFB9DDF5).copy(if (navigation) .015f else .035f),
-                Color.White.copy(if (navigation) .01f else .025f))))
-            if (!full) drawRect((if (navigation) NavigationGlassFace.blue else Color(0xFF6E9DBB))
-                .copy(if (navigation) NavigationGlassFace.BLUE else .10f))
-            if (dense) drawRect((if (navigation) NavigationGlassFace.dense else Color(0xFF06111D))
-                .copy(NavigationGlassFace.DENSE_DARK))
-            // Last, so the pill stays legible over a bright hero instead of the artwork dimming.
-            if (navigation) drawRect(NavigationGlassFace.veilColor.copy(NavigationGlassFace.VEIL))
-            if (press > 0f) drawRect(Color.White.copy(.07f * press))
-        },
+    }.backdropGlass(
+        backdrop = backdropOverride ?: source!!.backdrop, failure = failure, radius = radius,
+        emphasis = emphasis, press = press, full = full, dense = dense,
+        navigation = role == TvGlassRole.NAVIGATION,
+        face = GlassFace(NavigationGlassFace.WHITE, NavigationGlassFace.BLUE,
+            NavigationGlassFace.DENSE_DARK, NavigationGlassFace.VEIL,
+            NavigationGlassFace.blue, NavigationGlassFace.dense, NavigationGlassFace.veilColor),
+        layerBlock = layerBlock, safe = safe,
     )
 }
 
@@ -193,14 +159,5 @@ internal fun Modifier.cinemaNavigationLens(backdrop: Backdrop?, layerBlock: Grap
     }
     if (!full) return graphicsLayer(layerBlock).drawWithContent { safe(); drawContent() }
     val failureSafe: DrawScope.() -> Unit = { drawSafeGlass(50.dp, .4f, 0f, true) }
-    return drawBackdrop(
-        backdrop = backdrop!!, shape = { RoundedCornerShape(50) },
-        effects = { lens(15.dp.toPx(), 22.dp.toPx(), chromaticAberration = true) },
-        highlight = { Highlight(width = .7.dp, blurRadius = .75.dp, alpha = .75f,
-            style = HighlightStyle.Default(color = Color.White.copy(.52f), falloff = 1.4f)) },
-        shadow = { Shadow(radius = 10.dp, color = Color.Black.copy(.12f)) },
-        innerShadow = { InnerShadow(radius = 7.dp, offset = DpOffset(0.dp, 2.dp), color = Color.Black.copy(.13f)) },
-        failureState = failure, onDrawBehind = failureSafe, onDrawFallback = failureSafe, layerBlock = layerBlock,
-        onDrawSurface = { drawRect(Color.White.copy(.07f)) },
-    )
+    return navigationGlass(backdrop!!, failure, layerBlock, failureSafe)
 }

@@ -106,7 +106,7 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         run: |
           bash scripts/generate-test-media.sh
-          gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :backdrop:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:compileGlassBenchmarkKotlin :backdrop:lintDebug :app:lintDebug
+          gradle --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :backdrop:testDebugUnitTest :ui-core:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:compileGlassBenchmarkKotlin :backdrop:lintDebug :app:lintDebug
           npm --prefix backend/tv-bff test
       - name: Verify exact Noto font bytes before further gates
         if: steps.changes.outputs.code == 'true'
@@ -122,7 +122,7 @@ jobs:
           python3 - <<'PYTEST'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          for module in ('app', 'backdrop'):
+          for module in ('app', 'backdrop', 'ui-core'):
               paths = list(Path(module, 'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
               cases = [case for path in paths for case in ET.parse(path).getroot().iter('testcase')]
               assert cases, f'{module}: absent executed tests (NO-SOURCE)'

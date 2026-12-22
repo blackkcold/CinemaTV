@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -27,6 +28,9 @@ import dev.cinematv.diagnostics.DiagnosticLevel
 import dev.cinematv.diagnostics.DiagnosticLog
 import dev.cinematv.diagnostics.DiagnosticWriter
 import dev.cinematv.ui.tv.focus.awaitFocus
+import dev.cinematv.ui.tv.components.TvDialogFrame
+import dev.cinematv.ui.tv.components.TvDialogHeading
+import dev.cinematv.ui.tv.design.TvColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -83,9 +87,10 @@ fun DiagnosticsSection(tv: Boolean) {
 
     if (!open) return
 
-    AlertDialog(
+    DiagnosticsDialog(
+        tv = tv,
         onDismissRequest = { open = false },
-        title = { Text("诊断日志") },
+        title = "诊断日志",
         text = {
             // The dialog window is composed here; requesting focus from the parent effect can
             // land before the window exists and leave a remote user with nothing focused.
@@ -169,9 +174,10 @@ fun DiagnosticsSection(tv: Boolean) {
 
     confirm?.let { action ->
         val logs = action == "logs"
-        AlertDialog(
+        DiagnosticsDialog(
+            tv = tv,
             onDismissRequest = { confirm = null },
-            title = { Text(if (logs) "清空诊断日志？" else "清理公开豆瓣缓存？") },
+            title = if (logs) "清空诊断日志？" else "清理公开豆瓣缓存？",
             text = { Column {
                 LaunchedEffect(Unit) { focusAfterDialogAttaches(cancelFocus) }
                 Text(if (logs) "只删除本机诊断日志文件，不影响账号会话、片库或网络状态。"
@@ -196,6 +202,31 @@ fun DiagnosticsSection(tv: Boolean) {
                     modifier = Modifier.focusRequester(cancelFocus).testTag("diagnostics-cancel")) { Text("取消") }
             }
         )
+    }
+}
+
+/** TV uses the window-local Basic panel. The phone retains its original Material dialog. */
+@Composable
+private fun DiagnosticsDialog(
+    tv: Boolean, onDismissRequest: () -> Unit, title: String,
+    text: @Composable () -> Unit, confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+) {
+    if (tv) {
+        TvDialogFrame(onDismissRequest = onDismissRequest, compact = true) {
+            CompositionLocalProvider(LocalContentColor provides TvColors.Text) {
+                TvDialogHeading(title)
+                text()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    dismissButton?.invoke()
+                    confirmButton()
+                }
+            }
+        }
+    } else {
+        AlertDialog(onDismissRequest = onDismissRequest, title = { Text(title) }, text = text,
+            confirmButton = confirmButton, dismissButton = dismissButton)
     }
 }
 

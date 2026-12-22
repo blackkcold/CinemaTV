@@ -22,8 +22,8 @@ case "$CHANNEL" in
   # 22 was consumed by the unpublished v0.12.0-dev.1 unsigned candidate.
   # 23 was consumed by signed v0.13.0-dev.1; install/upgrade passed, but remote-control recheck found a settings focus error.
   # 24 was published as v0.13.0-dev.2; codes 25, 26 and 28 are published Stable releases.
-  # Codes 27 and 28 are published; reserve a new code before the next Dev APK.
-  dev) VERSION_NAME=0.13.0-dev.3; VERSION_CODE=27; OUTPUT=candidate-dev ;;
+  # Codes 27 and 28 are published; code 29 is reserved for the unpublished Dev candidate.
+  dev) VERSION_NAME=0.13.0-dev.4; VERSION_CODE=29; OUTPUT=candidate-dev ;;
   *) echo 'Usage: build-unsigned-candidate.sh [stable|dev]'; exit 2 ;;
 esac
 if [ -e "$OUTPUT" ]; then
