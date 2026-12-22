@@ -60,6 +60,37 @@ fun ExploreScreen(model: CinemaViewModel) {
     val inset = (layout.width - cardWidth) / 2
     val entry = LocalContentFocus.current
     val nav = LocalNavigationFocus.current
+    val navigationOwner = LocalNavigationFocusOwner.current
+    val navigationDown = LocalTvNavigationDown.current
+    val tabSwitch = LocalTvTabFocusSwitch.current
+    val relayOwner = remember { Any() }
+    var requestedEntry by remember { mutableStateOf<TvNavigationEntryLease?>(null) }
+    val connectionState = model.connectionState
+    val retryableEntry = connectionState is dev.cinematv.ConnectionState.Unreachable ||
+        connectionState is dev.cinematv.ConnectionState.Incompatible
+    val entryAction = ConnectionCopy.action(connectionState, model.sourceCapabilities)
+    DisposableEffect(navigationDown, model.tvFocusTabSwitch, relayOwner) {
+        if (model.tvFocusTabSwitch) navigationDown.setHandler(relayOwner) {
+            val owner = navigationOwner
+            if (owner?.hasFocus == true) {
+                requestedEntry = TvNavigationEntryLease(owner.acquisition, tabSwitch?.generation)
+                true
+            } else false
+        }
+        onDispose { navigationDown.clearHandler(relayOwner) }
+    }
+    LaunchedEffect(requestedEntry, items.isEmpty(), model.busy, retryableEntry, entryAction) {
+        val lease = requestedEntry ?: return@LaunchedEffect
+        fun current() = model.focusRoute == route && navigationOwner?.hasFocus == true &&
+            lease.isCurrent(navigationOwner.acquisition, tabSwitch?.generation)
+        if (!current()) { requestedEntry = null; return@LaunchedEffect }
+        val ready = items.isNotEmpty() || (!model.busy && (retryableEntry || entryAction != ConnectionAction.WAIT))
+        if (ready) {
+            withFrameNanos { }
+            awaitFocus(entry) { current() }
+            requestedEntry = null
+        }
+    }
     val registry = LocalTvFocusRegistry.current
     RegisterLazyFocusRegion(model, "coverflow", list, itemKeys)
     val pagingOpener = rememberFocusTarget(model, "catalog-panel", "open")
@@ -72,7 +103,10 @@ fun ExploreScreen(model: CinemaViewModel) {
     LaunchedEffect(model.focusRoute, items.isEmpty()) {
         if (!initialCoverflowFocusDone && items.isNotEmpty() &&
             (coverflowBookmark == null || coverflowBookmark.region != "coverflow")) {
+            val acquisition = navigationOwner?.contentAcquisition
             withFrameNanos { }; withFrameNanos { }
+            if (model.focusRoute != route || (model.tvFocusTabSwitch && (navigationOwner?.hasFocus == true ||
+                navigationOwner?.contentAcquisition != acquisition))) return@LaunchedEffect
             runCatching { entry.requestFocus() }
             initialCoverflowFocusDone = true
         }
@@ -130,6 +164,7 @@ fun ExploreScreen(model: CinemaViewModel) {
                     detail = ConnectionCopy.summary(state, capabilities),
                     onRetry = { model.refreshCatalog() },
                     modifier = Modifier.padding(horizontal = layout.gutter, vertical = 28.dp),
+                    retryModifier = Modifier.focusRequester(entry),
                 )
                 else -> TvEmptyState(
                     title = when (action) {

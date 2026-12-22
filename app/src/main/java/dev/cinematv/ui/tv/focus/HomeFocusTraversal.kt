@@ -43,6 +43,17 @@ internal data class HomeTarget(
  * the page owns preparation, cancellation and the actual request.
  */
 internal object HomeFocusTraversal {
+    private val ordinaryRails = setOf(HomeRegions.CONTINUE, HomeRegions.FEATURED, HomeRegions.SERIES, HomeRegions.DISCOVERY)
+    fun isOrdinaryRail(region: String?) = region in ordinaryRails
+    fun fullyVisible(offset: Int, size: Int, viewportStart: Int, viewportEnd: Int): Boolean =
+        size > 0 && offset >= viewportStart && offset + size <= viewportEnd
+
+    fun canRequestVisibleTarget(
+        fromNavigation: Boolean, sourceRegion: String?, targetRegion: String,
+        rowFullyVisible: Boolean, itemFullyVisible: Boolean, current: Boolean,
+    ): Boolean = !fromNavigation && sourceRegion != null &&
+        isOrdinaryRail(sourceRegion) && isOrdinaryRail(targetRegion) &&
+        rowFullyVisible && itemFullyVisible && current
     /**
      * Rows in fixed vertical order: hero, continue, featured, series, discovery, empty.
      * A row is included only when it is interactive; status/loading text never is.
