@@ -6,6 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "app/src/main/java/dev/cinematv/ui/tv/components/GlassAction.kt"
+CONTROL = ROOT / "ui-tv/src/main/java/dev/nativekit/tv/TvGlassAction.kt"
 PALETTE = ROOT / "app/src/main/java/dev/cinematv/ui/CinemaWidgets.kt"
 NATIVE = ROOT / "app/src/androidTest/java/dev/cinematv/GlassActionLayoutTest.kt"
 
@@ -23,24 +24,24 @@ def contrast(a, b):
 
 class GlassActionSelectionTest(unittest.TestCase):
     def test_selection_stays_on_the_existing_native_button(self):
-        source = SOURCE.read_text().split("fun GlassAction(", 1)[1]
+        source = CONTROL.read_text().split("fun TvGlassAction(", 1)[1]
         self.assertIn(".semantics { this.selected = selected; if (!enabled) disabled() }", source)
         self.assertIn("role = Role.Button, onClick = onClick", source)
-        self.assertIn(".heightIn(min = TvHeight.button)", source)
-        self.assertIn("selected = selected, prominent = prominent", source)
-        self.assertIn("layerBlock", source)
+        self.assertIn(".heightIn(min = minHeight)", source)
+        self.assertIn("TvActionMotion(focus, press, scale)", source)
+        self.assertIn("GraphicsLayerScope.() -> Unit", source)
         self.assertNotIn("label +", source)
         self.assertNotIn("✓", source)
 
     def test_marker_is_conditional_non_interactive_and_outside_label_measurement(self):
-        source = SOURCE.read_text().split("fun GlassAction(", 1)[1]
+        source = CONTROL.read_text().split("fun TvGlassAction(", 1)[1]
         marker = source.split("if (selected) {", 1)[1]
         self.assertLess(source.index("Row("), source.index("if (selected) {"))
         for required in ("Box(Modifier.matchParentSize())", "Alignment.BottomCenter",
                          "offset(y = (-1).dp)", ".size(width = 16.dp, height = 4.dp)",
                          '.testTag("glass-action-selection-indicator")',
-                         ".background(Ink, RoundedCornerShape(50))", ".padding(1.dp)",
-                         ".background(Ivory, RoundedCornerShape(50))"):
+                         ".background(rim, RoundedCornerShape(50))", ".padding(1.dp)",
+                         ".background(core, RoundedCornerShape(50))"):
             self.assertIn(required, marker)
         for forbidden in ("focus =", "press =", "effects.", "graphicsLayer", "animate", "clickable",
                           "focusable", "cinemaGlassMaterial", "saveLayer", "drawBackdrop"):
@@ -73,20 +74,22 @@ class GlassActionSelectionTest(unittest.TestCase):
             self.assertNotIn(forbidden, source)
 
     def test_focus_outline_is_foreground_two_tone_and_uses_existing_geometry(self):
-        source = SOURCE.read_text().split("fun GlassAction(", 1)[1]
-        ring = source.split("Box(Modifier.matchParentSize().drawBehind {", 1)[1].split("if (selected) {", 1)[0]
-        self.assertLess(source.index("Row("), source.index("Box(Modifier.matchParentSize().drawBehind {"))
-        for required in ("if (focused)", "scaleCanvas(scale)", "minOf(26.dp.toPx(), size.width / 2, size.height / 2)",
-                         "drawRoundRect(Ink", "drawRoundRect(Ivory", "Stroke(4.dp.toPx())", "Stroke(2.dp.toPx())"):
+        source = CONTROL.read_text().split("fun TvGlassAction(", 1)[1]
+        ring = source.split("Box(Modifier.matchParentSize().drawWithCache {", 1)[1].split("if (selected) {", 1)[0]
+        self.assertLess(source.index("Row("), source.index("Box(Modifier.matchParentSize().drawWithCache {"))
+        for required in ("if (focused)", "scaleCanvas(scale)", "minOf(cornerRadius.toPx(), size.width / 2, size.height / 2)",
+                         "drawRoundRect(rim", "drawRoundRect(core", "Stroke(4.dp.toPx())", "Stroke(2.dp.toPx())"):
             self.assertIn(required, ring)
         for forbidden in ("graphicsLayer", "saveLayer", "Offscreen", "drawBackdrop", "selected", "reducedMotion", "alpha =", "animate"):
             self.assertNotIn(forbidden, ring)
-        # The scale must come from the semantic token, not a literal: a hardcoded 1.045 is exactly
-        # how the three inconsistent focus scales arose. The literal was replaced by
-        # TvVisual.actionFocusScale, so this asserts the derivation, not a magic number.
-        self.assertIn("val actionScale = LocalTvVisual.current.actionFocusScale", source)
-        self.assertIn("val scale = if (effects.reducedMotion) 1f else 1f + (actionScale - 1f) * focus - .035f * press", source)
-        self.assertNotIn(".045f * focus", source)
+        self.assertIn("motion.scale(focus, press, reducedMotion, focusScale)", source)
+        self.assertIn("shape?.createOutline(size, layoutDirection, this)?.toPath()", ring)
+        self.assertIn("drawPath(outline, rim", ring)
+        self.assertIn("drawPath(outline, core", ring)
+        host = SOURCE.read_text()
+        self.assertIn("focusScale = LocalTvVisual.current.actionFocusScale", host)
+        self.assertIn("layerBlock = layer", host)
+        self.assertIn("role = role", host)
 
     def test_focus_regression_requires_compositor_pixels_and_native_touch_edges(self):
         source = NATIVE.read_text().split("fun nativeFocusRingRemainsVisibleWithReducedMotionAndKeepsTouchBounds()", 1)[1]

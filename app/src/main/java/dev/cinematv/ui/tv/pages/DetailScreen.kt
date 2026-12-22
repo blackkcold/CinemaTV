@@ -32,6 +32,7 @@ import dev.cinematv.Page
 import dev.cinematv.data.LibraryStatus
 import dev.cinematv.data.EpisodePlaybackAction
 import dev.cinematv.data.MediaDomainMapper
+import dev.cinematv.ui.tv.components.EpisodeGroupGlass
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.shared.*
 import dev.cinematv.ui.tv.components.CinemaGlassSurface
@@ -186,6 +187,12 @@ fun DetailScreen(model: CinemaViewModel) {
             }
         }
     }
+    Box(Modifier.fillMaxSize()) {
+    if (item.episodes.isNotEmpty()) {
+        EpisodeGroupGlass(state, layout.gutter, episodeRowStart,
+            (item.episodes.size + episodeColumns - 1) / episodeColumns,
+            Modifier.matchParentSize())
+    }
     LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("tv-page-detail"), contentPadding = PaddingValues(bottom = 45.dp)) {
         item(key = "hero") {
             Column(Modifier.fillMaxWidth().padding(start = layout.gutter, end = layout.gutter, top = 22.dp),
@@ -246,7 +253,7 @@ fun DetailScreen(model: CinemaViewModel) {
                                     true
                                 } else false
                             },
-                        prominent = true, icon = CinemaSymbol.Play,
+                        prominent = true, detailStyle = true, icon = CinemaSymbol.Play,
                         onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "play") }) {
                         when {
                             item.episodes.isNotEmpty() -> model.playEpisode(resumeIndex,
@@ -257,11 +264,11 @@ fun DetailScreen(model: CinemaViewModel) {
                         }
                     }
                     if (resumeProgress != null && !resumeProgress.completed && resumeProgress.positionMs > 0) {
-                        GlassAction("从头播放", Modifier.width(104.dp).height(48.dp)) {
+                        GlassAction("从头播放", Modifier.width(104.dp).height(48.dp), detailStyle = true) {
                             model.playEpisode(resumeIndex, EpisodePlaybackAction.RESTART)
                         }
                     }
-                    GlassAction("换源", Modifier.focusRequester(sourceFocus).width(82.dp).height(48.dp),
+                    GlassAction("换源", Modifier.focusRequester(sourceFocus).width(82.dp).height(48.dp), detailStyle = true,
                         onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "source") }) {
                         moreOpenForSource = true
                         moreOpen = true
@@ -269,15 +276,15 @@ fun DetailScreen(model: CinemaViewModel) {
                     }
                     if (model.workNavigation?.visible == true) {
                         GlassAction("季与片源", Modifier.width(104.dp).height(48.dp)
-                            .focusRequester(workNavigationFocus).testTag("detail-work-navigation"),
+                            .focusRequester(workNavigationFocus).testTag("detail-work-navigation"), detailStyle = true,
                             onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "work-navigation") },
                             onClick = { openWorkNavigation() })
                     }
                     GlassAction(if (model.repo.isFavorite(item)) "已收藏 ✓" else "收藏",
-                        Modifier.width(88.dp).height(48.dp), icon = CinemaSymbol.Bookmark,
-                        iconSelected = model.repo.isFavorite(item)) { model.toggleFavorite() }
+                        Modifier.width(112.dp).height(48.dp), icon = CinemaSymbol.Bookmark,
+                        iconSelected = model.repo.isFavorite(item), detailStyle = true) { model.toggleFavorite() }
                     GlassAction("更多", Modifier.focusRequester(moreFocus).width(82.dp).height(48.dp)
-                        .testTag("detail-more"), onFocus = {
+                        .testTag("detail-more"), detailStyle = true, onFocus = {
                             model.focusCoordinator.remember(model.focusRoute, "actions", "more")
                         }) { moreOpenForSource = false; moreOpen = true }
                 }
@@ -320,7 +327,7 @@ fun DetailScreen(model: CinemaViewModel) {
         item(key = "episode-heading") {
             Text(if (item.episodes.size > 1) "${item.seasonNumber?.let { "第 $it 季 · " }.orEmpty()}剧集 · ${item.episodes.size} 集" else "播放列表", color = TvColors.Text,
                 fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = layout.gutter, top = 30.dp, bottom = 17.dp))
+                modifier = Modifier.padding(start = layout.gutter + 16.dp, top = 30.dp, bottom = 8.dp))
         }
         if (item.episodes.isEmpty()) item(key = "episodes-empty") {
             if (model.detailLoading) {
@@ -344,8 +351,8 @@ fun DetailScreen(model: CinemaViewModel) {
                 }
             }.focusGroup() else Modifier
             // The first episode is a stable direct target for one Down from the primary action.
-            Row(Modifier.padding(horizontal = layout.gutter, vertical = 7.dp).then(entryPolicy),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.padding(horizontal = layout.gutter + 16.dp, vertical = 4.dp).then(entryPolicy),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(episodeColumns) { col ->
                     val index = row * episodeColumns + col
                     if (index < item.episodes.size) {
@@ -368,6 +375,7 @@ fun DetailScreen(model: CinemaViewModel) {
                             Modifier.weight(1f).height(43.dp).focusRequester(target)
                                 .testTag(if (index == 0) "detail-episode-first" else "detail-episode:$index")
                                 .then(if (index == 0) Modifier.focusRequester(firstEpisodeFocus) else Modifier),
+                            detailStyle = true, groupCell = true,
                             selected = progress?.positionMs?.let { it > 0L && index == item.lastEpisode } == true,
                             onFocus = { model.focusCoordinator.remember(model.focusRoute, "episodes", index.toString(), index) }) { model.playEpisode(index) }
                     } else Spacer(Modifier.weight(1f))
@@ -379,6 +387,7 @@ fun DetailScreen(model: CinemaViewModel) {
                 WorkNavigationPanel(model, tv = true)
             }
         }
+    }
     }
     if (moreOpen) {
         val options = sourceOptionLabels(model.alternatives.distinctBy { MediaDomainMapper.versionId(it) })

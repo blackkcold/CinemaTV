@@ -10,6 +10,10 @@ import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberSafeLayerBackdrop
 import dev.cinematv.ui.LocalOpticalGlass
+import dev.cinematv.ui.Ink
+import dev.cinematv.ui.Ivory
+import dev.nativekit.core.KitPalette
+import dev.nativekit.core.KitTheme
 import dev.cinematv.ui.tv.design.*
 
 /** A scene-only recording. Its provider must never contain this modifier's consumers. */
@@ -63,7 +67,9 @@ fun ProductionGlassProvider(
         LocalOpticalGlass provides (mode == GlassRenderMode.FULL),
         LocalProductionGlassFailure provides failure,
         LocalGlassStatus provides status,
-        content = content,
+        content = {
+            KitTheme(palette = KitPalette(background = Ink, focus = Ivory, text = Ivory), content = content)
+        },
     )
 }
 
