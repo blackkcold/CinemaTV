@@ -1,6 +1,8 @@
 package dev.cinematv.ui.tv.pages
 
 import dev.cinematv.ui.icons.CinemaSymbol
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -10,6 +12,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusDirection
@@ -46,6 +50,7 @@ import dev.cinematv.ui.tv.focus.*
 import kotlinx.coroutines.launch
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun DetailScreen(model: CinemaViewModel) {
     val libraryVersion = model.libraryVersion
     val item = model.selected
@@ -71,6 +76,7 @@ fun DetailScreen(model: CinemaViewModel) {
     val sourceFocus = rememberFocusTarget(model, "actions", "source")
     val moreFocus = rememberFocusTarget(model, "actions", "more")
     val workNavigationFocus = rememberFocusTarget(model, "actions", "work-navigation")
+    val itemBringIntoViewSpec = LocalBringIntoViewSpec.current
     val state = rememberTvListState(model, "detail-page")
     val scope = rememberCoroutineScope()
     val firstEpisodeFocus = remember { FocusRequester() }
@@ -193,10 +199,11 @@ fun DetailScreen(model: CinemaViewModel) {
             (item.episodes.size + episodeColumns - 1) / episodeColumns,
             Modifier.matchParentSize())
     }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides RailViewportBringIntoViewSpec) {
     LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("tv-page-detail"), contentPadding = PaddingValues(bottom = 45.dp)) {
         item(key = "hero") {
-            Column(Modifier.fillMaxWidth().padding(start = layout.gutter, end = layout.gutter, top = 22.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = layout.gutter, end = layout.gutter, top = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassAction("← 返回", Modifier.width(104.dp).height(40.dp).testTag("detail-back"),
                     icon = CinemaSymbol.Back) { model.back() }
                 Text(item.title, color = TvColors.Text, fontSize = 38.sp, lineHeight = 44.sp,
@@ -224,8 +231,15 @@ fun DetailScreen(model: CinemaViewModel) {
                     }
                 }
                 if (model.detailLoading) Text("正在匹配片源与剧集…", color = TvColors.Secondary, fontSize = 13.sp)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                    .padding(top = 2.dp, bottom = 4.dp).focusRestorer(primary).focusGroup(),
+                // The scroll viewport extends into the gutter so focused outlines can
+                // scale beyond the first and last action without being clipped.
+                CompositionLocalProvider(LocalBringIntoViewSpec provides itemBringIntoViewSpec) {
+                Row(Modifier.fillMaxWidth().layout { measurable, constraints ->
+                    val inset = 8.dp.roundToPx()
+                    val child = measurable.measure(constraints.offset(horizontal = inset * 2))
+                    layout(constraints.maxWidth, child.height) { child.placeRelative(-inset, 0) }
+                }.horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 4.dp).focusRestorer(primary).focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val playLabel = when {
                         item.episodes.isEmpty() && model.detailLoading -> "停止读取详情"
@@ -288,6 +302,7 @@ fun DetailScreen(model: CinemaViewModel) {
                             model.focusCoordinator.remember(model.focusRoute, "actions", "more")
                         }) { moreOpenForSource = false; moreOpen = true }
                 }
+                }
                 if (item.episodes.isNotEmpty()) {
                     val availability = model.playbackAvailability
                     val matchesResume = availability.episodeIndex == resumeIndex
@@ -327,7 +342,7 @@ fun DetailScreen(model: CinemaViewModel) {
         item(key = "episode-heading") {
             Text(if (item.episodes.size > 1) "${item.seasonNumber?.let { "第 $it 季 · " }.orEmpty()}剧集 · ${item.episodes.size} 集" else "播放列表", color = TvColors.Text,
                 fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = layout.gutter + 16.dp, top = 30.dp, bottom = 8.dp))
+                modifier = Modifier.padding(start = layout.gutter + 16.dp, top = 22.dp, bottom = 8.dp))
         }
         if (item.episodes.isEmpty()) item(key = "episodes-empty") {
             if (model.detailLoading) {
@@ -387,6 +402,7 @@ fun DetailScreen(model: CinemaViewModel) {
                 WorkNavigationPanel(model, tv = true)
             }
         }
+    }
     }
     }
     if (moreOpen) {
