@@ -40,7 +40,7 @@ fun EpisodeGroupGlass(
             // Extend beyond the viewport until the actual first/last item is visible.
             val first = visible.first()
             val last = visible.last()
-            val top = if (first.index == firstRow - 1) first.offset + 14.dp.roundToPx()
+            val top = if (first.index == firstRow - 1) first.offset + 6.dp.roundToPx()
                 else info.viewportStartOffset - extent
             val bottom = if (last.index == firstRow + rowCount - 1) last.offset + last.size + pad
                 else info.viewportEndOffset + extent
