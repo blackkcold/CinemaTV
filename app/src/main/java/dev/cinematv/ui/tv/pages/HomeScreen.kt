@@ -64,6 +64,7 @@ fun HomeScreen(
     val tabSwitch = LocalTvTabFocusSwitch.current
     val navHasFocus = rememberUpdatedState(LocalNavigationHasFocus.current)
     val scope = rememberCoroutineScope()
+    val heroHandoff = remember(route) { HomeHeroFocusHandoff() }
     val emptyTarget = rememberFocusTarget(model, HomeRegions.EMPTY, "primary")
     var heroCollapsed by remember(model.focusRoute) { mutableStateOf(false) }
     var focusedHomeRailKey by remember(model) { mutableStateOf<String?>(null) }
@@ -235,15 +236,32 @@ fun HomeScreen(
                 if (target.region == HomeRegions.HERO && heroCollapsed) {
                     // Expand before resolving the stable primary key. Requesting the compact
                     // summary first would focus a node that is immediately removed by expand.
-                    heroCollapsed = false
-                    // The compact header has no primary requester. Request as soon as
-                    // the expanded hero attaches, without waiting a fixed frame count.
-                    repeat(6) {
-                        if (!requestIsCurrent()) return@launch
-                        if (registry.request(route, target.region, target.itemKey)) return@launch
-                        withFrameNanos { }
+                    var completed = false
+                    val attempt: (FocusRequester) -> Unit = { requester ->
+                        if (!completed && requestIsCurrent() &&
+                            state.layoutInfo.visibleItemsInfo.any { it.key == row.key } &&
+                            currentRows().any { it.region == target.region && target.itemKey in it.itemKeys }) {
+                            completed = runCatching { requester.requestFocus() }.getOrDefault(false)
+                        }
                     }
-                    if (!requestIsCurrent() || state.layoutInfo.visibleItemsInfo.none { it.key == row.key }) {
+                    heroHandoff.clear()
+                    heroHandoff.pending = attempt
+                    heroCollapsed = false
+                    try {
+                        // Placement attempts focus before the first draw. Retry only after
+                        // placement if the platform could not yet accept the request.
+                        repeat(6) {
+                            if (completed || !requestIsCurrent()) return@launch
+                            heroHandoff.placedTarget?.let(attempt)
+                            if (completed) return@launch
+                            withFrameNanos { }
+                        }
+                    } finally {
+                        if (heroHandoff.pending === attempt) heroHandoff.clear()
+                    }
+                    if (!requestIsCurrent() || state.layoutInfo.visibleItemsInfo.none { it.key == row.key } ||
+                        currentRows().none { it.region == target.region && target.itemKey in it.itemKeys }) {
+                        if (fromNavigation && requestIsCurrent()) recoverHomeEntry { requestIsCurrent() }
                         return@launch
                     }
                 }
@@ -349,13 +367,14 @@ fun HomeScreen(
                             val heroFocusTarget = rememberFocusTarget(model, HomeRegions.HERO, "primary")
                             if (heroItems.isEmpty()) {
                                 SideEffect { onHeroItemChanged(null) }
-                                CinemaHero(null, model, belowFocus = heroBelow, primaryTarget = heroFocusTarget)
+                                CinemaHero(null, model, belowFocus = heroBelow, primaryTarget = heroFocusTarget,
+                                    onPrimaryPlaced = heroHandoff::placed)
                             } else {
                                 TvHero(heroItems.size, Modifier.height(layout.heroHeight)) { page ->
                                     val heroItem = heroItems[page]
                                     SideEffect { onHeroItemChanged(heroItem) }
                                     CinemaHero(heroItem, model, eyebrow = heroEyebrow, belowFocus = heroBelow,
-                                        primaryTarget = heroFocusTarget)
+                                        primaryTarget = heroFocusTarget, onPrimaryPlaced = heroHandoff::placed)
                                 }
                             }
                         }
@@ -535,5 +554,23 @@ private fun HomeRailFocusHeader(
             Text(metadata, color = TvColors.Secondary, fontSize = 14.sp, lineHeight = 18.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/** A pending expansion can only use the primary button after its placement callback. */
+private class HomeHeroFocusHandoff {
+    var pending: ((FocusRequester) -> Unit)? = null
+    var placedTarget: FocusRequester? = null
+        private set
+
+    fun placed(target: FocusRequester) {
+        val request = pending ?: return
+        placedTarget = target
+        request(target)
+    }
+
+    fun clear() {
+        pending = null
+        placedTarget = null
     }
 }
