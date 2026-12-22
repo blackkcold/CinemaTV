@@ -161,6 +161,18 @@ fun HomeScreen(
         // other content taking focus, makes this request stale even while the route stays.
         val navAcquisition = navOwner?.acquisition
         val contentAcquisition = navOwner?.contentAcquisition
+        val layout = state.layoutInfo
+        val visibleRow = layout.visibleItemsInfo.firstOrNull { it.key == row.key }
+        val rowFullyVisible = visibleRow != null && HomeFocusTraversal.fullyVisible(
+            visibleRow.offset, visibleRow.size, layout.viewportStartOffset, layout.viewportEndOffset)
+        val current = route == model.focusRoute && !(navOwner?.hasFocus ?: navHasFocus.value) &&
+            sameFocus(model.focusCoordinator.last(route), source) && target.itemKey in row.itemKeys
+        if (HomeFocusTraversal.canRequestVisibleTarget(fromNavigation, source?.region, target.region,
+                rowFullyVisible, registry.isFullyVisible(route, target.region, target.itemKey), current) &&
+            registry.request(route, target.region, target.itemKey)) {
+            verticalJob = null
+            return
+        }
         var started: Job? = null
         started = scope.launch {
             try {
@@ -170,7 +182,24 @@ fun HomeScreen(
                     navOwner.contentAcquisition == contentAcquisition
                 fun requestIsCurrent(): Boolean = token == requestToken && route == model.focusRoute &&
                     if (fromNavigation) stillOwnsNavigation() else
-                        stillOwnsContent() && sameFocus(model.focusCoordinator.last(route), source)
+                        stillOwnsContent() && navOwner?.acquisition == navAcquisition &&
+                            navOwner?.contentAcquisition == contentAcquisition &&
+                            sameFocus(model.focusCoordinator.last(route), source)
+                fun requestVisibleTarget(): Boolean {
+                    if (!requestIsCurrent() || fromNavigation ||
+                        !HomeFocusTraversal.isOrdinaryRail(source?.region) ||
+                        !HomeFocusTraversal.isOrdinaryRail(target.region)) return false
+                    val info = state.layoutInfo
+                    val item = info.visibleItemsInfo.firstOrNull { it.key == row.key } ?: return false
+                    val visible = HomeFocusTraversal.fullyVisible(item.offset, item.size,
+                        info.viewportStartOffset, info.viewportEndOffset)
+                    if (!visible || !registry.isFullyVisible(route, target.region, target.itemKey)) return false
+                    val live = currentRows().firstOrNull { it.region == target.region }
+                    return HomeFocusTraversal.canRequestVisibleTarget(false, source?.region, target.region,
+                        visible, registry.isFullyVisible(route, target.region, target.itemKey),
+                        live?.itemKeys?.contains(target.itemKey) == true) &&
+                        registry.request(route, target.region, target.itemKey)
+                }
                 if (!requestIsCurrent()) return@launch
                 val info = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == row.key }
                 val fullyVisible = info != null &&
@@ -184,10 +213,12 @@ fun HomeScreen(
                     target.region == HomeRegions.HERO && heroCollapsed && fullyVisible &&
                     requestIsCurrent()
                 if (!fullyVisible) state.scrollToItem(rowIndex)
+                if (!fullyVisible && requestVisibleTarget()) return@launch
                 if (!visibleHeroExpansion) {
                     withFrameNanos { }
                     withFrameNanos { }
                 }
+                if (requestVisibleTarget()) return@launch
                 // The row must be composed now, and must still exist with the same stable
                 // key: a row that vanished while we waited gets no stale request.
                 val arrived = state.layoutInfo.visibleItemsInfo.any { it.key == row.key }
@@ -281,7 +312,11 @@ fun HomeScreen(
     LaunchedEffect(prepared, heroItems.isNotEmpty()) {
         if (!initialHeroFocusDone && prepared && heroItems.isNotEmpty() &&
             (homeBookmark == null || homeBookmark.region == HomeRegions.HERO)) {
+            val acquisition = navigationOwner?.contentAcquisition
             withFrameNanos { }; withFrameNanos { }
+            if (model.focusRoute != route || (model.tvFocusTabSwitch &&
+                ((navigationOwner?.hasFocus ?: navHasFocus.value) ||
+                    navigationOwner?.contentAcquisition != acquisition))) return@LaunchedEffect
             runCatching { entry.requestFocus() }
             initialHeroFocusDone = true
         }
