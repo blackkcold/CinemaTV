@@ -48,7 +48,8 @@ fun GlassAction(
     }
     if (groupCell) {
         TvGlassChoice(modifier = modifier.trackTvContentFocus(), selected = selected, enabled = enabled,
-            reducedMotion = effects.reducedMotion, focusScale = LocalTvVisual.current.actionFocusScale,
+            reducedMotion = effects.reducedMotion, protectLabel = detailStyle,
+            focusScale = LocalTvVisual.current.actionFocusScale,
             rim = Ink, core = Ivory,
             onFocus = onFocus, content = actionContent, onClick = onClick)
     } else {

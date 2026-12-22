@@ -15,9 +15,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -33,7 +37,8 @@ import dev.nativekit.core.*
 @Composable
 fun TvGlassChoice(
     modifier: Modifier = Modifier, selected: Boolean = false, enabled: Boolean = true,
-    reducedMotion: Boolean = false, shape: Shape = ContinuousCornerShape(16.dp),
+    reducedMotion: Boolean = false, protectLabel: Boolean = false,
+    shape: Shape = ContinuousCornerShape(16.dp),
     minHeight: Dp = KitSize.Choice, focusScale: Float = LocalKitMotion.current.focusScale,
     rim: Color = LocalKitPalette.current.background,
     core: Color = LocalKitPalette.current.focus,
@@ -57,7 +62,23 @@ fun TvGlassChoice(
         contentAlignment = Alignment.Center) {
         Box(Modifier.matchParentSize().graphicsLayer { alpha = if (enabled) 1f else .4f
             scaleX = scale(); scaleY = scale()
-        }.background(core.copy(alpha = if (selected) .15f else .055f), shape))
+        }.background(core.copy(alpha = if (selected) .15f else .055f), shape)
+            .then(if (protectLabel) Modifier.drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this).toPath()
+                val shade = rim.copy(alpha = .38f)
+                val brush = Brush.radialGradient(
+                    0f to shade, .55f to shade, 1f to rim.copy(alpha = 0f),
+                    center = Offset.Zero, radius = 1f
+                )
+                onDrawBehind {
+                    if (!focused) clipPath(outline) {
+                        withTransform({
+                            translate(size.width / 2, size.height / 2)
+                            scale(size.width * .49f, size.height * .49f, pivot = Offset.Zero)
+                        }) { drawCircle(brush, radius = 1f, center = Offset.Zero) }
+                    }
+                }
+            } else Modifier))
         if (focused && enabled) {
             Box(Modifier.matchParentSize().padding(3.dp).graphicsLayer { scaleX = scale(); scaleY = scale() }
                 .background(core, shape))
