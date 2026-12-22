@@ -30,6 +30,7 @@ import dev.cinematv.ui.typography.CinemaNotoProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -55,6 +56,7 @@ class TvFocusNavigationPerformanceTest {
         val apkHash = args.getString("apkSha256").orEmpty()
         val renderer = args.getString("renderer").orEmpty()
         val runId = args.getString("runId").orEmpty()
+        assumeTrue("Dedicated TV focus measurement requires explicit run parameters", sha.isNotBlank())
         val cycles = (args.getString("cycles")?.toIntOrNull() ?: 4).coerceIn(1, 20)
         require(sha.matches(Regex("[0-9a-f]{40}")) && apkHash.matches(Regex("[0-9a-f]{64}")))
         require(renderer.isNotBlank() && runId.matches(Regex("[a-zA-Z0-9_-]{1,80}")))
