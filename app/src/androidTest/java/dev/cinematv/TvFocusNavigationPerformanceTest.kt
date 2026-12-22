@@ -8,15 +8,19 @@ import android.view.KeyEvent
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.FrameMetrics
-import android.view.accessibility.AccessibilityEvent
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsOwner
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.cinematv.perf.NativeGlassProbe
@@ -49,6 +53,7 @@ class TvFocusNavigationPerformanceTest {
     private val compose = createAndroidComposeRule<TvTestActivity>()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(TvTestLibraryIsolationRule()).around(compose)
 
+    @OptIn(ExperimentalComposeUiApi::class)
     @Test fun homeRowsAndNavigationTabs() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val args = InstrumentationRegistry.getArguments()
@@ -89,11 +94,43 @@ class TvFocusNavigationPerformanceTest {
                 .put("deadlineNs", if (Build.VERSION.SDK_INT >= 31) metric.getMetric(FrameMetrics.DEADLINE) else -1L)
                 .put("droppedCallbacks", dropped)
         }
-        val drawListener = ViewTreeObserver.OnDrawListener { draws += System.nanoTime() }
+        lateinit var semanticsOwner: SemanticsOwner
+        fun matchesFocused(node: SemanticsNode, expected: String, navigation: Boolean): Boolean {
+            val config = node.config
+            if (config.contains(SemanticsProperties.Focused) && config[SemanticsProperties.Focused]) {
+                val labels = buildList {
+                    if (config.contains(SemanticsProperties.Text)) addAll(config[SemanticsProperties.Text].map { it.text })
+                    if (config.contains(SemanticsProperties.ContentDescription)) addAll(config[SemanticsProperties.ContentDescription])
+                }
+                var parent: SemanticsNode? = node
+                var inNavigation = false
+                while (parent != null) {
+                    val properties = parent.config
+                    if (properties.contains(SemanticsProperties.TestTag) &&
+                        properties[SemanticsProperties.TestTag] == "tv-main-navigation") inNavigation = true
+                    parent = parent.parent
+                }
+                if (expected in labels && navigation == inNavigation) return true
+            }
+            return node.children.any { matchesFocused(it, expected, navigation) }
+        }
         var originalCallback: Window.Callback? = null
         var activeInput: JSONObject? = null
         val observing = AtomicBoolean(false)
-        val automation = instrumentation.uiAutomation
+        val drawListener = ViewTreeObserver.OnDrawListener {
+            val drawNs = System.nanoTime()
+            draws += drawNs
+            val step = activeInput
+            if (observing.get() && step != null && step.has("dispatchNs") && !step.has("focusObservedNs")) {
+                val expected = step.optString("expected")
+                if (matchesFocused(semanticsOwner.rootSemanticsNode, expected, step.optString("path").startsWith("tab-"))) {
+                    val observedNs = System.nanoTime()
+                    step.put("focusObservedNs", observedNs).put("focusDrawNs", drawNs)
+                    focusEvents += JSONObject().put("observedNs", observedNs).put("drawNs", drawNs)
+                        .put("text", expected).put("path", step.optString("path"))
+                }
+            }
+        }
         try {
             NativePerfProbe.enabled = true
             NativeGlassProbe.enabled = true
@@ -122,14 +159,8 @@ class TvFocusNavigationPerformanceTest {
                 activity.model.authorized && activity.model.featured.size == 24 && activity.model.tvShows.size == 24
             }
             compose.onNodeWithText("观看详情").assertIsFocused()
-            automation.setOnAccessibilityEventListener { event ->
-                if (observing.get() && event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED &&
-                    event.packageName?.toString() == activity.packageName) {
-                    focusEvents += JSONObject().put("observedNs", System.nanoTime())
-                        .put("text", event.text.joinToString(" "))
-                        .put("description", event.contentDescription?.toString().orEmpty())
-                }
-            }
+            semanticsOwner = compose.onRoot().fetchSemanticsNode().root?.semanticsOwner
+                ?: error("Compose semantics owner unavailable")
             compose.runOnUiThread {
                 val window = activity.window
                 window.addOnFrameMetricsAvailableListener(listener, metricHandler)
@@ -196,7 +227,7 @@ class TvFocusNavigationPerformanceTest {
             val drained = CountDownLatch(1)
             metricHandler.post { drained.countDown() }
             check(drained.await(5, TimeUnit.SECONDS))
-            val result = JSONObject().put("schema", 1).put("sourceSha", sha).put("apkSha256", apkHash)
+            val result = JSONObject().put("schema", 2).put("sourceSha", sha).put("apkSha256", apkHash)
                 .put("renderer", renderer).put("runId", runId).put("cycles", cycles)
                 .put("device", Build.MODEL).put("sdk", Build.VERSION.SDK_INT).put("abi", Build.SUPPORTED_ABIS.joinToString())
                 .put("refreshHz", activity.windowManager.defaultDisplay.refreshRate.toDouble())
@@ -211,7 +242,7 @@ class TvFocusNavigationPerformanceTest {
                     JSONObject().put("appliedNs", it.appliedNs).put("page", it.page)
                         .put("focusKey", it.focusKey ?: JSONObject.NULL)
                 }))
-                .put("scope", "Dispatch to accessibility focus observation and next window onDraw proxy; not display presentation")
+                .put("scope", "Dispatch to window onDraw with matching Compose focus semantics; not display presentation")
             val output = File(activity.getExternalFilesDir(null), "tv-focus-performance/$runId.json")
             output.parentFile?.mkdirs()
             output.writeText(result.toString(2))
@@ -224,7 +255,6 @@ class TvFocusNavigationPerformanceTest {
                 runCatching { activity.window.decorView.viewTreeObserver.removeOnDrawListener(drawListener) }
                 runCatching { activity.window.removeOnFrameMetricsAvailableListener(listener) }
             }
-            automation.setOnAccessibilityEventListener(null)
             NativePerfProbe.enabled = false
             NativeGlassProbe.enabled = false
             metricThread.quitSafely()

@@ -10,13 +10,13 @@ class AnalyzerTest(unittest.TestCase):
         self.assertIsNone(percentiles([])["p95Ms"])
 
     def test_missing_events_and_deadlines_are_preserved(self):
-        trace = {"schema": 1, "sourceSha": "a", "apkSha256": "b", "device": "tv",
+        trace = {"schema": 2, "sourceSha": "a", "apkSha256": "b", "device": "tv",
                  "renderer": "gpu", "refreshHz": 60, "actualDrawnTier": "BLUR", "scope": "proxy",
                  "inputs": [{"path": "down", "expected": "A", "dispatchNs": 10, "endNs": 100,
                              "correctFocus": True},
                             {"path": "up", "expected": "B", "dispatchNs": 110, "endNs": 200,
                              "correctFocus": False}],
-                 "focusEvents": [{"observedNs": 20, "text": "A"}], "windowDrawNs": [30],
+                 "focusEvents": [{"observedNs": 30, "drawNs": 20, "text": "A", "path": "down"}], "windowDrawNs": [20],
                  "frames": [{"vsyncNs": 15, "totalNs": 12, "deadlineNs": 10, "droppedCallbacks": 1}]}
         paths = summarize(trace)["paths"]
         self.assertEqual(paths["down"]["deadlineMisses"], 1)

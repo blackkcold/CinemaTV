@@ -17,14 +17,13 @@ def percentiles(values):
 
 
 def summarize(trace):
-    if trace.get("schema") != 1:
+    if trace.get("schema") != 2:
         raise ValueError("Unsupported trace schema")
     groups = defaultdict(lambda: {"inputs": 0, "wrongFocus": 0, "missingDispatch": 0,
                                   "missingFocusEvent": 0, "missingDraw": 0,
                                   "focusNs": [], "drawNs": [], "frameNs": [], "deadlineNs": [],
                                   "deadlineMisses": 0, "droppedCallbacks": 0})
     events = sorted(trace["focusEvents"], key=lambda e: e["observedNs"])
-    draws = sorted(trace["windowDrawNs"])
     frames = sorted(trace["frames"], key=lambda f: f["vsyncNs"])
     for step in trace["inputs"]:
         group = groups[step["path"]]
@@ -35,19 +34,19 @@ def summarize(trace):
         if start is None:
             group["missingDispatch"] += 1
             continue
-        # Require the expected label in the accessibility event. A focus event from
-        # another control cannot be attributed to this key. Never fill missing pairs.
+        # The test verifies the focused Compose node and its navigation scope at draw time.
+        # Never fill missing pairs with a later unrelated frame.
         expected = step["expected"]
         event = next((e for e in events if start <= e["observedNs"] <= end
-                      and expected in (e.get("text", "") + " " + e.get("description", ""))), None)
+                      and e.get("path") == step["path"] and e.get("text") == expected), None)
         if event is None:
             group["missingFocusEvent"] += 1
         else:
             focus = event["observedNs"]
             if step.get("correctFocus"):
                 group["focusNs"].append(focus - start)
-            draw = next((d for d in draws if focus <= d <= end), None)
-            if draw is None:
+            draw = event.get("drawNs")
+            if draw is None or not start <= draw <= focus:
                 group["missingDraw"] += 1
             elif step.get("correctFocus"):
                 group["drawNs"].append(draw - start)
