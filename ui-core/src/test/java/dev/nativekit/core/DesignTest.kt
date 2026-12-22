@@ -11,8 +11,37 @@ class DesignTest {
     }
 
     @Test fun cubicMeetsEdges() {
-        assertEquals(0f to 12f, ContinuousCornerGeometry.point(12f, 0f))
-        assertEquals(12f to 0f, ContinuousCornerGeometry.point(12f, 1f))
+        assertEquals(0f to 0f, ContinuousCornerGeometry.point(12f, 0f))
+        assertEquals(12f to 12f, ContinuousCornerGeometry.point(12f, 1f))
+        val mid = ContinuousCornerGeometry.point(1f, .5f)
+        assertEquals(.83f, mid.first, .00001f)
+        assertEquals(.17f, mid.second, .00001f)
+        for (i in 0..100) {
+            val a = ContinuousCornerGeometry.point(1f, i / 100f)
+            val b = ContinuousCornerGeometry.point(1f, 1f - i / 100f)
+            assertEquals(a.first, 1f - b.second, .00001f)
+            assertEquals(a.second, 1f - b.first, .00001f)
+        }
+    }
+
+    @Test fun cornerJoinHasMatchingTangentAndCurvature() {
+        val a = ContinuousCornerGeometry.first
+        val b = ContinuousCornerGeometry.second
+        val ax = a.x - a.x2
+        val ay = a.y - a.y2
+        val bx = b.x1 - a.x
+        val by = b.y1 - a.y
+        assertEquals(ax, bx, .00001f)
+        assertEquals(ay, by, .00001f)
+        val a2x = a.x - 2 * a.x2 + a.x1
+        val a2y = a.y - 2 * a.y2 + a.y1
+        val b2x = b.x2 - 2 * b.x1 + a.x
+        val b2y = b.y2 - 2 * b.y1 + a.y
+        assertEquals(ax * a2y - ay * a2x, bx * b2y - by * b2x, .00001f)
+        assertEquals(0f, a.y1, 0f)
+        assertEquals(0f, a.y2, 0f)
+        assertEquals(1f, b.x1, 0f)
+        assertEquals(1f, b.x2, 0f)
     }
 
     @Test fun motionRespectsBrandAndReducedMotion() {

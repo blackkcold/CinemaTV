@@ -44,6 +44,7 @@ import dev.cinematv.data.MediaDomainMapper
 import dev.cinematv.ui.tv.components.EpisodeGroupGlass
 import dev.cinematv.ui.tv.components.DetailEpisodePanelHeader
 import dev.cinematv.ui.tv.components.GlassAction
+import dev.cinematv.ui.tv.components.SourceSwitchIcon
 import dev.cinematv.ui.shared.*
 import dev.cinematv.ui.tv.components.CinemaGlassSurface
 import dev.cinematv.ui.tv.components.TvChip
@@ -55,6 +56,7 @@ import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 import kotlinx.coroutines.launch
 import dev.nativekit.tv.TvChoiceGridRow
+import dev.nativekit.core.KitSize
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
@@ -263,7 +265,7 @@ fun DetailScreen(model: CinemaViewModel) {
             Column(Modifier.fillMaxWidth().padding(start = layout.gutter, end = layout.gutter, top = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassAction("← 返回", Modifier.width(104.dp).height(40.dp).testTag("detail-back"),
-                    icon = CinemaSymbol.Back) { model.back() }
+                    icon = CinemaSymbol.Back, detailStyle = true, capsule = true) { model.back() }
                 Text(item.title, color = TvColors.Text, fontSize = 38.sp, lineHeight = 44.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(.82f).testTag("detail-title"))
@@ -298,7 +300,7 @@ fun DetailScreen(model: CinemaViewModel) {
                     layout(constraints.maxWidth, child.height) { child.placeRelative(-inset, 0) }
                 }.horizontalScroll(rememberScrollState())
                     .padding(horizontal = 8.dp, vertical = 4.dp).focusRestorer(primary).focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val playLabel = when {
                         item.episodes.isEmpty() && model.detailLoading -> "停止读取详情"
                         item.episodes.isEmpty() && model.detailError.isNotBlank() -> "重试读取详情"
@@ -336,7 +338,8 @@ fun DetailScreen(model: CinemaViewModel) {
                             model.playEpisode(resumeIndex, EpisodePlaybackAction.RESTART)
                         }
                     }
-                    GlassAction("换源", Modifier.focusRequester(sourceFocus).width(82.dp).height(48.dp), detailStyle = true,
+                    GlassAction("换源", Modifier.focusRequester(sourceFocus).width(104.dp).height(48.dp), detailStyle = true,
+                        leading = { SourceSwitchIcon(it) },
                         onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "source") }) {
                         sourceReturnToPrimary = false
                         moreOpenForSource = true
@@ -352,8 +355,8 @@ fun DetailScreen(model: CinemaViewModel) {
                     GlassAction(if (model.repo.isFavorite(item)) "已收藏 ✓" else "收藏",
                         Modifier.width(112.dp).height(48.dp), icon = CinemaSymbol.Bookmark,
                         iconSelected = model.repo.isFavorite(item), detailStyle = true) { model.toggleFavorite() }
-                    GlassAction("更多", Modifier.focusRequester(moreFocus).width(82.dp).height(48.dp)
-                        .testTag("detail-more"), detailStyle = true, onFocus = {
+                    GlassAction("更多", Modifier.focusRequester(moreFocus).width(104.dp).height(48.dp)
+                        .testTag("detail-more"), detailStyle = true, icon = CinemaSymbol.More, onFocus = {
                             model.focusCoordinator.remember(model.focusRoute, "actions", "more")
                         }) { moreOpenForSource = false; moreOpen = true }
                 }
@@ -376,6 +379,7 @@ fun DetailScreen(model: CinemaViewModel) {
                             if (matchesResume && availability.isChecking) "取消检测" else "检测当前集",
                             Modifier.width(106.dp).height(35.dp).focusRequester(preflightFocus)
                                 .testTag("detail-preflight-toggle"),
+                            detailStyle = true,
                             onFocus = { model.focusCoordinator.remember(model.focusRoute, "actions", "preflight") }
                         ) {
                             if (matchesResume && availability.isChecking) model.cancelPlaybackPreflight()
@@ -448,7 +452,7 @@ fun DetailScreen(model: CinemaViewModel) {
             TvChoiceGridRow(grid.columns,
                 (grid.endExclusive(displayedPage) - grid.start(displayedPage) - row * grid.columns)
                     .coerceIn(0, grid.columns),
-                Modifier.padding(horizontal = layout.gutter + 16.dp, vertical = 4.dp)) { col, slot ->
+                Modifier.padding(horizontal = layout.gutter + 16.dp, vertical = if (groupedEpisodes) 2.dp else 4.dp)) { col, slot ->
                 val index = grid.start(displayedPage) + row * grid.columns + col
                 val target = rememberFocusTarget(model, "episodes", index.toString())
                 val progress = model.episodeProgress(index)
@@ -483,14 +487,14 @@ fun DetailScreen(model: CinemaViewModel) {
                     }
                 }
                 Box(slot, contentAlignment = Alignment.Center) {
-                GlassAction(label, Modifier.fillMaxWidth().height(43.dp).focusRequester(target)
+                GlassAction(label, Modifier.fillMaxWidth().height(if (groupedEpisodes) KitSize.Choice else 43.dp).focusRequester(target)
                     .testTag(if (index == 0) "detail-episode-first" else "detail-episode:$index")
                     .semantics {
                         if (groupedEpisodes) contentDescription = episodeName(index)
                         if (status != null) stateDescription = status
                     }
                     .then(keyHandler),
-                    detailStyle = !groupedEpisodes, groupCell = true,
+                    protectLabel = !groupedEpisodes, groupCell = true,
                     selected = progress?.positionMs?.let { it > 0L && index == item.lastEpisode } == true,
                     onFocus = {
                         previewEpisode = index

@@ -33,8 +33,8 @@ fun DetailEpisodePanelHeader(
     LaunchedEffect(page) {
         if (strip.layoutInfo.visibleItemsInfo.none { it.index == page }) strip.scrollToItem(page)
     }
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Text(title, color = TvColors.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
@@ -50,7 +50,9 @@ fun DetailEpisodePanelHeader(
                 detailStyle = true, onClick = onCurrent)
             GlassAction("末集", Modifier.width(72.dp).height(40.dp).testTag("detail-episode-jump-last"),
                 detailStyle = true, onClick = onLast)
-            LazyRow(Modifier.weight(1f), state = strip, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(Modifier.weight(1f), state = strip,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(grid.pageCount, key = { it }) { index ->
                     GlassAction("${grid.start(index) + 1}–${grid.endExclusive(index)}",
                         Modifier.width(104.dp).height(40.dp).testTag("detail-episode-group:$index")

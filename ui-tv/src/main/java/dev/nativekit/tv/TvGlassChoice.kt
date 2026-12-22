@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -38,7 +37,7 @@ import dev.nativekit.core.*
 fun TvGlassChoice(
     modifier: Modifier = Modifier, selected: Boolean = false, enabled: Boolean = true,
     reducedMotion: Boolean = false, protectLabel: Boolean = false,
-    shape: Shape = ContinuousCornerShape(16.dp),
+    shape: Shape = ContinuousCornerShape(KitSize.ChoiceCornerExtent),
     minHeight: Dp = KitSize.Choice, focusScale: Float = LocalKitMotion.current.focusScale,
     rim: Color = LocalKitPalette.current.background,
     core: Color = LocalKitPalette.current.focus,
@@ -62,46 +61,36 @@ fun TvGlassChoice(
         contentAlignment = Alignment.Center) {
         Box(Modifier.matchParentSize().graphicsLayer { alpha = if (enabled) 1f else .4f
             scaleX = scale(); scaleY = scale()
-        }.background(core.copy(alpha = if (selected) .15f else .055f), shape)
-            .then(if (protectLabel) Modifier.drawWithCache {
+        }.drawWithCache {
                 val outline = shape.createOutline(size, layoutDirection, this).toPath()
-                val shade = rim.copy(alpha = .38f)
-                val brush = Brush.radialGradient(
-                    0f to shade, .55f to shade, 1f to rim.copy(alpha = 0f),
-                    center = Offset.Zero, radius = 1f
-                )
+                val brush = if (protectLabel) {
+                    val shade = rim.copy(alpha = .38f)
+                    Brush.radialGradient(0f to shade, .55f to shade, 1f to rim.copy(alpha = 0f),
+                        center = Offset.Zero, radius = 1f)
+                } else null
                 onDrawBehind {
-                    if (!focused) clipPath(outline) {
+                    drawPath(outline, core.copy(alpha = if (selected) .15f else .055f))
+                    if (brush != null && !focused) clipPath(outline) {
                         withTransform({
                             translate(size.width / 2, size.height / 2)
                             scale(size.width * .49f, size.height * .49f, pivot = Offset.Zero)
                         }) { drawCircle(brush, radius = 1f, center = Offset.Zero) }
                     }
-                }
-            } else Modifier))
-        if (focused && enabled) {
-            Box(Modifier.matchParentSize().padding(3.dp).graphicsLayer { scaleX = scale(); scaleY = scale() }
-                .background(core, shape))
-        }
-        CompositionLocalProvider(LocalTvActionFocused provides (focused && enabled)) {
-            Row(Modifier.graphicsLayer { scaleX = scale(); scaleY = scale() },
-                verticalAlignment = Alignment.CenterVertically, content = content)
-        }
-        Box(Modifier.matchParentSize().drawWithCache {
-            val outline = shape.createOutline(size, layoutDirection, this).toPath()
-            onDrawBehind {
-                scale(scale()) {
                     if (focused && enabled) {
+                        drawPath(outline, core)
                         drawPath(outline, rim, style = Stroke(4.dp.toPx()))
                         drawPath(outline, core, style = Stroke(2.dp.toPx()))
                     } else {
                         drawPath(outline, core.copy(alpha = .28f), style = Stroke(1.dp.toPx()))
                     }
                 }
-            }
-        })
-        if (selected) Box(Modifier.matchParentSize()) {
-            Box(Modifier.align(Alignment.BottomCenter).offset(y = (-1).dp).size(16.dp, 4.dp)
+            })
+        CompositionLocalProvider(LocalTvActionFocused provides (focused && enabled)) {
+            Row(Modifier.graphicsLayer { scaleX = scale(); scaleY = scale() },
+                verticalAlignment = Alignment.CenterVertically, content = content)
+        }
+        if (selected) Box(Modifier.matchParentSize().graphicsLayer { scaleX = scale(); scaleY = scale() }) {
+            Box(Modifier.align(Alignment.BottomCenter).offset(y = (-2).dp).size(16.dp, 4.dp)
                 .testTag("glass-action-selection-indicator").background(rim, RoundedCornerShape(50))
                 .padding(1.dp).background(core, RoundedCornerShape(50)))
         }

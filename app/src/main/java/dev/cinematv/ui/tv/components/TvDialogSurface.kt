@@ -9,13 +9,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.cinematv.ui.tv.design.GlassRenderMode
 import dev.nativekit.tv.TvDialogPanel
+import dev.nativekit.core.KitSize
 
 val LocalTvDialogStyle = staticCompositionLocalOf { false }
 
 /** Dialog windows never inherit the page's recording scene. */
 @Composable
 fun TvDialogSurface(
-    modifier: Modifier = Modifier, radius: Dp = 26.dp, content: @Composable BoxScope.() -> Unit,
+    modifier: Modifier = Modifier, radius: Dp = KitSize.DialogRadius, content: @Composable BoxScope.() -> Unit,
 ) {
     CompositionLocalProvider(LocalProductionGlassScene provides null, LocalTvDialogStyle provides true) {
         CinemaGlassSurface(modifier, radius, GlassRenderMode.BASIC) {
@@ -28,7 +29,7 @@ fun TvDialogSurface(
 /** Preserve the phone surface and only opt the TV branch into the shared panel. */
 @Composable
 fun NativeDialogSurface(
-    tv: Boolean, modifier: Modifier, radius: Dp = 26.dp, content: @Composable BoxScope.() -> Unit,
+    tv: Boolean, modifier: Modifier, radius: Dp = KitSize.DialogRadius, content: @Composable BoxScope.() -> Unit,
 ) {
     if (tv) TvDialogSurface(modifier, radius, content)
     else CinemaGlassSurface(modifier, radius, GlassRenderMode.BASIC, content)

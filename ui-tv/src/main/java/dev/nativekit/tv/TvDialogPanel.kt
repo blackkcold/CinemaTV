@@ -11,11 +11,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.nativekit.core.KitSize
 
 /** Window-local sheen. The underlying Basic material owns the outline. */
 @Composable
 fun TvDialogPanel(
-    modifier: Modifier = Modifier, radius: Dp = 26.dp,
+    modifier: Modifier = Modifier, radius: Dp = KitSize.DialogRadius,
     rim: Color = Color.White,
 ) {
     Box(modifier.drawWithCache {

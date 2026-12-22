@@ -27,6 +27,10 @@ object KitSize {
     val PanelRadius = 24.dp
     val SecondaryRadius = 16.dp
     val ChoiceRadius = 8.dp
+    val ChoiceCornerExtent = 16.dp
+    val DialogRadius = 26.dp
+    // RoundedCornerShape and the optical renderer clamp this to half the short side.
+    val CapsuleRadius = Action / 2
     val Gap = 8.dp
 }
 

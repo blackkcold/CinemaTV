@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.cinematv.ui.tv.design.TvGlassRole
 import dev.cinematv.ui.tv.design.glassLevelFor
+import dev.nativekit.core.KitSize
 
 /**
  * One optical surface behind the visible episode rows. Layout reads scroll offsets in
@@ -24,7 +25,7 @@ fun EpisodeGroupGlass(
     Layout(
         modifier = modifier.clipToBounds(),
         content = {
-            Box(Modifier.cinemaGlassMaterial(radius = 24.dp, dense = true,
+            Box(Modifier.cinemaGlassMaterial(radius = KitSize.PanelRadius, dense = true,
                 level = glassLevelFor(TvGlassRole.PANEL), role = TvGlassRole.PANEL))
         }
     ) { measurables, constraints ->

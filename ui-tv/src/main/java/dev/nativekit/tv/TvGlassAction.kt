@@ -68,7 +68,7 @@ fun TvGlassAction(
     reducedMotion: Boolean = false,
     focusScale: Float = LocalKitMotion.current.focusScale,
     minHeight: Dp = KitSize.Action,
-    cornerRadius: Dp = if (prominent) 26.dp else 16.dp,
+    cornerRadius: Dp = if (prominent) KitSize.CapsuleRadius else KitSize.SecondaryRadius,
     shape: androidx.compose.ui.graphics.Shape? = null,
     focusFace: Color? = null,
     rim: Color = LocalKitPalette.current.background,

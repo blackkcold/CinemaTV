@@ -116,6 +116,20 @@ class GlassActionSelectionTest(unittest.TestCase):
         self.assertNotIn("Stroke(", panel)
         self.assertNotIn("ContinuousCornerShape", panel)
 
+    def test_choice_focus_fill_and_rims_share_one_scaled_outline(self):
+        source = (ROOT / "ui-tv/src/main/java/dev/nativekit/tv/TvGlassChoice.kt").read_text()
+        self.assertIn("ContinuousCornerShape(KitSize.ChoiceCornerExtent)", source)
+        self.assertEqual(source.count("shape.createOutline(size, layoutDirection, this).toPath()"), 1)
+        self.assertNotIn(".background(core.copy(alpha = if (selected)", source)
+        self.assertNotIn("val inset = 3.dp.toPx()", source)
+        self.assertIn("val brush = if (protectLabel)", source)
+        for fragment in ("scaleX = scale(); scaleY = scale()", "drawPath(outline, core)",
+                         "drawPath(outline, rim, style = Stroke(4.dp.toPx()))",
+                         "drawPath(outline, core, style = Stroke(2.dp.toPx()))",
+                         "drawPath(outline, core.copy(alpha = .28f), style = Stroke(1.dp.toPx()))",
+                         "Box(Modifier.matchParentSize().graphicsLayer { scaleX = scale(); scaleY = scale() })"):
+            self.assertIn(fragment, source)
+
     def test_focus_regression_requires_compositor_pixels_and_native_touch_edges(self):
         source = NATIVE.read_text().split("fun nativeFocusRingRemainsVisibleWithReducedMotionAndKeepsTouchBounds()", 1)[1]
         for required in ("TvWindowCapture.capture(compose.activity", "bitmap.getPixel(x, y)", "bitmap.recycle()",
