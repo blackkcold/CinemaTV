@@ -81,11 +81,13 @@ fun HomeScreen(
     val emptyActionInteractive = showsEmptyState && !isFirstConnection && connectionAction != ConnectionAction.WAIT
     // The hero is a manual, independent shelf: available movies first, then series,
     // then the bounded discovery result for a LibreTV-only install. It never auto-advances.
-    val heroItems = when {
-        model.featured.isNotEmpty() -> model.featured.take(8)
-        model.tvShows.isNotEmpty() -> model.tvShows.take(8)
-        discovery.items.isNotEmpty() -> discovery.items.take(8)
-        else -> emptyList()
+    val heroItems = remember(model.featured, model.tvShows, discovery.items) {
+        when {
+            model.featured.isNotEmpty() -> model.featured.take(8)
+            model.tvShows.isNotEmpty() -> model.tvShows.take(8)
+            discovery.items.isNotEmpty() -> discovery.items.take(8)
+            else -> emptyList()
+        }
     }
     val homeItemsByKey = remember(continueItems, model.featured, model.tvShows, discovery.items) {
         (continueItems + model.featured + model.tvShows + discovery.items)
@@ -101,22 +103,17 @@ fun HomeScreen(
         emptyActionInteractive -> emptyTarget
         else -> null
     }
-    val historyKeys = continueItems.map { it.presentationKey }
-    val featuredKeys = model.featured.map { it.presentationKey }
-    val seriesKeys = model.tvShows.map { it.presentationKey }
-    val discoveryKeys = discovery.items.map { it.presentationKey }
-    val rows = HomeFocusTraversal.rows(historyKeys, featuredKeys, seriesKeys, discoveryKeys,
-        heroInteractive = true, emptyInteractive = emptyActionInteractive)
+    val rowsCache = remember(model) { HomeRowsCache() }
+    val rows = rowsCache.rows(continueItems, model.featured, model.tvShows, discovery.items, emptyActionInteractive)
 
     /** Read the rows again inside a key handler: composition order is not a contract. */
     fun currentRows(): List<HomeRow> {
         val historyNow = model.continueWatching()
-        return HomeFocusTraversal.rows(
-            historyKeys = historyNow.map { it.presentationKey },
-            featuredKeys = model.featured.map { it.presentationKey },
-            seriesKeys = model.tvShows.map { it.presentationKey },
-            discoveryKeys = model.discovery.items.map { it.presentationKey },
-            heroInteractive = true,
+        return rowsCache.rows(
+            history = historyNow,
+            featured = model.featured,
+            series = model.tvShows,
+            discovery = model.discovery.items,
             emptyInteractive = historyNow.isEmpty() && model.featured.isEmpty() &&
                 model.tvShows.isEmpty() && model.discovery.items.isEmpty() && !model.discovery.loading &&
                 model.connectionState != ConnectionState.Unconfigured &&
@@ -316,7 +313,7 @@ fun HomeScreen(
 
     val entryBookmark = remember { model.focusCoordinator.last(model.focusRoute) }
     var prepared by remember { mutableStateOf(false) }
-    LaunchedEffect(historyKeys, featuredKeys, seriesKeys, discoveryKeys, showsEmptyState) {
+    LaunchedEffect(rows, showsEmptyState) {
         // Data changes only invalidate an unfinished focus request. They must never move the
         // viewport or pull focus back to the entry bookmark while the user is browsing.
         verticalJob?.cancel()

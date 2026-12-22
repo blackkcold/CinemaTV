@@ -25,7 +25,34 @@ import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.cinematv.ui.shared.readPlatformHint
 import java.util.concurrent.Executor
+
+/** Live optics require a confirmed lightweight hardware frame in this window. */
+internal fun glassFrameReady(listening: Boolean, committed: Boolean, attached: Boolean, focused: Boolean): Boolean =
+    listening && committed && attached && focused
+
+/** A partially installed callback must never enable optics after a failed registration. */
+internal fun installGlassFrameCommit(
+    register: () -> Unit, invalidate: () -> Unit, unregister: () -> Unit, deactivate: () -> Unit,
+): (() -> Unit)? {
+    var disposed = false
+    val dispose: () -> Unit = {
+        if (!disposed) {
+            disposed = true
+            deactivate()
+            readPlatformHint(Unit) { unregister() }
+        }
+    }
+    return try {
+        register()
+        invalidate()
+        dispose
+    } catch (_: RuntimeException) {
+        dispose()
+        null
+    }
+}
 
 /**
  * Passive platform hints, refreshed on foreground entry and platform callbacks. No polling,
@@ -51,7 +78,7 @@ fun rememberGlassEnvironment(userReducedMotion: Boolean): GlassEnvironment {
         fun refresh() { environment = readGlassEnvironment(context, view) }
         val enableLive = Runnable {
             readyFramePosted = false
-            if (listening && lightweightFrameCommitted && view.isAttachedToWindow && view.hasWindowFocus()) {
+            if (glassFrameReady(listening, lightweightFrameCommitted, view.isAttachedToWindow, view.hasWindowFocus())) {
                 windowReady = true
             }
         }
@@ -109,8 +136,8 @@ fun rememberGlassEnvironment(userReducedMotion: Boolean): GlassEnvironment {
             view.removeCallbacks(enableLive)
             removeFrameCommit?.invoke()
             removeFrameCommit = null
-            if (receiverRegistered) runCatching { context.unregisterReceiver(receiver) }
-            if (animatorObserverRegistered) runCatching { context.contentResolver.unregisterContentObserver(animatorObserver) }
+            if (receiverRegistered) readPlatformHint(Unit) { context.unregisterReceiver(receiver) }
+            if (animatorObserverRegistered) readPlatformHint(Unit) { context.contentResolver.unregisterContentObserver(animatorObserver) }
             removeThermalListener?.invoke()
             receiverRegistered = false
             animatorObserverRegistered = false
@@ -161,51 +188,46 @@ fun rememberGlassEnvironment(userReducedMotion: Boolean): GlassEnvironment {
 /** A submitted hardware frame, not a layout/attach/draw callback or an arbitrary delay. */
 @RequiresApi(29)
 private fun awaitGlassFrameCommit(view: View, handler: Handler, committed: () -> Unit): (() -> Unit)? {
-    val observer = view.viewTreeObserver
+    val observer = readPlatformHint<android.view.ViewTreeObserver?>(null) { view.viewTreeObserver } ?: return null
     var active = true
     val callback = Runnable { handler.post { if (active) committed() } }
-    return try {
-        observer.registerFrameCommitCallback(callback)
-        // The first composition deliberately draws BASIC. Request one frame if that initial
-        // draw happened before listener registration; this is not a recurring render loop.
-        view.postInvalidateOnAnimation()
-        val dispose: () -> Unit = {
-            active = false
-            if (observer.isAlive) observer.unregisterFrameCommitCallback(callback)
-            Unit
-        }
-        dispose
-    } catch (_: RuntimeException) { null }
+    return installGlassFrameCommit(
+        register = { observer.registerFrameCommitCallback(callback) },
+        // Request one lightweight frame if the first draw preceded registration.
+        invalidate = { view.postInvalidateOnAnimation() },
+        unregister = { if (observer.isAlive) observer.unregisterFrameCommitCallback(callback); Unit },
+        deactivate = { active = false },
+    )
 }
 
 private fun readGlassEnvironment(context: Context, view: View): GlassEnvironment {
-    val activity = runCatching { context.getSystemService(ActivityManager::class.java) }.getOrNull()
-    val power = runCatching { context.getSystemService(PowerManager::class.java) }.getOrNull()
+    val activity = readPlatformHint<ActivityManager?>(null) { context.getSystemService(ActivityManager::class.java) }
+    val power = readPlatformHint<PowerManager?>(null) { context.getSystemService(PowerManager::class.java) }
     return GlassEnvironment(
         api = Build.VERSION.SDK_INT,
-        lowRam = runCatching { activity?.isLowRamDevice ?: true }.getOrDefault(true),
-        memoryClassMb = runCatching { activity?.memoryClass ?: 0 }.getOrDefault(0),
+        lowRam = readPlatformHint(true) { activity?.isLowRamDevice ?: true },
+        memoryClassMb = readPlatformHint(0) { activity?.memoryClass ?: 0 },
         hardwareAccelerated = view.isAttachedToWindow && view.isHardwareAccelerated,
-        powerSave = runCatching { power?.isPowerSaveMode ?: false }.getOrDefault(false),
+        powerSave = readPlatformHint(false) { power?.isPowerSaveMode ?: false },
         thermal = if (Build.VERSION.SDK_INT >= 29) readGlassThermal(power) else GlassThermalState.UNKNOWN,
-        systemAnimationsEnabled = runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(false),
+        systemAnimationsEnabled = readPlatformHint(false) { ValueAnimator.areAnimatorsEnabled() },
     )
 }
 
 @RequiresApi(29)
 private fun readGlassThermal(power: PowerManager?): GlassThermalState =
-    glassThermalState(runCatching { power?.currentThermalStatus }.getOrNull())
+    glassThermalState(readPlatformHint<Int?>(null) { power?.currentThermalStatus })
 
 @RequiresApi(29)
 private fun observeGlassThermal(context: Context, handler: Handler, changed: () -> Unit): (() -> Unit)? {
-    val power = runCatching { context.getSystemService(PowerManager::class.java) }.getOrNull() ?: return null
+    val power = readPlatformHint<PowerManager?>(null) { context.getSystemService(PowerManager::class.java) } ?: return null
     var active = true
     val listener = PowerManager.OnThermalStatusChangedListener { if (active) changed() }
     return try {
         power.addThermalStatusListener(Executor { command -> handler.post(command) }, listener)
         val dispose: () -> Unit = {
             active = false
-            runCatching { power.removeThermalStatusListener(listener) }
+            readPlatformHint(Unit) { power.removeThermalStatusListener(listener) }
             Unit
         }
         dispose

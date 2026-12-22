@@ -60,9 +60,10 @@ fun Modifier.cinemaGlassMaterial(
     // The opaque theme face: one fill plus a 1dp boundary, no offscreen pass, no effect node.
     // It replaces the glass face entirely rather than stacking on top of it.
     val opaqueFace = visual.panelFill.alpha > 0f
+    val safeBrushes = remember { SafeGlassBrushes() }
     val safe: DrawScope.() -> Unit = {
         if (opaqueFace) drawOpaqueFace(radius, visual, emphasis, press, prominent)
-        else drawSafeGlass(radius, emphasis, press, prominent)
+        else drawSafeGlass(radius, emphasis, press, prominent, safeBrushes)
     }
     if (!live) return then(if (layerBlock == null) Modifier else Modifier.graphicsLayer(layerBlock))
         .drawWithContent {
@@ -89,14 +90,37 @@ fun Modifier.cinemaGlassMaterial(
 }
 
 /** Constant-cost opaque depth. This is intentionally not advertised as backdrop blur. */
-internal fun DrawScope.drawSafeGlass(radius: Dp, focus: Float, press: Float, prominent: Boolean) {
+internal class SafeGlassBrushes {
+    // ShaderBrush caches its shader for the last draw size. Keep it local to
+    // the surface so different sized controls do not evict each other's shader.
+    private var normal: Brush? = null
+    private var strong: Brush? = null
+    private var pressed: Brush? = null
+    fun top(pressedState: Boolean, strongState: Boolean): Brush = when {
+        pressedState -> pressed ?: Brush.verticalGradient(listOf(Color(0xFF2E3C46), Color(0xFF1B242B))).also { pressed = it }
+        strongState -> strong ?: Brush.verticalGradient(listOf(Color(0xFF4B5A65), Color(0xFF1B242B))).also { strong = it }
+        else -> normal ?: Brush.verticalGradient(listOf(Color(0xFF2A343D), Color(0xFF1B242B))).also { normal = it }
+    }
+    private var borderFocus = Float.NaN
+    private var borderBrush: Brush? = null
+    fun border(focus: Float): Brush {
+        if (borderFocus != focus) {
+            borderFocus = focus
+            borderBrush = Brush.linearGradient(listOf(Color.White.copy(.24f + focus * .22f),
+                Color.White.copy(.07f), Color.White.copy(.17f)))
+        }
+        return borderBrush!!
+    }
+}
+
+internal fun DrawScope.drawSafeGlass(radius: Dp, focus: Float, press: Float, prominent: Boolean,
+    brushes: SafeGlassBrushes) {
     val r = minOf(radius.toPx(), size.height / 2, size.width / 2)
     val strong = focus > .1f || prominent
-    val top = if (press > .5f) Color(0xFF2E3C46) else if (strong) Color(0xFF4B5A65) else Color(0xFF2A343D)
-    drawRoundRect(Brush.verticalGradient(listOf(top, Color(0xFF1B242B))), cornerRadius = CornerRadius(r))
+    val top = brushes.top(press > .5f, strong)
+    drawRoundRect(top, cornerRadius = CornerRadius(r))
     val inset = .5.dp.toPx()
-    drawRoundRect(Brush.linearGradient(listOf(Color.White.copy(.24f + focus * .22f),
-        Color.White.copy(.07f), Color.White.copy(.17f))), topLeft = Offset(inset, inset),
+    drawRoundRect(brushes.border(focus), topLeft = Offset(inset, inset),
         size = Size((size.width - 2 * inset).coerceAtLeast(0f), (size.height - 2 * inset).coerceAtLeast(0f)),
         cornerRadius = CornerRadius((r - inset).coerceAtLeast(0f)), style = Stroke((.65f + .2f * focus).dp.toPx()))
 }
@@ -158,6 +182,7 @@ internal fun Modifier.cinemaNavigationLens(backdrop: Backdrop?, layerBlock: Grap
         }
     }
     if (!full) return graphicsLayer(layerBlock).drawWithContent { safe(); drawContent() }
-    val failureSafe: DrawScope.() -> Unit = { drawSafeGlass(50.dp, .4f, 0f, true) }
+    val safeBrushes = remember { SafeGlassBrushes() }
+    val failureSafe: DrawScope.() -> Unit = { drawSafeGlass(50.dp, .4f, 0f, true, safeBrushes) }
     return navigationGlass(backdrop!!, failure, layerBlock, failureSafe)
 }
