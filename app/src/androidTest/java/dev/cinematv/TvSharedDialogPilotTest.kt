@@ -163,16 +163,20 @@ class TvSharedDialogPilotTest {
         }
         fullyVisible("全部")
         key(Key.DirectionDown); fullyVisible("全部年份")
-        val yearText = compose.onNode(hasText("全部年份") and hasAnyAncestor(isDialog()), useUnmergedTree = true)
-        val yearBounds = yearText.getUnclippedBoundsInRoot()
-        assertTrue("Year label must have visible width and height: $yearBounds", yearBounds.width.value > 0 && yearBounds.height.value > 0)
-        val layouts = mutableListOf<TextLayoutResult>()
-        yearText.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals(1, layouts.size)
-        val yearLayout = layouts.single()
-        assertTrue("Year label must have readable, untruncated text", yearLayout.size.width > 0 &&
-            yearLayout.size.height > 0 && !yearLayout.didOverflowWidth && !yearLayout.didOverflowHeight &&
-            !yearLayout.isLineEllipsized(0))
+        fun readableYear(label: String) {
+            val yearText = compose.onNode(hasText(label) and hasAnyAncestor(isDialog()), useUnmergedTree = true)
+            val bounds = yearText.getUnclippedBoundsInRoot()
+            assertTrue("$label must have visible width and height: $bounds",
+                (bounds.right - bounds.left).value > 0 && (bounds.bottom - bounds.top).value > 0)
+            val layouts = mutableListOf<TextLayoutResult>()
+            yearText.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(1, layouts.size)
+            val layout = layouts.single()
+            assertTrue("$label must be readable without truncation", layout.size.width > 0 &&
+                layout.size.height > 0 && !layout.didOverflowWidth && !layout.didOverflowHeight &&
+                !layout.isLineEllipsized(0))
+        }
+        readableYear("全部年份"); readableYear("2025")
         key(Key.DirectionDown); fullyVisible("全部评分")
         key(Key.DirectionDown); fullyVisible("全部标签")
         for (label in listOf("热门", "悬疑", "科幻", "动画", "国产剧", "美剧")) {
