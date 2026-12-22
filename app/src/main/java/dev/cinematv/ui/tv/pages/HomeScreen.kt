@@ -55,7 +55,6 @@ fun HomeScreen(
     val state = rememberTvListState(model, "page")
     val firstRail = remember { FocusRequester() }
     val entry = LocalContentFocus.current
-    val heroFocusTarget = rememberFocusTarget(model, HomeRegions.HERO, "primary")
     val layout = LocalTvLayout.current
     val itemBringIntoViewSpec = LocalBringIntoViewSpec.current
     val route = model.focusRoute
@@ -237,8 +236,13 @@ fun HomeScreen(
                     // Expand before resolving the stable primary key. Requesting the compact
                     // summary first would focus a node that is immediately removed by expand.
                     heroCollapsed = false
-                    withFrameNanos { }
-                    withFrameNanos { }
+                    // The compact header has no primary requester. Request as soon as
+                    // the expanded hero attaches, without waiting a fixed frame count.
+                    repeat(6) {
+                        if (!requestIsCurrent()) return@launch
+                        if (registry.request(route, target.region, target.itemKey)) return@launch
+                        withFrameNanos { }
+                    }
                     if (!requestIsCurrent() || state.layoutInfo.visibleItemsInfo.none { it.key == row.key }) {
                         return@launch
                     }
@@ -340,16 +344,19 @@ fun HomeScreen(
                         val currentHomeItem = focusedHomeRailKey?.let(homeItemsByKey::get)
                             ?: model.focused ?: heroItems.firstOrNull()
                         if (heroCollapsed && currentHomeItem != null) {
-                            HomeRailFocusHeader(currentHomeItem, model, heroFocusTarget, layout.gutter)
-                        } else if (heroItems.isEmpty()) {
-                            SideEffect { onHeroItemChanged(null) }
-                            CinemaHero(null, model, belowFocus = heroBelow, primaryTarget = heroFocusTarget)
+                            HomeRailFocusHeader(currentHomeItem, model, layout.gutter)
                         } else {
-                            TvHero(heroItems.size, Modifier.height(layout.heroHeight)) { page ->
-                                val heroItem = heroItems[page]
-                                SideEffect { onHeroItemChanged(heroItem) }
-                                CinemaHero(heroItem, model, eyebrow = heroEyebrow, belowFocus = heroBelow,
-                                    primaryTarget = heroFocusTarget)
+                            val heroFocusTarget = rememberFocusTarget(model, HomeRegions.HERO, "primary")
+                            if (heroItems.isEmpty()) {
+                                SideEffect { onHeroItemChanged(null) }
+                                CinemaHero(null, model, belowFocus = heroBelow, primaryTarget = heroFocusTarget)
+                            } else {
+                                TvHero(heroItems.size, Modifier.height(layout.heroHeight)) { page ->
+                                    val heroItem = heroItems[page]
+                                    SideEffect { onHeroItemChanged(heroItem) }
+                                    CinemaHero(heroItem, model, eyebrow = heroEyebrow, belowFocus = heroBelow,
+                                        primaryTarget = heroFocusTarget)
+                                }
                             }
                         }
                     }
@@ -497,7 +504,6 @@ fun HomeScreen(
 private fun HomeRailFocusHeader(
     item: MediaItem,
     model: CinemaViewModel,
-    target: FocusRequester,
     gutter: androidx.compose.ui.unit.Dp,
 ) {
     var focused by remember(item.presentationKey) { mutableStateOf(false) }
@@ -512,7 +518,6 @@ private fun HomeRailFocusHeader(
                 1f to Color.Transparent,
             ), shape)
             .then(if (focused) Modifier.border(2.dp, TvColors.Text, shape) else Modifier)
-            .focusRequester(target)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) model.focusCoordinator.remember(

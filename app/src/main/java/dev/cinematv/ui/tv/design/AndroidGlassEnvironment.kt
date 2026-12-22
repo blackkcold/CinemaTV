@@ -179,12 +179,12 @@ private fun awaitGlassFrameCommit(view: View, handler: Handler, committed: () ->
 }
 
 private fun readGlassEnvironment(context: Context, view: View): GlassEnvironment {
-    val activity = context.getSystemService(ActivityManager::class.java)
-    val power = context.getSystemService(PowerManager::class.java)
+    val activity = runCatching { context.getSystemService(ActivityManager::class.java) }.getOrNull()
+    val power = runCatching { context.getSystemService(PowerManager::class.java) }.getOrNull()
     return GlassEnvironment(
         api = Build.VERSION.SDK_INT,
-        lowRam = activity?.isLowRamDevice ?: true,
-        memoryClassMb = activity?.memoryClass ?: 0,
+        lowRam = runCatching { activity?.isLowRamDevice ?: true }.getOrDefault(true),
+        memoryClassMb = runCatching { activity?.memoryClass ?: 0 }.getOrDefault(0),
         hardwareAccelerated = view.isAttachedToWindow && view.isHardwareAccelerated,
         powerSave = runCatching { power?.isPowerSaveMode ?: false }.getOrDefault(false),
         thermal = if (Build.VERSION.SDK_INT >= 29) readGlassThermal(power) else GlassThermalState.UNKNOWN,
@@ -198,7 +198,7 @@ private fun readGlassThermal(power: PowerManager?): GlassThermalState =
 
 @RequiresApi(29)
 private fun observeGlassThermal(context: Context, handler: Handler, changed: () -> Unit): (() -> Unit)? {
-    val power = context.getSystemService(PowerManager::class.java) ?: return null
+    val power = runCatching { context.getSystemService(PowerManager::class.java) }.getOrNull() ?: return null
     var active = true
     val listener = PowerManager.OnThermalStatusChangedListener { if (active) changed() }
     return try {

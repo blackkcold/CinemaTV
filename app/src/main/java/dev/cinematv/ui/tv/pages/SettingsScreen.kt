@@ -506,6 +506,18 @@ fun SettingsScreen(model: CinemaViewModel, initialSection: Int = 0) {
                                         Text("当前生效主题：${LocalTvVisual.current.theme.title}。${dev.cinematv.ui.tv.components.LocalGlassStatus.current}",
                                             color = TvColors.Secondary, fontSize = 14.sp)
                                     }
+                                    item {
+                                        val preference = model.tvPerformancePreference
+                                        GlassAction("性能策略：${preference.title}", Modifier.width(230.dp).height(44.dp),
+                                            onClick = {
+                                                val choices = dev.cinematv.ui.tv.design.TvPerformancePreference.entries
+                                                model.updateTvPerformancePreference(choices[(preference.ordinal + 1) % choices.size])
+                                            })
+                                    }
+                                    item {
+                                        Text("流畅高刷仅在支持时请求界面刷新率。兼容优先使用基础材质。播放时跟随系统。",
+                                            color = TvColors.Secondary, fontSize = 14.sp)
+                                    }
                                     item { Text("主评分来源", color = TvColors.Text, fontSize = 18.sp) }
                                     item {
                                         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {

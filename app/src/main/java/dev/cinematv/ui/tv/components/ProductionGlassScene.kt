@@ -21,6 +21,7 @@ class ProductionGlassScene internal constructor(val backdrop: LayerBackdrop, val
 val LocalProductionGlassScene = staticCompositionLocalOf<ProductionGlassScene?> { null }
 val LocalProductionGlassFailure = staticCompositionLocalOf<BackdropFailureState?> { null }
 val LocalGlassStatus = staticCompositionLocalOf { "基础材质：未提供背景采样源。" }
+val LocalGlassEnvironment = staticCompositionLocalOf<GlassEnvironment?> { null }
 
 /** Passive test observations never drive rendering, admission, focus or invalidation. */
 internal data class ProductionGlassObservation(
@@ -64,6 +65,7 @@ fun ProductionGlassProvider(
     CompositionLocalProvider(
         LocalTvEffects provides TvEffects(!decision.animationsEnabled, quality),
         LocalTvVisual provides visual,
+        LocalGlassEnvironment provides environment,
         LocalOpticalGlass provides (mode == GlassRenderMode.FULL),
         LocalProductionGlassFailure provides failure,
         LocalGlassStatus provides status,

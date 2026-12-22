@@ -24,6 +24,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.coroutineScope
 import dev.cinematv.ui.tv.design.GlassQuality
+import dev.cinematv.ui.tv.design.TvPerformancePreference
 import dev.cinematv.ui.tv.design.VisualTheme
 import dev.cinematv.ui.shared.presentationKey
 import dev.cinematv.ui.shared.WorkNavigationProjection
@@ -74,6 +75,14 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         private set
     var glassQuality by mutableStateOf(runCatching { GlassQuality.valueOf(repo.glassQuality) }.getOrDefault(GlassQuality.AUTO))
         private set
+    var tvPerformancePreference by mutableStateOf(runCatching {
+        TvPerformancePreference.valueOf(repo.tvPerformancePreference)
+    }.getOrDefault(TvPerformancePreference.SYSTEM))
+        private set
+    fun updateTvPerformancePreference(value: TvPerformancePreference) {
+        repo.setTvPerformancePreference(value.name)
+        tvPerformancePreference = value
+    }
     var visualTheme by mutableStateOf(runCatching { VisualTheme.valueOf(repo.visualTheme) }.getOrDefault(VisualTheme.AUTO))
         private set
     var primaryRatingSource by mutableStateOf(repo.primaryRatingSource)
@@ -272,6 +281,7 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
     private var searchIndexLoading = false
     private var searchNetworkLoading = false
     private var backdropJob: Job? = null
+    private var backdropFocusKey: Pair<Page, String>? = null
     private var detailJob: Job? = null
     private var detailRequestGeneration = 0L
     private var homeDetailReturnFeatured: List<String>? = null
@@ -1417,19 +1427,24 @@ class CinemaViewModel(application: Application, val repo: LibreTvRepository) : A
         focusKey: String = item.presentationKey) {
         val route = page
         focusCoordinator.remember(route.name, region, focusKey, position)
+        val requestKey = route to item.presentationKey
+        if (backdropFocusKey == requestKey && backdropJob?.isActive == true) return
         backdropJob?.cancel()
+        backdropFocusKey = requestKey
         backdropJob = viewModelScope.launch {
             delay(if (reducedMotion) 0 else 210)
             if (page != route) return@launch
             focused = item
             if (item.backdrop.isBlank()) {
-                runCatching { repo.enrichMetadata(item) }.onSuccess { enriched ->
+                try {
+                    val enriched = repo.enrichMetadata(item)
                     if (page == route && focused?.presentationKey == item.presentationKey) {
                         focused = enriched
                         featured = featured.map { if (it.presentationKey == enriched.presentationKey) enriched else it }
                         tvShows = tvShows.map { if (it.presentationKey == enriched.presentationKey) enriched else it }
                     }
-                }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* Keep source artwork when metadata is unavailable. */ }
             }
         }
     }

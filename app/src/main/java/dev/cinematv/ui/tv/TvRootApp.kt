@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import dev.cinematv.ui.typography.CinemaTvText as Text
 import dev.cinematv.CinemaViewModel
 import dev.cinematv.Page
+import dev.cinematv.isUsable
 import dev.cinematv.domain.navigation.SettingsReturnAnchor
 import dev.cinematv.perf.LocalPerfProbePage
 import dev.cinematv.perf.NativePerfProbe
@@ -39,9 +41,40 @@ private const val HOME_EXIT_CONFIRMATION_COPY = "再按一次返回退出"
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
-    CinemaTvTheme(model.reducedMotion, model.glassQuality, model.visualTheme) {
+    val compatibility = model.tvPerformancePreference == TvPerformancePreference.COMPATIBLE
+    CinemaTvTheme(model.reducedMotion, if (compatibility) GlassQuality.BASIC else model.glassQuality, model.visualTheme) {
+      TvRefreshPreferenceEffect(model.tvPerformancePreference, model.page == Page.PLAYER)
       PosterMotionProvider(resetKey = model.focusRoute) { posterInput ->
         val keyboard = LocalSoftwareKeyboardController.current
+        val basicBackdrop = LocalTvEffects.current.glass == GlassQuality.BASIC
+        // Keep at most one HOME still while a detail or player route is open. A different
+        // server, connection state, or basic tier discards the retained painter.
+        val homeBackdrop = remember(model.serverAddress, model.connectionState.isUsable, basicBackdrop) {
+            BackdropState()
+        }
+        val routeBackdrop = remember(model.serverAddress, model.connectionState.isUsable, basicBackdrop) {
+            BackdropState()
+        }
+        // Retain only the last successful home still in addition to the active scene.
+        LaunchedEffect(model.page == Page.PLAYER, routeBackdrop) {
+            if (model.page == Page.PLAYER) routeBackdrop.decoded = null
+        }
+        val appContext = LocalContext.current.applicationContext
+        val currentPage by rememberUpdatedState(model.page)
+        DisposableEffect(appContext, homeBackdrop, routeBackdrop) {
+            val callbacks = object : android.content.ComponentCallbacks2 {
+                override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit
+                override fun onLowMemory() {
+                    if (currentPage != Page.HOME) homeBackdrop.decoded = null
+                    if (currentPage == Page.PLAYER) routeBackdrop.decoded = null
+                }
+                override fun onTrimMemory(level: Int) {
+                    if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) onLowMemory()
+                }
+            }
+            appContext.registerComponentCallbacks(callbacks)
+            onDispose { appContext.unregisterComponentCallbacks(callbacks) }
+        }
         val tabFocusSwitch = remember { TvTabFocusSwitch() }
         val navigation = remember { FocusRequester() }
         val rootScope = rememberCoroutineScope()
@@ -162,12 +195,11 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
                     (model.featured + model.tvShows + model.discovery.items + model.continueWatching())
                         .distinctBy { it.presentationKey }
             }
-            val currentFocusedHomeItem = model.focused?.takeIf { focused ->
-                currentHomeArtwork.any { it.presentationKey == focused.presentationKey }
+            val homeArtworkKeys = remember(currentHomeArtwork) {
+                currentHomeArtwork.mapTo(HashSet()) { it.presentationKey }
             }
-            val currentHeroItem = homeHeroItem?.takeIf { hero ->
-                currentHomeArtwork.any { it.presentationKey == hero.presentationKey }
-            }
+            val currentFocusedHomeItem = model.focused?.takeIf { it.presentationKey in homeArtworkKeys }
+            val currentHeroItem = homeHeroItem?.takeIf { it.presentationKey in homeArtworkKeys }
             val homeBackdropItem = when {
                 homeHeroHasFocus -> currentHeroItem ?: currentHomeArtwork.firstOrNull()
                 currentFocusedHomeItem != null -> currentFocusedHomeItem
@@ -183,6 +215,8 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
                     },
                     modifier = Modifier.recordProductionGlass(glassScene),
                     denseText = model.page != Page.HOME,
+                    backdropState = routeBackdrop,
+                    cachedBackdrop = if (model.page == Page.HOME && !basicBackdrop) homeBackdrop else null,
                 ) { onSceneDecoded(it) }
                 savedPages.SaveableStateProvider(model.focusRoute) {
                   key(model.focusRoute) {
