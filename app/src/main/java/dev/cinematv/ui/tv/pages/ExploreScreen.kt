@@ -207,7 +207,7 @@ fun ExploreScreen(model: CinemaViewModel) {
     }
     if (pagingOpen) {
         val close = remember { FocusRequester() }
-        TvDialogFrame(onDismissRequest = { pagingOpen = false }, maxWidth = 600.dp) {
+        TvDialogFrame(onDismissRequest = { pagingOpen = false }, maxWidth = 460.dp) {
             TvDialogHeading("目录状态与加载")
             GlassAction("关闭", Modifier.testTag("catalog-panel-close").focusRequester(close).width(125.dp).height(36.dp)) {
                 pagingOpen = false

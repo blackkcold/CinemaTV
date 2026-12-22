@@ -19,7 +19,8 @@ fun TvDialogSurface(
 ) {
     CompositionLocalProvider(LocalProductionGlassScene provides null, LocalTvDialogStyle provides true) {
         CinemaGlassSurface(modifier, radius, GlassRenderMode.BASIC) {
-            TvDialogPanel(radius = radius, content = content)
+            TvDialogPanel(Modifier.matchParentSize(), radius)
+            content()
         }
     }
 }

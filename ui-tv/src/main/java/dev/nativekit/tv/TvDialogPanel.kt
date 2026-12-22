@@ -1,40 +1,35 @@
 package dev.nativekit.tv
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.nativekit.core.ContinuousCornerShape
 
-/** Window-local decoration. Supply a static material behind this panel. */
+/** Window-local sheen. The underlying Basic material owns the outline. */
 @Composable
 fun TvDialogPanel(
     modifier: Modifier = Modifier, radius: Dp = 26.dp,
-    rim: Color = Color.White, content: @Composable BoxScope.() -> Unit,
+    rim: Color = Color.White,
 ) {
-    val shape = ContinuousCornerShape(radius)
     Box(modifier.drawWithCache {
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val path = outline.toPath()
+        val r = minOf(radius.toPx(), size.width / 2, size.height / 2)
+        val inset = 1.dp.toPx().coerceAtMost(minOf(size.width, size.height) / 2)
         val sheen = Brush.verticalGradient(
             listOf(rim.copy(alpha = .13f), rim.copy(alpha = .025f), Color.Transparent),
             startY = 0f, endY = size.height.coerceAtLeast(1f)
         )
-        val edge = Brush.linearGradient(
-            listOf(rim.copy(alpha = .34f), rim.copy(alpha = .09f), rim.copy(alpha = .19f)),
-            start = Offset.Zero, end = Offset(size.width, size.height)
-        )
-        onDrawWithContent {
-            drawPath(path, sheen)
-            drawContent()
-            drawPath(path, edge, style = Stroke(1.dp.toPx()))
+        onDrawBehind {
+            drawRoundRect(sheen, topLeft = Offset(inset, inset),
+                size = Size((size.width - 2 * inset).coerceAtLeast(0f),
+                    (size.height - 2 * inset).coerceAtLeast(0f)),
+                cornerRadius = CornerRadius((r - inset).coerceAtLeast(0f)))
         }
-    }, content = content)
+    })
 }

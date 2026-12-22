@@ -106,6 +106,16 @@ class GlassActionSelectionTest(unittest.TestCase):
         self.assertIn("CinemaGlassSurface(modifier, radius, GlassRenderMode.BASIC)", surface)
         self.assertIn("TvGlassRole.DIALOG, TvGlassRole.PLAYER_OVERLAY -> GlassRenderMode.BASIC", POLICY.read_text())
 
+    def test_dialog_sheen_fills_the_material_without_a_second_outline(self):
+        surface = DIRECTOR.read_text()
+        panel = (ROOT / "ui-tv/src/main/java/dev/nativekit/tv/TvDialogPanel.kt").read_text()
+        self.assertIn("TvDialogPanel(Modifier.matchParentSize(), radius)", surface)
+        self.assertIn("content()", surface.split("TvDialogPanel(Modifier.matchParentSize(), radius)", 1)[1])
+        self.assertIn("drawRoundRect(sheen", panel)
+        self.assertIn("CornerRadius((r - inset).coerceAtLeast(0f))", panel)
+        self.assertNotIn("Stroke(", panel)
+        self.assertNotIn("ContinuousCornerShape", panel)
+
     def test_focus_regression_requires_compositor_pixels_and_native_touch_edges(self):
         source = NATIVE.read_text().split("fun nativeFocusRingRemainsVisibleWithReducedMotionAndKeepsTouchBounds()", 1)[1]
         for required in ("TvWindowCapture.capture(compose.activity", "bitmap.getPixel(x, y)", "bitmap.recycle()",
