@@ -61,6 +61,7 @@ fun HomeScreen(
     val registry = LocalTvFocusRegistry.current
     val navigationDown = LocalTvNavigationDown.current
     val navigationOwner = LocalNavigationFocusOwner.current
+    val initialFocusVisit = remember(model.focusRoute, navigationOwner) { HomeInitialFocusVisit(navigationOwner) }
     val tabSwitch = LocalTvTabFocusSwitch.current
     val navHasFocus = rememberUpdatedState(LocalNavigationHasFocus.current)
     val scope = rememberCoroutineScope()
@@ -335,12 +336,18 @@ fun HomeScreen(
     LaunchedEffect(prepared, heroItems.isNotEmpty()) {
         if (!initialHeroFocusDone && prepared && heroItems.isNotEmpty() &&
             (homeBookmark == null || homeBookmark.region == HomeRegions.HERO)) {
-            val acquisition = navigationOwner?.contentAcquisition
-            withFrameNanos { }; withFrameNanos { }
-            if (model.focusRoute != route || (model.tvFocusTabSwitch &&
-                ((navigationOwner?.hasFocus ?: navHasFocus.value) ||
-                    navigationOwner?.contentAcquisition != acquisition))) return@LaunchedEffect
-            runCatching { entry.requestFocus() }
+            val guard = initialFocusVisit.guard(route, model.focusCoordinator.last(route))
+            fun current() = guard.canRequest(model.focusRoute, model.focusCoordinator.last(route), model.tvFocusTabSwitch)
+            // User input may acquire navigation or another content target during either
+            // frame, even when Tab switching is disabled. The initial empty hero can
+            // also have held focus before the replacement hero was composed.
+            if (current()) {
+                withFrameNanos { }
+                if (current()) {
+                    withFrameNanos { }
+                    if (current()) runCatching { entry.requestFocus() }
+                }
+            }
             initialHeroFocusDone = true
         }
     }

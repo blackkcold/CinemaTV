@@ -39,7 +39,7 @@ ALIASES = {"canary": "compat26"}
 
 LEGACY_PERF = [
     {"name": f"legacy{api}", "target": target, "api": api, "size": "1920x1080", "density": 320,
-     "classes": "dev.cinematv.TvLegacyPerformanceTest,dev.cinematv.TvPerformancePreferenceNavigationTest,dev.cinematv.TvTabFocusNavigationTest,dev.cinematv.TvRouteBackTest#detailBackReturnsToTheSectionThatOpenedIt,dev.cinematv.TvPlayerBackLadderTest#backClosesThePanelThenHidesTheControlsThenLeavesThePlayer"}
+     "classes": "dev.cinematv.TvLegacyPerformanceTest,dev.cinematv.TvPerformancePreferenceNavigationTest,dev.cinematv.TvTabFocusNavigationTest,dev.cinematv.TvRouteBackTest#detailBackReturnsToTheSectionThatOpenedIt,dev.cinematv.TvPlayerBackLadderTest#backClosesThePanelThenHidesTheControlsThenLeavesThePlayer,dev.cinematv.TvHomeDelayedFocusTest"}
     for api, target in ((26, "google_apis"), (29, "default"), (31, "default"))
 ]
 

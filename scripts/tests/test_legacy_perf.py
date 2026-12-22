@@ -2,6 +2,7 @@
 import importlib.util
 import os
 from pathlib import Path
+import re
 import unittest
 from unittest.mock import patch
 
@@ -55,6 +56,24 @@ class LegacyPerfTest(unittest.TestCase):
         for device in matrix.select("legacyPerf")["include"]:
             self.assertEqual(device["classes"], perf.CLASSES)
             self.assertNotIn(device, matrix.select("all")["include"])
+
+    def test_legacy_selectors_execute_exactly_seven_tests(self):
+        selectors = perf.CLASSES.split(",")
+        self.assertEqual(selectors[-1], "dev.cinematv.TvHomeDelayedFocusTest")
+        count = 0
+        for selector in selectors:
+            name, _, method = selector.partition("#")
+            source = (ROOT / "app/src/androidTest/java" / (name.replace(".", "/") + ".kt")).read_text()
+            tests = re.findall(r"@Test\s+fun\s+(\w+)\s*\(", source)
+            if method:
+                self.assertIn(method, tests)
+                count += 1
+            else:
+                count += len(tests)
+        self.assertEqual(count, perf.EXPECTED_TESTS)
+        focus = (ROOT / "app/src/androidTest/java/dev/cinematv/TvFocusNavigationPerformanceTest.kt").read_text()
+        self.assertIn('args.getString("privateOutput") == "true"', focus)
+        self.assertIn("else activity.getExternalFilesDir(null)", focus)
 
 
 if __name__ == "__main__":

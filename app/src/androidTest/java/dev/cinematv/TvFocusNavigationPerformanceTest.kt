@@ -249,7 +249,9 @@ class TvFocusNavigationPerformanceTest {
                         .put("focusKey", it.focusKey ?: JSONObject.NULL)
                 }))
                 .put("scope", "Dispatch to window onDraw with matching Compose focus semantics; not display presentation")
-            val output = File(activity.getExternalFilesDir(null), "tv-focus-performance/$runId.json")
+            val outputRoot = if (args.getString("privateOutput") == "true") activity.filesDir
+                else activity.getExternalFilesDir(null)
+            val output = File(outputRoot, "tv-focus-performance/$runId.json")
             output.parentFile?.mkdirs()
             output.writeText(result.toString(2))
             assertTrue("Incorrect or missing focus; trace saved to ${output.absolutePath}", inputs.all { it.optBoolean("correctFocus") && it.has("dispatchNs") })

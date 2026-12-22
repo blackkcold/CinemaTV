@@ -12,10 +12,12 @@ import uuid
 
 APP = Path("app/build/outputs/apk/debug/app-debug.apk")
 TEST = Path("app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk")
+EXPECTED_TESTS = 7
 CLASSES = ("dev.cinematv.TvLegacyPerformanceTest,dev.cinematv.TvPerformancePreferenceNavigationTest,"
            "dev.cinematv.TvTabFocusNavigationTest,"
            "dev.cinematv.TvRouteBackTest#detailBackReturnsToTheSectionThatOpenedIt,"
-           "dev.cinematv.TvPlayerBackLadderTest#backClosesThePanelThenHidesTheControlsThenLeavesThePlayer")
+           "dev.cinematv.TvPlayerBackLadderTest#backClosesThePanelThenHidesTheControlsThenLeavesThePlayer,"
+           "dev.cinematv.TvHomeDelayedFocusTest")
 
 
 def command(*args, timeout=180):
@@ -97,6 +99,8 @@ def main():
             raise ValueError("Invalid source SHA")
         build_root = Path(os.environ.get("CINEMA_LEGACY_BUILD_ROOT", ".")) if local_sha else Path(".")
         app, test = build_root / APP, build_root / TEST
+        if local_sha and os.environ.get("CINEMA_LEGACY_TEST_APK"):
+            test = Path(os.environ["CINEMA_LEGACY_TEST_APK"])
         result["apkSha256"] = hashlib.sha256(app.read_bytes()).hexdigest()
         result["testApkSha256"] = hashlib.sha256(test.read_bytes()).hexdigest()
         result["runId"] = uuid.uuid4().hex
@@ -126,7 +130,7 @@ def main():
         except (ValueError, KeyError, subprocess.SubprocessError):
             raw = None
         match = re.search(r"OK \((\d+) tests?\)", output)
-        if not match or int(match.group(1)) != 6 or "FAILURES!!!" in output or "INSTRUMENTATION_STATUS_CODE: -" in output:
+        if not match or int(match.group(1)) != EXPECTED_TESTS or "FAILURES!!!" in output or "INSTRUMENTATION_STATUS_CODE: -" in output:
             failures = []
             for block in output.split("INSTRUMENTATION_STATUS_CODE: -2")[:-1]:
                 tail = block.rsplit("INSTRUMENTATION_STATUS_CODE:", 1)[-1]
