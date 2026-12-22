@@ -27,6 +27,7 @@ import dev.cinematv.perf.NativeGlassProbe
 import dev.cinematv.perf.NativePerfProbe
 import dev.cinematv.ui.LocalOpticalGlass
 import dev.cinematv.ui.tv.TvRootApp
+import dev.cinematv.ui.tv.design.GlassQuality
 import dev.cinematv.ui.tv.components.LocalGlassDrawDiagnostics
 import dev.cinematv.ui.tv.components.LocalGlassDrawScope
 import dev.cinematv.ui.tv.components.LocalProductionGlassObserver
@@ -61,11 +62,14 @@ class TvFocusNavigationPerformanceTest {
         val apkHash = args.getString("apkSha256").orEmpty()
         val renderer = args.getString("renderer").orEmpty()
         val runId = args.getString("runId").orEmpty()
+        val quality = GlassQuality.valueOf(args.getString("glassQuality") ?: "AUTO")
         assumeTrue("Dedicated TV focus measurement requires explicit run parameters", sha.isNotBlank())
         val cycles = (args.getString("cycles")?.toIntOrNull() ?: 4).coerceIn(1, 20)
         require(sha.matches(Regex("[0-9a-f]{40}")) && apkHash.matches(Regex("[0-9a-f]{64}")))
         require(renderer.isNotBlank() && runId.matches(Regex("[a-zA-Z0-9_-]{1,80}")))
         val activity = compose.activity
+        val previousQuality = activity.model.glassQuality
+        val previousOpticalGlass = activity.model.opticalGlassEnabled
         val installed = File(activity.applicationInfo.sourceDir)
         val digest = MessageDigest.getInstance("SHA-256")
         installed.inputStream().use { input ->
@@ -150,6 +154,7 @@ class TvFocusNavigationPerformanceTest {
                     }
                 }
                 model.updateReducedMotion(false)
+                model.updateGlassQuality(quality)
                 model.repo.configureMetadata(fixture.base, "offline-fixture-token")
                 model.serverAddress = fixture.base
                 model.connect()
@@ -228,6 +233,7 @@ class TvFocusNavigationPerformanceTest {
             metricHandler.post { drained.countDown() }
             check(drained.await(5, TimeUnit.SECONDS))
             val result = JSONObject().put("schema", 2).put("sourceSha", sha).put("apkSha256", apkHash)
+                .put("requestedGlassQuality", quality.name)
                 .put("renderer", renderer).put("runId", runId).put("cycles", cycles)
                 .put("device", Build.MODEL).put("sdk", Build.VERSION.SDK_INT).put("abi", Build.SUPPORTED_ABIS.joinToString())
                 .put("refreshHz", activity.windowManager.defaultDisplay.refreshRate.toDouble())
@@ -251,6 +257,8 @@ class TvFocusNavigationPerformanceTest {
         } finally {
             compose.runOnUiThread {
                 observing.set(false)
+                activity.model.updateGlassQuality(previousQuality)
+                activity.model.setOpticalGlass(previousOpticalGlass)
                 originalCallback?.let { activity.window.callback = it }
                 runCatching { activity.window.decorView.viewTreeObserver.removeOnDrawListener(drawListener) }
                 runCatching { activity.window.removeOnFrameMetricsAvailableListener(listener) }
