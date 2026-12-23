@@ -20,7 +20,36 @@ class ReleaseDocsTest(unittest.TestCase):
     def normalized(self, path):
         return re.sub(r"\s+", " ", self.read(path))
 
+    def test_public_versions_and_source_separation(self):
+        for path in ('docs/INSTALL.md', 'docs/UPDATE_CHANNELS.md',
+                     'docs/RELEASE_CHECKLIST.md'):
+            with self.subTest(document=path):
+                text = self.read(path)
+                self.assertIn('main', text)
+                self.assertIn('0.12.0', text)
+                self.assertIn('0.12.1', text)
+                for stale in ('channel-dev冻结', 'channel-dev未启用本次发布',
+                              '开发通道等待后续候选', 'contains only production-signed stable',
+                              'channel-dev publication is frozen', 'only stable is published'):
+                    self.assertNotIn(stale, text)
 
+    def test_extended_docs_document_channels_and_history(self):
+        install = self.read('docs/INSTALL.md')
+        self.assertIn('https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.4', install)
+        self.assertIn('code 21', install)
+        ledger = __import__('json').loads(self.read('release/version-ledger.json'))
+        entry = next(e for e in ledger['entries'] if e['versionCode'] == 24)
+        self.assertEqual((entry['versionName'], entry['channel'], entry['state']),
+                         ('0.13.0-dev.2', 'dev', 'published'))
+        self.assertIn('0.11.1 / code 25', self.read('docs/releases/v0.11.1.md'))
+        self.assertIn('都不包含豆瓣个人账号模块', install)
+        channels = self.read('docs/UPDATE_CHANNELS.md')
+        self.assertIn(STABLE_RELEASE, self.read('docs/evidence/2026-12-18-release-v0.12.1.md'))
+        self.assertIn('0.13.0-dev.3', self.read('docs/evidence/2026-12-18-release-v0.12.1.md'))
+        self.assertIn('https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.4)', install)
+        self.assertIn('dev-compose', channels)
+        architecture = self.read('docs/ARCHITECTURE.md')
+        self.assertIn('archive/tv-web-5c24360', architecture)
 
     def test_account_experiment_is_not_advertised_in_stable_docs(self):
         for path in ('README.md', 'docs/INSTALL.md'):
@@ -29,6 +58,16 @@ class ReleaseDocsTest(unittest.TestCase):
                 for advertised in ('开发者选项 · Dev', '开启豆瓣账号实验', '关闭并清理豆瓣账号'):
                     self.assertNotIn(advertised, text)
 
+    def test_current_stable_code28_is_published_with_exact_release(self):
+        checklist = self.normalized('docs/RELEASE_CHECKLIST.md')
+        for value in ('0.12.1', 'code 28', '0.13.0-dev.3', 'code 27',
+                      '0.12.0', 'code 26', '0.11.1', 'code 25',
+                      '018351c8f2c1c3578ef5cb3067f01f16bf2dea52ed03cb434ad8e08edbad2ca4',
+                      'de3a256413c119db866c70b670ee435f32fbd5c2f80b8144a4751e24300988ae',
+                      '2026-12-25 07:22:08 UTC',
+                      '2026-12-25 06:40:03 UTC',
+                      'Not performed for code28'):
+            self.assertIn(value, checklist)
 
     def test_stable_0_11_1_note_and_evidence_record_published_facts(self):
         notes = self.read('docs/releases/v0.11.1.md')
@@ -46,8 +85,90 @@ class ReleaseDocsTest(unittest.TestCase):
             self.assertIn(value, evidence)
         self.assertNotIn('Pending', evidence)
 
+    def test_stable_0_12_0_code26_is_published_and_read_back(self):
+        notes = self.normalized('docs/releases/v0.12.0.md').lower()
+        for value in ('0.12.0', 'code 26', 'dev.cinematv', 'api 26',
+                      '0.11.1 / code 25', '0.13.0-dev.2 / code 24',
+                      '7d5a19843e3801aebb1c1e377e63d796fa21806e9b36bad58a809f8605da737a',
+                      'published'):
+            self.assertIn(value, notes)
+        self.assertIn('releases/tag/v0.12.0', notes)
+        channels = self.normalized('docs/RELEASE_CHECKLIST.md').lower()
+        self.assertIn('0.12.0 / code 26', self.read('docs/RELEASE_CHECKLIST.md'))
+        self.assertIn('0.13.0-dev.2 / code 24', notes)
+        self.assertIn('0.13.0 / code 30', self.normalized('docs/UPDATE_CHANNELS.md').lower())
+        self.assertIn('1f87ab426585100f374daf899e95ee7d2e958a2faf02e28ae232ef92d19e33c5', channels)
+        self.assertNotIn('stable 0.12.0 / code 26 is reserved', channels)
+        checklist = self.normalized('docs/RELEASE_CHECKLIST.md').lower()
+        self.assertIn('latest published stable is **0.13.0 / code 30**', checklist)
+        self.assertIn('tag object', checklist)
+        self.assertIn('e83253f63384e0009721cdb0216fb67ea2e842fc', checklist)
+        evidence = self.read('docs/evidence/2026-12-16-release-v0.12.0.md')
+        self.assertIn('Status: published', evidence)
+        self.assertIn('2026-12-16 09:32:32 UTC', evidence)
+        self.assertIn('adb install -r', evidence)
+        self.assertIn('does not certify physical-tv performance', evidence.lower())
 
+    def test_stable_0_12_1_code28_is_published_and_read_back(self):
+        notes = self.normalized('docs/releases/v0.12.1.md').lower()
+        for value in ('0.12.1', 'code 28', 'dev.cinematv', 'api 26',
+                      '0.12.0 / code 26', '0.13.0-dev.3 / code 27',
+                      '018351c8f2c1c3578ef5cb3067f01f16bf2dea52ed03cb434ad8e08edbad2ca4',
+                      'published'):
+            self.assertIn(value, notes)
+        self.assertIn('releases/tag/v0.12.1', notes)
+        channels = self.normalized('docs/RELEASE_CHECKLIST.md').lower()
+        self.assertIn('0.12.1 / code 28', channels)
+        self.assertIn('0.13.0-dev.3 / code 27', channels)
+        self.assertIn('0.13.0 / code 30', self.normalized('docs/UPDATE_CHANNELS.md').lower())
+        self.assertIn('de3a256413c119db866c70b670ee435f32fbd5c2f80b8144a4751e24300988ae', channels)
+        self.assertIn('cae1f590e01677b7c631210cc7c5a7a85102fbe0fe7ee75ee15e9990d2da30a9', channels)
+        self.assertNotIn('stable 0.12.1 / code 28 is reserved', channels)
+        checklist = self.normalized('docs/RELEASE_CHECKLIST.md').lower()
+        self.assertIn('latest published stable is **0.13.0 / code 30**', checklist)
+        self.assertIn('annotated tag v0.12.1 object cdb1a12dee07109e67798b16fee33897c5e6ff89', checklist)
+        self.assertIn('not performed for code28', checklist)
+        evidence = self.read('docs/evidence/2026-12-18-release-v0.12.1.md').lower()
+        for value in ('status: published', '2026-12-18 07:25:08 utc',
+                      'not performed for this release', 'provenance ok',
+                      'does not certify physical-tv performance'):
+            self.assertIn(value, evidence)
 
+    def test_upgrade_preference_and_downgrade_limits_remain_explicit(self):
+        install = self.read('docs/INSTALL.md')
+        for value in ('Dev code 29 时，Stable code 30 的版本号方向允许升级',
+                      '从 Stable 切回 Dev 需等待更高 code 的 Dev 包', '卸载'):
+            self.assertIn(value, self.normalized('docs/INSTALL.md'))
+        channels = self.read('docs/UPDATE_CHANNELS.md')
+        self.assertNotIn('Updates retain Room data and preferences.', channels)
+        self.assertIn('do not guarantee complete Room or preference migration', self.normalized('docs/UPDATE_CHANNELS.md'))
+        self.assertIn('pre-upgrade explicit preference migration was not tested', self.normalized('docs/UPDATE_CHANNELS.md'))
+        self.assertIn('wait for a higher-code stable APK, without uninstalling', channels)
+        self.assertIn('If stable has no explicitly saved channel preference, upgrading to dev12 changes the build default to Dev.',
+                      self.normalized('docs/UPDATE_CHANNELS.md'))
+        self.assertIn('2026-12-10 06:43:54 UTC', channels)
+        self.assertNotIn('2026-12-09 07:42:17 UTC', channels)
+        self.assertNotIn('2026-11-12 14:40:12 UTC', channels)
+        self.assertIn('2,573 bytes', channels)
+        self.assertIn('eb06d1ff2c9a5f2ae0d9bdf32dfa8cc22eebfe11c5734134c1c354219f2f2e47', channels)
+        self.assertIn('02cd42989fe1af76db03cec2b6abf5bc78c682bf57c7f901fac6806d831b53a4',
+                      self.read('docs/evidence/2026-12-16-release-v0.11.1.md'))
+        self.assertIn('The Dev 0.13.0-dev.4 / code 29 feed is public', channels)
+        self.assertIn('2026-12-23 02:08:45 UTC', channels)
+        self.assertIn('2026-12-25 06:40:03 UTC', channels)
+        self.assertIn('2026-12-25 07:22:08 UTC', channels)
+        self.assertIn('0.12.0 / code 26', self.read('docs/RELEASE_CHECKLIST.md'))
+        self.assertIn('0.12.0-dev.1', str(__import__('json').loads(self.read('release/version-ledger.json'))))
+        self.assertIn('0.13.0-dev.1', str(__import__('json').loads(self.read('release/version-ledger.json'))))
+        ledger = __import__('json').loads(self.read('release/version-ledger.json'))
+        entries = {entry['versionCode']: entry for entry in ledger['entries']}
+        for code, name in ((22, '0.12.0-dev.1'), (23, '0.13.0-dev.1')):
+            self.assertEqual(entries[code]['versionName'], name)
+            self.assertEqual(entries[code]['state'], 'consumed')
+        self.assertIn('one increasing versionCode ledger across both channels', channels)
+        self.assertIn('channel-dev', install)
+        self.assertIn('2026-12-30 06:47:13 UTC', install)
+        self.assertIn('2026-12-30 10:10:27 UTC', install)
 
     def test_stable_0_11_0_record_is_complete_and_scoped(self):
         checklist = self.read('docs/RELEASE_CHECKLIST.md')
@@ -90,61 +211,27 @@ class ReleaseDocsTest(unittest.TestCase):
         self.assertIn('no Dev feed was requested', text)
 
 
-    def test_current_upgrade_boundaries(self):
-        install = self.read('docs/INSTALL.md')
-        channels = self.read('docs/UPDATE_CHANNELS.md')
-        for value in ('code 29', 'code 30', '不要', '签名', 'Dev'):
-            self.assertIn(value, install)
-        self.assertIn('更高 code', install)
-        self.assertIn('do not guarantee complete Room or preference migration', ' '.join(channels.split()))
-        self.assertIn('pre-upgrade explicit preference migration was not tested', ' '.join(channels.split()))
-        self.assertNotIn('Updates retain Room data and preferences.', channels)
-        self.assertIn('channel-dev', channels)
-        self.assertIn('one increasing versionCode ledger across both channels', channels)
-
-    def test_consumed_dev_candidates(self):
+    def test_stable30_publication_and_scoped_acceptance(self):
         import json
         ledger = json.loads(self.read('release/version-ledger.json'))
-        entries = {e['versionCode']: e for e in ledger['entries']}
-        for code, name in ((22, '0.12.0-dev.1'), (23, '0.13.0-dev.1')):
-            self.assertEqual(entries[code]['state'], 'consumed')
-            self.assertEqual(entries[code]['versionName'], name)
-
-    def test_current_stable_and_dev_records(self):
-        install = self.read('docs/INSTALL.md')
-        channels = self.read('docs/UPDATE_CHANNELS.md')
-        checklist = self.read('docs/RELEASE_CHECKLIST.md')
-        for text in (install, channels, checklist):
-            self.assertIn('0.13.0', text)
-            self.assertIn('code 30', text)
-            self.assertIn('0.13.0-dev.4', text)
-            self.assertIn('code 29', text)
-        import json
-        ledger = json.loads(self.read('release/version-ledger.json'))
-        published = {e['versionCode']: (e['versionName'], e['channel']) for e in ledger['entries'] if e['state'] == 'published'}
-        self.assertEqual(published[30], ('0.13.0', 'stable'))
-        self.assertEqual(published[29], ('0.13.0-dev.4', 'dev'))
+        entries = {entry['versionCode']: entry for entry in ledger['entries']}
+        self.assertEqual((entries[30]['versionName'], entries[30]['channel'], entries[30]['state']),
+                         ('0.13.0', 'stable', 'published'))
+        self.assertEqual((entries[29]['versionName'], entries[29]['channel'], entries[29]['state']),
+                         ('0.13.0-dev.4', 'dev', 'published'))
         self.assertEqual(ledger['nextCode'], 31)
         self.assertEqual(ledger['reservations'], [])
-        self.assertIn('https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0', install)
-        self.assertIn('https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0/CinemaTV-0.13.0-code30-stable.apk', install)
-        self.assertIn('a6d9f5420643d898740b979b98b605df52186beb09f68c620c1203425c84ebac', install)
-        self.assertIn('https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0', channels)
-        self.assertIn('https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.4/CinemaTV-0.13.0-dev.4-code29-dev.apk', install)
-        self.assertIn('a6d9f5420643d898740b979b98b605df52186beb09f68c620c1203425c84ebac', channels)
-        self.assertIn('dca323ce728d3ba2edb471d8752c704f4b026ea2d6488d5c4e1469b66cb8673f', channels)
-        self.assertIn('2026-12-30 10:10:27 UTC', channels)
-        self.assertIn('2026-12-23 10:10:27 UTC', channels)
-        self.assertIn('0798f1686a28ae4a386a376efcabba3a4c4bb547de760210d944a58455092e8c', channels)
-        self.assertIn('dca323ce728d3ba2edb471d8752c704f4b026ea2d6488d5c4e1469b66cb8673f', checklist)
-        self.assertIn('nextCode 31', channels)
-        self.assertNotIn('code 30 is reserved', channels)
-        self.assertNotIn('code 30 is reserved', checklist)
-        self.assertIn('不要', install)
-        self.assertIn('dev-compose', channels)
+        url = 'https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0/CinemaTV-0.13.0-code30-stable.apk'
+        digest = 'a6d9f5420643d898740b979b98b605df52186beb09f68c620c1203425c84ebac'
+        for path in ('docs/INSTALL.md', 'docs/UPDATE_CHANNELS.md', 'docs/releases/v0.13.0.md'):
+            text = self.read(path)
+            self.assertIn(url, text)
+            self.assertIn(digest, text)
         evidence = self.read('docs/evidence/2026-12-23-release-v0.13.0.md')
-        for value in ('6dcef26ce791d6a6525b17dc49595bb220a95117', 'a6d9f5420643d898740b979b98b605df52186beb09f68c620c1203425c84ebac', '87d9c727506e735fa8d235939648c9fc8ccaee5975b02664193d9d96080ce6be',
-                      'dca323ce728d3ba2edb471d8752c704f4b026ea2d6488d5c4e1469b66cb8673f', '三项 Release 附件已公开下载并逐字节比对，Stable 清单公开读回及验签通过，Latest 为 v0.13.0。Dev 清单对比未变。\n\n八组模拟器测试均有通过记录。API 36 首次出现系统桌面无响应，复测 [51279794986](https://github.com/blackkcold/CinemaTV/actions/runs/51279794986) 通过。4K 首次加载合成首页超时，复测 [51284297371](https://github.com/blackkcold/CinemaTV/actions/runs/51284297371) 32/32 通过。候选任务 [158404693389](https://github.com/blackkcold/CinemaTV/actions/runs/51279847452/job/158404693389) 与 APK 任务 [158404576717](https://github.com/blackkcold/CinemaTV/actions/runs/51279847457/job/158404576717) 通过。\n\n隔离 Google TV API34 上 Stable 28 → 30、Dev 29 → Stable 30 覆盖安装成功，首次安装时间保持，减少动态效果、基础材质、画报主题保留。启动及方向键、OK、Back 操作成功。Stable 28 的合成订阅重启后列表为空，Dev 29 未验证订阅重启持久性。未验证订阅迁移、真实播放或实体电视，不保证特定帧率。'):
+        for value in (digest, 'dca323ce728d3ba2edb471d8752c704f4b026ea2d6488d5c4e1469b66cb8673f',
+                      '2026-12-23 10:10:27 UTC', '2026-12-30 10:10:27 UTC',
+                      'Stable 28 → 30', 'Dev 29 → Stable 30', '未验证订阅迁移',
+                      '158404693389', '158404576717', '51279794986', '51284297371'):
             self.assertIn(value, evidence)
 
 

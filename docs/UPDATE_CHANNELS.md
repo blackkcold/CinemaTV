@@ -63,7 +63,7 @@ not tested. This distinction must not be reported as universal preference retent
 1. Fixed HTTPS endpoints:
    `https://github.com/blackkcold/CinemaTV/releases/download/channel-dev/update.json`
    and `.../channel-stable/update.json`. These are the fixed channel locations;
-   both the Stable and Dev feeds are published. The verified Stable feed points to 0.13.0/code30 and Dev to 0.13.0-dev.4/code29.
+   both feeds were read back for Stable 0.13.0/code30 and Dev 0.13.0-dev.4/code29.
    A release APK alone does not prove a feed is present, current or valid; verify
    the actual response, signature, payload identity and expiry independently.
 2. Envelope: `{ "schema": 1, "payload": "<base64 UTF-8 JSON>", "signature": "<base64>" }`.
@@ -88,8 +88,14 @@ not tested. This distinction must not be reported as universal preference retent
    read permission. There is no storage permission, DownloadManager, trust-all TLS,
    unsigned fallback, untrusted URL setting, background polling or silent install.
 
-Historical Stable 0.12.1 record: manifest expiry **2026-12-25 07:22:08 UTC**. Its signed payload and
-public feed bytes were independently verified. The archived `channel-stable/update.json` was 4,589
+The verified Stable 0.13.0 / code 30 manifest is valid from 2026-12-23 10:10:27 UTC
+through 2026-12-30 10:10:27 UTC. Its 1,717 bytes have SHA-256
+`dca323ce728d3ba2edb471d8752c704f4b026ea2d6488d5c4e1469b66cb8673f`.
+The Dev 0.13.0-dev.4 / code 29 feed is public through 2026-12-30 06:47:13 UTC;
+its readback was unchanged.
+
+The historical Stable 0.12.1 manifest expired at **2026-12-25 07:22:08 UTC**. Its signed payload and
+public feed bytes were independently verified. The live `channel-stable/update.json` is 4,589
 bytes with SHA-256 `de3a256413c119db866c70b670ee435f32fbd5c2f80b8144a4751e24300988ae`.
 The previous Stable 0.12.0 feed was valid through 2026-12-23 09:22:04 UTC; its preserved
 readback was 1,429 bytes with SHA-256 `1f87ab426585100f374daf899e95ee7d2e958a2faf02e28ae232ef92d19e33c5`.
@@ -155,7 +161,7 @@ overwrite an existing output. It is not called by any workflow in this PR.
 
 ## Recorded acceptance and remaining coverage
 
-The previous Stable 0.12.1 signed-artifact, public-readback and verification-scope record is [docs/evidence/2026-12-18-release-v0.12.1.md](evidence/2026-12-18-release-v0.12.1.md). The previous Stable 0.12.0 record remains at [docs/evidence/2026-12-16-release-v0.12.0.md](evidence/2026-12-16-release-v0.12.0.md), and the Stable 0.11.1 record remains at [docs/evidence/2026-12-16-release-v0.11.1.md](evidence/2026-12-16-release-v0.11.1.md).
+The latest Stable 0.12.1 signed-artifact, public-readback and verification-scope record is [docs/evidence/2026-12-18-release-v0.12.1.md](evidence/2026-12-18-release-v0.12.1.md). The previous Stable 0.12.0 record remains at [docs/evidence/2026-12-16-release-v0.12.0.md](evidence/2026-12-16-release-v0.12.0.md), and the Stable 0.11.1 record remains at [docs/evidence/2026-12-16-release-v0.11.1.md](evidence/2026-12-16-release-v0.11.1.md).
 
 
 The entries below retain historical PR32 and earlier-release acceptance. They do not replace the versioned Stable 0.11.1, 0.12.0 and 0.12.1 evidence records.

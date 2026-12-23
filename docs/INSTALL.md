@@ -7,9 +7,11 @@
 - 本次stable APK使用固定生产签名。旧调试预览的签名可能不同，不能保证从旧预览覆盖安装到正式包。
 - 出现 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 时请停止安装，不要为了消除报错直接卸载。卸载会删除本地设置、收藏、片库和观看进度；当前没有通用导出恢复或跨设备同步。
 
+历史版本：[Stable 0.12.1](releases/v0.12.1.md)、[Stable 0.12.0](releases/v0.12.0.md) 和 [Dev 0.13.0-dev.2](releases/v0.13.0-dev.2.md) 的安装边界见各自记录。
+
 ### 发布通道与升级边界
 
-当前 Stable 为 0.13.0 / code 30，Dev 为 0.13.0-dev.4 / code 29。Stable 清单于 2026-12-23 10:15:58 UTC 读回，有效至 2026-12-30 10:10:27 UTC。使用前请核对 Release 和对应清单的版本、签名与有效期。Dev 清单有效至 2026-12-30 06:47:13 UTC。两条线（dev-compose 与 main）均不包含豆瓣个人账号模块。
+当前 Stable 为 0.13.0 / code 30，Dev 为 0.13.0-dev.4 / code 29。Stable 清单于 2026-12-23 10:15:58 UTC 读回，有效至 2026-12-30 10:10:27 UTC。使用前请核对 Release 和对应清单的版本、签名与有效期。Dev 的 channel-dev/update.json 清单有效至 2026-12-30 06:47:13 UTC。两条线（dev-compose 与 main）都不包含豆瓣个人账号模块。
 
 两通道同包名、同证书，不能并排安装。只接受更大的 versionCode。已安装 Dev code 29 时，Stable code 30 的版本号方向允许升级，实际安装仍由系统校验。从 Stable 切回 Dev 需等待更高 code 的 Dev 包。明确订阅 Dev 的用户请检查通道选择。签名不兼容时停止安装，不要为切换通道先卸载。
 

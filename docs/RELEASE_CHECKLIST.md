@@ -12,7 +12,7 @@ Latest published Stable is **0.13.0 / code 30**. Latest published Dev is
 | Stable feed validity | 2026-12-23 10:10:27 UTC to 2026-12-30 10:10:27 UTC |
 | Acceptance | [Stable release evidence](evidence/2026-12-23-release-v0.13.0.md) |
 
-## Historical Stable release identity and source
+## Stable release identity and source
 
 | Item | Recorded value |
 |---|---|
