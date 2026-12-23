@@ -94,16 +94,16 @@ through 2026-12-30 10:10:27 UTC. Its 1,717 bytes have SHA-256
 The Dev 0.13.0-dev.4 / code 29 feed is public through 2026-12-30 06:47:13 UTC;
 its readback was unchanged.
 
-The historical Stable 0.12.1 manifest expired at **2026-12-25 07:22:08 UTC**. Its signed payload and
-public feed bytes were independently verified. The live `channel-stable/update.json` is 4,589
-bytes with SHA-256 `de3a256413c119db866c70b670ee435f32fbd5c2f80b8144a4751e24300988ae`.
+The superseded Stable 0.12.1 manifest was originally valid through **2026-12-25 07:22:08 UTC**.
+Its independently verified archived public readback was 4,589 bytes with SHA-256
+`de3a256413c119db866c70b670ee435f32fbd5c2f80b8144a4751e24300988ae`.
 The previous Stable 0.12.0 feed was valid through 2026-12-23 09:22:04 UTC; its preserved
 readback was 1,429 bytes with SHA-256 `1f87ab426585100f374daf899e95ee7d2e958a2faf02e28ae232ef92d19e33c5`.
 The previous Stable 0.11.1 feed was valid through 2026-12-23 06:48:03 UTC; its preserved
 readback was 2,573 bytes with SHA-256 `eb06d1ff2c9a5f2ae0d9bdf32dfa8cc22eebfe11c5734134c1c354219f2f2e47`.
 The previous Stable 0.11.0 / code21 manifest expired on 2026-12-10 06:43:54 UTC; its preserved
 historical bytes were 1,933 bytes with SHA-256 `02cd42989fe1af76db03cec2b6abf5bc78c682bf57c7f901fac6806d831b53a4`.
-The historical Dev 0.13.0-dev.3 (code 27) manifest was public through **2026-12-25 06:40:03 UTC**;
+The superseded Dev 0.13.0-dev.3 (code 27) manifest was originally valid through **2026-12-25 06:40:03 UTC**;
 its archived feed was 3,969 bytes with SHA-256 `cae1f590e01677b7c631210cc7c5a7a85102fbe0fe7ee75ee15e9990d2da30a9`. The previous Dev code24 manifest
 was public through 2026-12-23 02:08:45 UTC. Expiry blocks obtaining updates from a manifest,
 not use of an already installed APK; remote retrieval checks are not the final-APK installer workflow.
@@ -161,7 +161,7 @@ overwrite an existing output. It is not called by any workflow in this PR.
 
 ## Recorded acceptance and remaining coverage
 
-The latest Stable 0.12.1 signed-artifact, public-readback and verification-scope record is [docs/evidence/2026-12-18-release-v0.12.1.md](evidence/2026-12-18-release-v0.12.1.md). The previous Stable 0.12.0 record remains at [docs/evidence/2026-12-16-release-v0.12.0.md](evidence/2026-12-16-release-v0.12.0.md), and the Stable 0.11.1 record remains at [docs/evidence/2026-12-16-release-v0.11.1.md](evidence/2026-12-16-release-v0.11.1.md).
+The historical Stable 0.12.1 signed-artifact, public-readback and verification-scope record is [docs/evidence/2026-12-18-release-v0.12.1.md](evidence/2026-12-18-release-v0.12.1.md). The previous Stable 0.12.0 record remains at [docs/evidence/2026-12-16-release-v0.12.0.md](evidence/2026-12-16-release-v0.12.0.md), and the Stable 0.11.1 record remains at [docs/evidence/2026-12-16-release-v0.11.1.md](evidence/2026-12-16-release-v0.11.1.md).
 
 
 The entries below retain historical PR32 and earlier-release acceptance. They do not replace the versioned Stable 0.11.1, 0.12.0 and 0.12.1 evidence records.
