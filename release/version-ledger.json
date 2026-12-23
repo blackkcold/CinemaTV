@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "nextCode": 30,
+  "nextCode": 31,
   "entries": [
     {
       "versionCode": 10,
@@ -125,13 +125,13 @@
       "versionName": "0.13.0-dev.4",
       "channel": "dev",
       "state": "published"
-    }
-  ],
-  "reservations": [
+    },
     {
       "versionCode": 30,
       "versionName": "0.13.0",
-      "channel": "stable"
+      "channel": "stable",
+      "state": "published"
     }
-  ]
+  ],
+  "reservations": []
 }

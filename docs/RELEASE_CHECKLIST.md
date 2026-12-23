@@ -1,15 +1,16 @@
 # CinemaTV release acceptance scope
 
-Status: **Stable v0.12.1 / code 28 is the latest published Stable release.**
-The latest published Dev is **v0.13.0-dev.4 / code 29**. Its feed is public through
-2026-12-30 06:47:13 UTC. Stable 0.13.0 / code 30 is reserved for an unsigned candidate only. Stable v0.12.1 and its signed Stable feed were read back
-and verified on 2026-12-18. The Stable feed is valid through 2026-12-25 07:22:08 UTC.
-Stable v0.12.0 / code 26 and Stable v0.11.1 / code 25 are previous published Stable releases. The older Stable 0.11.0 feed expired on 2026-12-10 06:43:54 UTC. Codes 22 and 23
-were consumed by unpublished candidates and must not be reused. Code 20 belongs to
-historical Dev 0.11.0-dev.1; code 21 was Stable 0.11.0. Stable and main contain no
-personal-account module.
-This is not physical Android TV, codec/HDR or hardware-performance certification.
-A stable channel label does not mean every possible device or workflow was tested.
+Latest published Stable is **0.13.0 / code 30**. Latest published Dev is
+**0.13.0-dev.4 / code 29**. The ledger has nextCode 31 and no reservation.
+
+| Item | Verified record |
+|---|---|
+| Source | `6dcef26ce791d6a6525b17dc49595bb220a95117` |
+| Signed APK SHA-256 | `a6d9f5420643d898740b979b98b605df52186beb09f68c620c1203425c84ebac` |
+| Public certificate SHA-256 | `0798f1686a28ae4a386a376efcabba3a4c4bb547de760210d944a58455092e8c` |
+| Stable feed SHA-256 | `dca323ce728d3ba2edb471d8752c704f4b026ea2d6488d5c4e1469b66cb8673f` |
+| Stable feed validity | 2026-12-23 10:10:27 UTC to 2026-12-30 10:10:27 UTC |
+| Acceptance | [Stable release evidence](evidence/2026-12-23-release-v0.13.0.md) |
 
 ## Stable release identity and source
 
