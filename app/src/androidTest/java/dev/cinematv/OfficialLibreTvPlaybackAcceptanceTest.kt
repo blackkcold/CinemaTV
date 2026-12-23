@@ -81,6 +81,10 @@ class OfficialLibreTvPlaybackAcceptanceTest {
                 assertFalse(status.verified)
                 assertTrue(status.passwordRequired)
                 assertTrue(repo.sources().isEmpty())
+                assertFalse(repo.credentialsAllowed(server))
+                // The disposable emulator fixture uses its exact host-alias origin.
+                repo.acknowledgeInsecureCredentials(server)
+                assertTrue(repo.credentialsAllowed(server))
                 assertTrue(repo.login(password))
                 assertTrue(repo.status().verified)
                 repo.addSource("Controlled static Blender fixture (not dynamic API)", FIXTURE)

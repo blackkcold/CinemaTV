@@ -28,7 +28,8 @@ class MobileRecommendationDashboardTest {
 
 @RunWith(AndroidJUnit4::class)
 class TvRecommendationDashboardTest {
-    @get:Rule val rule = createAndroidComposeRule<TvTestActivity>()
+    val rule = createAndroidComposeRule<TvTestActivity>()
+    @get:Rule val rules = org.junit.rules.RuleChain.outerRule(TvTestLibraryIsolationRule()).around(rule)
     @Test fun showsLiveSnapshotAndReturnsDpadFocus() = recommendationDashboard(rule, rule.activity, true)
 }
 
@@ -152,6 +153,7 @@ private fun captureDashboard(rule: ComposeContentTestRule, activity: ComponentAc
         ?: activity.getExternalFilesDir(null)!!.absolutePath, "ui-evidence").apply { mkdirs() }
     rule.onNodeWithTag(tag).assertIsDisplayed()
     rule.waitForIdle()
+    if (tv) PilotV2Evidence.capture(activity, "recommendation-$stage", rule)
     // API26 compositor rejects this emulator landscape/display-size mismatch,
     // and Compose captureToImage rejects pre-28 dialogs. Copy the actual dialog
     // window instead, with bounded capture and unchanged functional assertions.

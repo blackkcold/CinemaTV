@@ -55,15 +55,17 @@ fun HomeScreen(
     val state = rememberTvListState(model, "page")
     val firstRail = remember { FocusRequester() }
     val entry = LocalContentFocus.current
-    val heroFocusTarget = rememberFocusTarget(model, HomeRegions.HERO, "primary")
     val layout = LocalTvLayout.current
     val itemBringIntoViewSpec = LocalBringIntoViewSpec.current
     val route = model.focusRoute
     val registry = LocalTvFocusRegistry.current
     val navigationDown = LocalTvNavigationDown.current
     val navigationOwner = LocalNavigationFocusOwner.current
+    val initialFocusVisit = remember(model.focusRoute, navigationOwner) { HomeInitialFocusVisit(navigationOwner) }
+    val tabSwitch = LocalTvTabFocusSwitch.current
     val navHasFocus = rememberUpdatedState(LocalNavigationHasFocus.current)
     val scope = rememberCoroutineScope()
+    val heroHandoff = remember(route) { HomeHeroFocusHandoff() }
     val emptyTarget = rememberFocusTarget(model, HomeRegions.EMPTY, "primary")
     var heroCollapsed by remember(model.focusRoute) { mutableStateOf(false) }
     var focusedHomeRailKey by remember(model) { mutableStateOf<String?>(null) }
@@ -80,11 +82,13 @@ fun HomeScreen(
     val emptyActionInteractive = showsEmptyState && !isFirstConnection && connectionAction != ConnectionAction.WAIT
     // The hero is a manual, independent shelf: available movies first, then series,
     // then the bounded discovery result for a LibreTV-only install. It never auto-advances.
-    val heroItems = when {
-        model.featured.isNotEmpty() -> model.featured.take(8)
-        model.tvShows.isNotEmpty() -> model.tvShows.take(8)
-        discovery.items.isNotEmpty() -> discovery.items.take(8)
-        else -> emptyList()
+    val heroItems = remember(model.featured, model.tvShows, discovery.items) {
+        when {
+            model.featured.isNotEmpty() -> model.featured.take(8)
+            model.tvShows.isNotEmpty() -> model.tvShows.take(8)
+            discovery.items.isNotEmpty() -> discovery.items.take(8)
+            else -> emptyList()
+        }
     }
     val homeItemsByKey = remember(continueItems, model.featured, model.tvShows, discovery.items) {
         (continueItems + model.featured + model.tvShows + discovery.items)
@@ -100,22 +104,17 @@ fun HomeScreen(
         emptyActionInteractive -> emptyTarget
         else -> null
     }
-    val historyKeys = continueItems.map { it.presentationKey }
-    val featuredKeys = model.featured.map { it.presentationKey }
-    val seriesKeys = model.tvShows.map { it.presentationKey }
-    val discoveryKeys = discovery.items.map { it.presentationKey }
-    val rows = HomeFocusTraversal.rows(historyKeys, featuredKeys, seriesKeys, discoveryKeys,
-        heroInteractive = true, emptyInteractive = emptyActionInteractive)
+    val rowsCache = remember(model) { HomeRowsCache() }
+    val rows = rowsCache.rows(continueItems, model.featured, model.tvShows, discovery.items, emptyActionInteractive)
 
     /** Read the rows again inside a key handler: composition order is not a contract. */
     fun currentRows(): List<HomeRow> {
         val historyNow = model.continueWatching()
-        return HomeFocusTraversal.rows(
-            historyKeys = historyNow.map { it.presentationKey },
-            featuredKeys = model.featured.map { it.presentationKey },
-            seriesKeys = model.tvShows.map { it.presentationKey },
-            discoveryKeys = model.discovery.items.map { it.presentationKey },
-            heroInteractive = true,
+        return rowsCache.rows(
+            history = historyNow,
+            featured = model.featured,
+            series = model.tvShows,
+            discovery = model.discovery.items,
             emptyInteractive = historyNow.isEmpty() && model.featured.isEmpty() &&
                 model.tvShows.isEmpty() && model.discovery.items.isEmpty() && !model.discovery.loading &&
                 model.connectionState != ConnectionState.Unconfigured &&
@@ -161,16 +160,48 @@ fun HomeScreen(
         // other content taking focus, makes this request stale even while the route stays.
         val navAcquisition = navOwner?.acquisition
         val contentAcquisition = navOwner?.contentAcquisition
+        val entryLease = navAcquisition?.let {
+            TvNavigationEntryLease(it, if (model.tvFocusTabSwitch) tabSwitch?.generation else null)
+        }
+        val layout = state.layoutInfo
+        val visibleRow = layout.visibleItemsInfo.firstOrNull { it.key == row.key }
+        val rowFullyVisible = visibleRow != null && HomeFocusTraversal.fullyVisible(
+            visibleRow.offset, visibleRow.size, layout.viewportStartOffset, layout.viewportEndOffset)
+        val current = route == model.focusRoute && !(navOwner?.hasFocus ?: navHasFocus.value) &&
+            sameFocus(model.focusCoordinator.last(route), source) && target.itemKey in row.itemKeys
+        if (HomeFocusTraversal.canRequestVisibleTarget(fromNavigation, source?.region, target.region,
+                rowFullyVisible, registry.isFullyVisible(route, target.region, target.itemKey), current) &&
+            registry.request(route, target.region, target.itemKey)) {
+            verticalJob = null
+            return
+        }
         var started: Job? = null
         started = scope.launch {
             try {
                 fun stillOwnsContent(): Boolean = !(navOwner?.hasFocus ?: navHasFocus.value)
                 fun stillOwnsNavigation(): Boolean = navOwner != null && navOwner.available &&
-                    navOwner.hasFocus && navOwner.acquisition == navAcquisition &&
+                    navOwner.hasFocus && entryLease?.isCurrent(navOwner.acquisition, tabSwitch?.generation) == true &&
                     navOwner.contentAcquisition == contentAcquisition
                 fun requestIsCurrent(): Boolean = token == requestToken && route == model.focusRoute &&
                     if (fromNavigation) stillOwnsNavigation() else
-                        stillOwnsContent() && sameFocus(model.focusCoordinator.last(route), source)
+                        stillOwnsContent() && navOwner?.acquisition == navAcquisition &&
+                            navOwner?.contentAcquisition == contentAcquisition &&
+                            sameFocus(model.focusCoordinator.last(route), source)
+                fun requestVisibleTarget(): Boolean {
+                    if (!requestIsCurrent() || fromNavigation ||
+                        !HomeFocusTraversal.isOrdinaryRail(source?.region) ||
+                        !HomeFocusTraversal.isOrdinaryRail(target.region)) return false
+                    val info = state.layoutInfo
+                    val item = info.visibleItemsInfo.firstOrNull { it.key == row.key } ?: return false
+                    val visible = HomeFocusTraversal.fullyVisible(item.offset, item.size,
+                        info.viewportStartOffset, info.viewportEndOffset)
+                    if (!visible || !registry.isFullyVisible(route, target.region, target.itemKey)) return false
+                    val live = currentRows().firstOrNull { it.region == target.region }
+                    return HomeFocusTraversal.canRequestVisibleTarget(false, source?.region, target.region,
+                        visible, registry.isFullyVisible(route, target.region, target.itemKey),
+                        live?.itemKeys?.contains(target.itemKey) == true) &&
+                        registry.request(route, target.region, target.itemKey)
+                }
                 if (!requestIsCurrent()) return@launch
                 val info = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == row.key }
                 val fullyVisible = info != null &&
@@ -184,10 +215,12 @@ fun HomeScreen(
                     target.region == HomeRegions.HERO && heroCollapsed && fullyVisible &&
                     requestIsCurrent()
                 if (!fullyVisible) state.scrollToItem(rowIndex)
+                if (!fullyVisible && requestVisibleTarget()) return@launch
                 if (!visibleHeroExpansion) {
                     withFrameNanos { }
                     withFrameNanos { }
                 }
+                if (requestVisibleTarget()) return@launch
                 // The row must be composed now, and must still exist with the same stable
                 // key: a row that vanished while we waited gets no stale request.
                 val arrived = state.layoutInfo.visibleItemsInfo.any { it.key == row.key }
@@ -201,10 +234,32 @@ fun HomeScreen(
                 if (target.region == HomeRegions.HERO && heroCollapsed) {
                     // Expand before resolving the stable primary key. Requesting the compact
                     // summary first would focus a node that is immediately removed by expand.
+                    var completed = false
+                    val attempt: (FocusRequester) -> Unit = { requester ->
+                        if (!completed && requestIsCurrent() &&
+                            state.layoutInfo.visibleItemsInfo.any { it.key == row.key } &&
+                            currentRows().any { it.region == target.region && target.itemKey in it.itemKeys }) {
+                            completed = runCatching { requester.requestFocus() }.getOrDefault(false)
+                        }
+                    }
+                    heroHandoff.clear()
+                    heroHandoff.pending = attempt
                     heroCollapsed = false
-                    withFrameNanos { }
-                    withFrameNanos { }
-                    if (!requestIsCurrent() || state.layoutInfo.visibleItemsInfo.none { it.key == row.key }) {
+                    try {
+                        // Placement attempts focus before the first draw. Retry only after
+                        // placement if the platform could not yet accept the request.
+                        repeat(6) {
+                            if (completed || !requestIsCurrent()) return@launch
+                            heroHandoff.placedTarget?.let(attempt)
+                            if (completed) return@launch
+                            withFrameNanos { }
+                        }
+                    } finally {
+                        if (heroHandoff.pending === attempt) heroHandoff.clear()
+                    }
+                    if (!requestIsCurrent() || state.layoutInfo.visibleItemsInfo.none { it.key == row.key } ||
+                        currentRows().none { it.region == target.region && target.itemKey in it.itemKeys }) {
+                        if (fromNavigation && requestIsCurrent()) recoverHomeEntry { requestIsCurrent() }
                         return@launch
                     }
                 }
@@ -259,7 +314,7 @@ fun HomeScreen(
 
     val entryBookmark = remember { model.focusCoordinator.last(model.focusRoute) }
     var prepared by remember { mutableStateOf(false) }
-    LaunchedEffect(historyKeys, featuredKeys, seriesKeys, discoveryKeys, showsEmptyState) {
+    LaunchedEffect(rows, showsEmptyState) {
         // Data changes only invalidate an unfinished focus request. They must never move the
         // viewport or pull focus back to the entry bookmark while the user is browsing.
         verticalJob?.cancel()
@@ -281,8 +336,18 @@ fun HomeScreen(
     LaunchedEffect(prepared, heroItems.isNotEmpty()) {
         if (!initialHeroFocusDone && prepared && heroItems.isNotEmpty() &&
             (homeBookmark == null || homeBookmark.region == HomeRegions.HERO)) {
-            withFrameNanos { }; withFrameNanos { }
-            runCatching { entry.requestFocus() }
+            val guard = initialFocusVisit.guard(route, model.focusCoordinator.last(route))
+            fun current() = guard.canRequest(model.focusRoute, model.focusCoordinator.last(route), model.tvFocusTabSwitch)
+            // User input may acquire navigation or another content target during either
+            // frame, even when Tab switching is disabled. The initial empty hero can
+            // also have held focus before the replacement hero was composed.
+            if (current()) {
+                withFrameNanos { }
+                if (current()) {
+                    withFrameNanos { }
+                    if (current()) runCatching { entry.requestFocus() }
+                }
+            }
             initialHeroFocusDone = true
         }
     }
@@ -301,16 +366,17 @@ fun HomeScreen(
                         val currentHomeItem = focusedHomeRailKey?.let(homeItemsByKey::get)
                             ?: model.focused ?: heroItems.firstOrNull()
                         if (heroCollapsed && currentHomeItem != null) {
-                            HomeRailFocusHeader(currentHomeItem, model, heroFocusTarget, layout.gutter)
-                        } else if (heroItems.isEmpty()) {
-                            SideEffect { onHeroItemChanged(null) }
-                            CinemaHero(null, model, belowFocus = heroBelow, primaryTarget = heroFocusTarget)
+                            HomeRailFocusHeader(currentHomeItem, model, layout.gutter)
                         } else {
-                            TvHero(heroItems.size, Modifier.height(layout.heroHeight)) { page ->
-                                val heroItem = heroItems[page]
+                            val heroFocusTarget = rememberFocusTarget(model, HomeRegions.HERO, "primary")
+                            // Keep the primary focus node at one composition location when
+                            // the empty hero receives its first catalog item.
+                            TvHero(maxOf(1, heroItems.size), Modifier.height(layout.heroHeight)) { page ->
+                                val heroItem = heroItems.getOrNull(page)
                                 SideEffect { onHeroItemChanged(heroItem) }
-                                CinemaHero(heroItem, model, eyebrow = heroEyebrow, belowFocus = heroBelow,
-                                    primaryTarget = heroFocusTarget)
+                                CinemaHero(heroItem, model, eyebrow = if (heroItem == null) "" else heroEyebrow,
+                                    belowFocus = heroBelow, primaryTarget = heroFocusTarget,
+                                    onPrimaryPlaced = heroHandoff::placed)
                             }
                         }
                     }
@@ -458,7 +524,6 @@ fun HomeScreen(
 private fun HomeRailFocusHeader(
     item: MediaItem,
     model: CinemaViewModel,
-    target: FocusRequester,
     gutter: androidx.compose.ui.unit.Dp,
 ) {
     var focused by remember(item.presentationKey) { mutableStateOf(false) }
@@ -473,7 +538,6 @@ private fun HomeRailFocusHeader(
                 1f to Color.Transparent,
             ), shape)
             .then(if (focused) Modifier.border(2.dp, TvColors.Text, shape) else Modifier)
-            .focusRequester(target)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) model.focusCoordinator.remember(
@@ -491,5 +555,23 @@ private fun HomeRailFocusHeader(
             Text(metadata, color = TvColors.Secondary, fontSize = 14.sp, lineHeight = 18.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/** A pending expansion can only use the primary button after its placement callback. */
+private class HomeHeroFocusHandoff {
+    var pending: ((FocusRequester) -> Unit)? = null
+    var placedTarget: FocusRequester? = null
+        private set
+
+    fun placed(target: FocusRequester) {
+        val request = pending ?: return
+        placedTarget = target
+        request(target)
+    }
+
+    fun clear() {
+        pending = null
+        placedTarget = null
     }
 }

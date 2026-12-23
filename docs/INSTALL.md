@@ -2,16 +2,16 @@
 
 ## 下载与兼容性
 
-- 下载 [v0.12.1 Stable](https://github.com/blackkcold/CinemaTV/releases/tag/v0.12.1)（code 28，[下载 APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.12.1/CinemaTV-0.12.1-code28-stable.apk)），或选择最新的 [v0.13.0-dev.3 Dev](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.3)（code 27，[下载 APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.3/CinemaTV-0.13.0-dev.3-code27-dev.apk)）。核对对应 Release 的 APK SHA-256 与生产证书指纹。Stable APK 为 63,211,155 bytes，SHA-256 为 `018351c8f2c1c3578ef5cb3067f01f16bf2dea52ed03cb434ad8e08edbad2ca4`；Dev APK SHA-256 为 `4a479181da967d7a861c4475c9e7fb447130c286591d47e9058fb22a62b6f1d7`。历史发布记录与归档截图保留原版本归属；当前界面截图见[截图说明](images/README.md)。
+- 下载 [v0.12.1 Stable](https://github.com/blackkcold/CinemaTV/releases/tag/v0.12.1)（code 28，[下载 APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.12.1/CinemaTV-0.12.1-code28-stable.apk)），或选择最新的 [v0.13.0-dev.4 Dev](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.4)（code 29，[下载 APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.4/CinemaTV-0.13.0-dev.4-code29-dev.apk)）。核对对应 Release 的 APK SHA-256 与生产证书指纹。Stable APK 为 63,211,155 bytes，SHA-256 为 `018351c8f2c1c3578ef5cb3067f01f16bf2dea52ed03cb434ad8e08edbad2ca4`；Dev APK SHA-256 为 `d546dac8675bff5dcac7e12f2f01c4946efe474160f36098666cd989b3c23ce2`。历史发布记录与归档截图保留原版本归属；当前界面截图见[截图说明](images/README.md)。
 - 同一 APK 支持 Android TV / Google TV 和 Android 手机；最低 Android 8.0（API 26），包名 `dev.cinematv`。
 - 本次stable APK使用固定生产签名。旧调试预览的签名可能不同，不能保证从旧预览覆盖安装到正式包。
 - 出现 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 时请停止安装，不要为了消除报错直接卸载。卸载会删除本地设置、收藏、片库和观看进度；当前没有通用导出恢复或跨设备同步。
 
 ### 发布通道与升级边界
 
-当前公开 Stable 为 `0.12.1 / code 28`，Stable 0.12.0 / code 26 与 0.11.1 / code 25 是更早版本。最新 Dev 为 `0.13.0-dev.3 / code 27`（上一版 Dev 为 `0.13.0-dev.2 / code 24`）。Stable APK 已发布；固定 `channel-stable` 清单回读为 4,589 bytes，SHA-256 为 `de3a256413c119db866c70b670ee435f32fbd5c2f80b8144a4751e24300988ae`，签名验证通过，有效期至 2026 年 12 月 25 日 07:22:08 UTC。Dev APK 与 `channel-dev` 清单已更新，有效期至 2026 年 12 月 25 日 06:40:03 UTC。Stable APK SHA-256 为 `018351c8f2c1c3578ef5cb3067f01f16bf2dea52ed03cb434ad8e08edbad2ca4`；使用前仍应从 Release 和固定 feed 核对版本、哈希与有效期。发布 APK 或 feed 不代表所有生产安装流程均已验证。两条线（`dev-compose` 与 `main`）都不包含豆瓣个人账号模块（已移除）。
+更早的 Dev 0.13.0-dev.2 / code 24 为历史版本。当前公开 Stable 为 `0.12.1 / code 28`，Stable 0.12.0 / code 26 与 0.11.1 / code 25 是更早版本。最新 Dev 为 `0.13.0-dev.4 / code 29`（上一版 Dev 为 `0.13.0-dev.3 / code 27`）。Stable APK 已发布；固定 `channel-stable` 清单回读为 4,589 bytes，SHA-256 为 `de3a256413c119db866c70b670ee435f32fbd5c2f80b8144a4751e24300988ae`，签名验证通过，有效期至 2026 年 12 月 25 日 07:22:08 UTC。Dev APK 与 `channel-dev` 清单已更新，有效期至 2026 年 12 月 30 日 06:47:13 UTC。Stable APK SHA-256 为 `018351c8f2c1c3578ef5cb3067f01f16bf2dea52ed03cb434ad8e08edbad2ca4`；使用前仍应从 Release 和固定 feed 核对版本、哈希与有效期。发布 APK 或 feed 不代表所有生产安装流程均已验证。两条线（`dev-compose` 与 `main`）都不包含豆瓣个人账号模块（已移除）。
 
-两通道同包名、同证书，不能并排安装。订阅选择不等于已安装通道，只有实际升级后才改变安装版本及图标。只接受更大的 versionCode：当前 Dev code 27 可向前升级到 Stable code 28；从 Stable code 28 切回 Dev 必须等待更高 code 的 Dev 包。code 22 与 23 已由未发布候选消费，不得复用。不要为切换渠道先卸载。
+两通道同包名、同证书，不能并排安装。订阅选择不等于已安装通道，只有实际升级后才改变安装版本及图标。只接受更大的 versionCode：当前 Dev code 29 高于 Stable code 28，不能直接覆盖降级；切回 Stable 或 Dev 均须等待更高 code 的对应包。历史上 Dev code 27 可向前升级到 Stable code 28；从 Stable code 28 切回 Dev 必须等待更高 code 的 Dev 包。code 22 与 23 已由未发布候选消费，不得复用。不要为切换渠道先卸载。
 
 Stable 未明确保存渠道选择时，升级 Dev 后默认渠道变为 Dev。已验证的是在 Dev 内明确选择 Stable 后重启保留，不是升级前明确偏好的迁移，也不代表所有设置或数据兼容。
 

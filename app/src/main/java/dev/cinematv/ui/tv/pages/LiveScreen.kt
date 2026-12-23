@@ -56,6 +56,7 @@ fun LiveScreen(model: CinemaViewModel) {
     val nav = LocalNavigationFocus.current
     val navigationDown = LocalTvNavigationDown.current
     val navigationOwner = LocalNavigationFocusOwner.current
+    val tabSwitch = LocalTvTabFocusSwitch.current
     val scope = rememberCoroutineScope()
     val route = model.focusRoute
     var group by rememberSaveable(model.activeLiveSource?.url) { mutableStateOf<String?>(null) }
@@ -85,10 +86,16 @@ fun LiveScreen(model: CinemaViewModel) {
     var initialChannelFocusDone by remember(model.focusRoute) { mutableStateOf(false) }
     LaunchedEffect(model.focusRoute, channels.isEmpty()) {
         if (!initialChannelFocusDone && channels.isNotEmpty()) {
+            val acquisition = navigationOwner?.contentAcquisition
             withFrameNanos { }; withFrameNanos { }
+            if (model.focusRoute != route || (model.tvFocusTabSwitch && (navigationOwner?.hasFocus == true ||
+                navigationOwner?.contentAcquisition != acquisition))) return@LaunchedEffect
             val saved = liveBookmark?.takeIf { it.region == "channels" }?.itemKey
             val restored = saved != null && channelRegistry.request(model.focusRoute, "channels", saved)
-            if (!restored) awaitFocus(entry) { channels.isNotEmpty() && model.focusRoute == route }
+            if (!restored) awaitFocus(entry) {
+                channels.isNotEmpty() && model.focusRoute == route && (!model.tvFocusTabSwitch ||
+                    (navigationOwner?.hasFocus != true && navigationOwner?.contentAcquisition == acquisition))
+            }
             initialChannelFocusDone = true
         }
     }
@@ -99,8 +106,11 @@ fun LiveScreen(model: CinemaViewModel) {
             val owner = navigationOwner
             val navAcquisition = owner?.acquisition
             val contentAcquisition = owner?.contentAcquisition
+            val entryLease = navAcquisition?.let {
+                TvNavigationEntryLease(it, if (model.tvFocusTabSwitch) tabSwitch?.generation else null)
+            }
             fun stillOwnsNavigation(): Boolean =
-                owner != null && owner.hasFocus && owner.acquisition == navAcquisition &&
+                owner != null && owner.hasFocus && entryLease?.isCurrent(owner.acquisition, tabSwitch?.generation) == true &&
                     owner.contentAcquisition == contentAcquisition && model.focusRoute == route
             val currentChannels = latestChannels.value
             val saved = model.focusCoordinator.last(route)?.takeIf { it.region == "channels" }

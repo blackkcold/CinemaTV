@@ -12,12 +12,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cinematv.ui.typography.CinemaTvText as Text
 import dev.cinematv.CinemaViewModel
 import dev.cinematv.Page
+import dev.cinematv.isUsable
 import dev.cinematv.domain.navigation.SettingsReturnAnchor
 import dev.cinematv.perf.LocalPerfProbePage
 import dev.cinematv.perf.NativePerfProbe
@@ -30,6 +33,7 @@ import dev.cinematv.ui.tv.motion.PosterMotionProvider
 import dev.cinematv.ui.tv.pages.*
 import dev.cinematv.data.MediaItem
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val HOME_EXIT_CONFIRMATION_MS = 2_200L
 private const val HOME_EXIT_CONFIRMATION_COPY = "再按一次返回退出"
@@ -37,9 +41,51 @@ private const val HOME_EXIT_CONFIRMATION_COPY = "再按一次返回退出"
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
-    CinemaTvTheme(model.reducedMotion, model.glassQuality, model.visualTheme) {
+    val compatibility = model.tvPerformancePreference == TvPerformancePreference.COMPATIBLE
+    CinemaTvTheme(model.reducedMotion, if (compatibility) GlassQuality.BASIC else model.glassQuality, model.visualTheme) {
+      TvRefreshPreferenceEffect(model.tvPerformancePreference, model.page == Page.PLAYER)
       PosterMotionProvider(resetKey = model.focusRoute) { posterInput ->
         val keyboard = LocalSoftwareKeyboardController.current
+        val basicBackdrop = LocalTvEffects.current.glass == GlassQuality.BASIC
+        // Keep at most one HOME still while a detail or player route is open. A different
+        // server, connection state, or basic tier discards the retained painter.
+        val homeBackdrop = remember(model.serverAddress, model.connectionState.isUsable, basicBackdrop) {
+            BackdropState()
+        }
+        val routeBackdrop = remember(model.serverAddress, model.connectionState.isUsable, basicBackdrop) {
+            BackdropState()
+        }
+        // Retain only the last successful home still in addition to the active scene.
+        LaunchedEffect(model.page == Page.PLAYER, routeBackdrop) {
+            if (model.page == Page.PLAYER) routeBackdrop.decoded = null
+        }
+        val appContext = LocalContext.current.applicationContext
+        val currentPage by rememberUpdatedState(model.page)
+        DisposableEffect(appContext, homeBackdrop, routeBackdrop) {
+            val callbacks = object : android.content.ComponentCallbacks2 {
+                override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit
+                override fun onLowMemory() {
+                    if (currentPage != Page.HOME) homeBackdrop.decoded = null
+                    if (currentPage == Page.PLAYER) routeBackdrop.decoded = null
+                }
+                override fun onTrimMemory(level: Int) {
+                    if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) onLowMemory()
+                }
+            }
+            appContext.registerComponentCallbacks(callbacks)
+            onDispose { appContext.unregisterComponentCallbacks(callbacks) }
+        }
+        val tabFocusSwitch = remember { TvTabFocusSwitch() }
+        val navigation = remember { FocusRequester() }
+        val rootScope = rememberCoroutineScope()
+        fun cancelPendingTabSwitch(): Boolean {
+            if (!model.tvFocusTabSwitch || !tabFocusSwitch.consumeBack()) return false
+            val generation = tabFocusSwitch.generation
+            rootScope.launch {
+                awaitFocus(navigation) { generation == tabFocusSwitch.generation }
+            }
+            return true
+        }
         val imeVisible = WindowInsets.isImeVisible
         // Keep ownership in the persistent root: a restored Search editor can
         // finish showing its IME after that route has already been disposed.
@@ -51,7 +97,10 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
         // arms the exit, the second leaves. Dialogs and the player own their local Back
         // windows/handlers.
         BackHandler(enabled = model.page != Page.HOME || imeVisible) {
-            if (imeVisible) keyboard?.hide() else model.back()
+            if (!cancelPendingTabSwitch()) {
+                tabFocusSwitch.cancel()
+                if (imeVisible) keyboard?.hide() else model.back()
+            }
         }
         val activity = LocalActivity.current
         var homeExitArmed by remember { mutableStateOf(false) }
@@ -63,6 +112,8 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
             }
         }
         BackHandler(enabled = model.page == Page.HOME && !imeVisible) {
+            if (cancelPendingTabSwitch()) return@BackHandler
+            tabFocusSwitch.cancel()
             if (homeExitArmed) {
                 homeExitArmed = false
                 activity?.finish()
@@ -81,7 +132,6 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
             }
         }
         val registry = remember { TvFocusRegistry() }
-        val navigation = remember { FocusRequester() }
         val navigationDown = remember { TvNavigationDownRelay() }
         val searchChrome = remember { TvSearchChromeState() }
         var homeHeroItem by remember(model) { mutableStateOf<MediaItem?>(null) }
@@ -132,6 +182,7 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
         CompositionLocalProvider(LocalTvFocusRegistry provides registry, LocalNavigationFocus provides navigation,
             LocalContentFocus provides content, LocalNavigationHasFocus provides (navigationHasFocus && showNav),
             LocalNavigationFocusOwner provides navigationFocusOwner,
+            LocalTvTabFocusSwitch provides tabFocusSwitch,
             LocalTvContentFocusOwner provides navigationFocusOwner,
             LocalTvNavigationDown provides navigationDown,
             LocalTvSearchChrome provides searchChrome,
@@ -144,12 +195,11 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
                     (model.featured + model.tvShows + model.discovery.items + model.continueWatching())
                         .distinctBy { it.presentationKey }
             }
-            val currentFocusedHomeItem = model.focused?.takeIf { focused ->
-                currentHomeArtwork.any { it.presentationKey == focused.presentationKey }
+            val homeArtworkKeys = remember(currentHomeArtwork) {
+                currentHomeArtwork.mapTo(HashSet()) { it.presentationKey }
             }
-            val currentHeroItem = homeHeroItem?.takeIf { hero ->
-                currentHomeArtwork.any { it.presentationKey == hero.presentationKey }
-            }
+            val currentFocusedHomeItem = model.focused?.takeIf { it.presentationKey in homeArtworkKeys }
+            val currentHeroItem = homeHeroItem?.takeIf { it.presentationKey in homeArtworkKeys }
             val homeBackdropItem = when {
                 homeHeroHasFocus -> currentHeroItem ?: currentHomeArtwork.firstOrNull()
                 currentFocusedHomeItem != null -> currentFocusedHomeItem
@@ -165,6 +215,8 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
                     },
                     modifier = Modifier.recordProductionGlass(glassScene),
                     denseText = model.page != Page.HOME,
+                    backdropState = routeBackdrop,
+                    cachedBackdrop = if (model.page == Page.HOME && !basicBackdrop) homeBackdrop else null,
                 ) { onSceneDecoded(it) }
                 savedPages.SaveableStateProvider(model.focusRoute) {
                   key(model.focusRoute) {
@@ -185,12 +237,31 @@ fun TvRootApp(model: CinemaViewModel, onSceneDecoded: (String?) -> Unit = {}) {
                 }
                 }
                 if (showNav) CompositionLocalProvider(LocalTvContentFocusOwner provides null) {
-                    FloatingNavigation(model, { navigationFocusOwner.update(it); navigationHasFocus = it }, Modifier.align(Alignment.TopCenter).padding(top = layout.navigationTop))
+                    FloatingNavigation(model, {
+                        navigationFocusOwner.update(it)
+                        navigationHasFocus = it
+                        if (it) homeExitArmed = false
+                    }, Modifier.align(Alignment.TopCenter).padding(top = layout.navigationTop))
                 }
                 if (model.message.isNotBlank() && model.page != Page.PLAYER && !homeExitArmed) {
-                    Text(model.message, color = TvColors.Text, fontSize = 14.sp, maxLines = 3,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = layout.gutter, vertical = 12.dp)
-                            .background(TvColors.Surface.copy(alpha = .96f), RoundedCornerShape(15.dp)).padding(horizontal = 22.dp, vertical = 12.dp))
+                    if (model.page == Page.DETAIL) {
+                        // Keep the notice in the return-button band. The bounded height leaves
+                        // the title below it and the episode controls free of the bottom overlay.
+                        val width = minOf(480.dp, (layout.width - layout.gutter * 2 - 128.dp).coerceAtLeast(1.dp))
+                        Box(Modifier.align(Alignment.TopEnd).padding(end = layout.gutter, top = 8.dp)
+                            .widthIn(max = width).heightIn(min = 40.dp, max = 56.dp)
+                            .testTag("detail-transient-notice")
+                            .background(TvColors.Surface.copy(alpha = .96f), RoundedCornerShape(15.dp))
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.CenterStart) {
+                            Text(model.message, color = TvColors.Text, fontSize = 14.sp, lineHeight = 16.sp,
+                                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                    } else {
+                        Text(model.message, color = TvColors.Text, fontSize = 14.sp, maxLines = 3,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = layout.gutter, vertical = 12.dp)
+                                .background(TvColors.Surface.copy(alpha = .96f), RoundedCornerShape(15.dp)).padding(horizontal = 22.dp, vertical = 12.dp))
+                    }
                     LaunchedEffect(model.message) { kotlinx.coroutines.delay(5500); model.dismissMessage() }
                 }
                 if (homeExitArmed && model.page == Page.HOME) {

@@ -35,7 +35,7 @@ class ReleaseDocsTest(unittest.TestCase):
 
     def test_extended_docs_document_channels_and_history(self):
         install = self.read('docs/INSTALL.md')
-        self.assertIn(DEV_RELEASE, install)
+        self.assertIn('https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.4', install)
         self.assertIn('code 21', install)
         self.assertIn('code 24', install)
         self.assertIn('0.11.1 / code 25', install)
@@ -159,7 +159,7 @@ class ReleaseDocsTest(unittest.TestCase):
         self.assertIn('unpublished Dev candidates', channels)
         self.assertIn('one increasing versionCode ledger across both channels', channels)
         self.assertIn('channel-dev', install)
-        self.assertIn('2026 年 12 月 25 日 06:40:03 UTC', install)
+        self.assertIn('2026 年 12 月 30 日 06:47:13 UTC', install)
         self.assertIn('2026 年 12 月 25 日 07:22:08 UTC', install)
 
     def test_stable_0_11_0_record_is_complete_and_scoped(self):

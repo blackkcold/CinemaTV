@@ -68,7 +68,7 @@ class PullRequestWorkflowGatingTest(unittest.TestCase):
         self.assertIn(READY_GATE, ui)
         self.assertIn("needs: [apk, ui-qa]", job_block(text, "preview"))
         smoke = (ROOT / ".github/workflows/tv-smoke.yml").read_text()
-        self.assertIn("options: [all, phone, tv1080, tv4k, tvNative, tv29, tv31, tv36, compat26, reliability]", smoke)
+        self.assertIn("options: [all, phone, tv1080, tv4k, tvNative, tv29, tv31, tv36, compat26, reliability, legacyPerf]", smoke)
 
     def test_update_docs_lane_runs_contracts_while_unknown_changes_keep_full_gates(self):
         text = (ROOT / ".github/workflows/update-channels.yml").read_text()

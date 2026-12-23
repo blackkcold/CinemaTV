@@ -60,12 +60,48 @@ LATEST_REFRESH = {
     },
 }
 
+DETAIL_REFRESH = {
+    "source": "e00c274b8beec6386cf0fd10c420815fd8fe08fa",
+    "run": 51001521448,
+    "date": "2026-12-22",
+    "artifacts": {"tv1080": 17523208932, "tv4k": 17525797523},
+    "zipSha256": {
+        "tv1080": "2312d623b4c64000d9def5b3de9b42f4cb29934d8ac271d2caaca18c1843208d",
+        "tv4k": "c18d3025571b0347bb88b8cb28f3bc4bfd955042c41f1055e71c9636c30ea0d2",
+    },
+}
+
+DETAIL_V2 = {
+    "source": "a9acb4d682c5f2dfd648df1b50a1023a45e3c2ee",
+    "date": "2026-12-22",
+    "runs": {"tv1080": 51030951365, "tv4k": 51030944900},
+    "artifacts": {"tv1080": 17537032076, "tv4k": 17537242974},
+    "zipSha256": {
+        "tv1080": "aa8997f390dbc87341f1d099502d37d2ea41401912d20cde2f0f039685e0b841",
+        "tv4k": "baa4852ce25e3177b80c0440eb1fb759fbbd4972d922fb787fbba4ea8ee866a8",
+    },
+}
+
+DETAIL_V2_HASHES = {
+    "tv1080": ("5bab5d04df813e68e2fd180c6627a2f6ab7167b095898b99758b09bcba51519e",
+               "71395bcf4f16097935b2c0c3eff9ee7037ad53b90f5107370128a6f2c360cd7e"),
+    "tv4k": ("0fc1c6c12058dc09dc6b91b52d91ec4e7077ea823e2d88f041096fe67716d224",
+             "a1b3331444bbc5528354ddedd2a4ca510eed7f82d84d66d704b55e0d2be9c555"),
+}
+
+SUPERSEDED_DETAIL = {
+    "tv1080": ("91c0a65c8d35ed207eb421d7dd596815185b3d8d582fd6869ca59dd11a778f38",
+               "84adffa6560721b78b54e30c2be24f9ee87d07d094be2b0eba14fa9f39ab2f37"),
+    "tv4k": ("7df182084c4b7b9bdab643a0112626d939674f6c4c3b3f532946479690b647ab",
+             "613e1d1a385a1d71a606056c8bb9f5573e2bd56156272126abc862157b7d7ff3"),
+}
+
 CAPTURES = {
     "tv1080": {
         "01-home.png": ("bcff1b732d43b446411353f89951d60e404dec745dec7589ad1ea55277a6bcdf",
                         "74c397529960efb423119d8d420bab0f6f6356b4d45ccf89fdf6e8d6dd939689"),
-        "03-detail.png": ("91c0a65c8d35ed207eb421d7dd596815185b3d8d582fd6869ca59dd11a778f38",
-                        "84adffa6560721b78b54e30c2be24f9ee87d07d094be2b0eba14fa9f39ab2f37"),
+        "03-detail.png": ("e42a54d1a9aecbfdb1db613eeeb5d8ced274728934063d1bbdad82ee0004dc6b",
+                        "b75dbb675dd3576ce3739673e06a7975ba8c7dc06422869a39f7062bcbdf7644"),
         "05-movies.png": ("bd66643fb86712bbc963c1a02d680b8ebb3f014b540674c14d6878d7a8a48565",
                         "ff532e3ec0f2d46305b1350f7d17773450ce596367a5d58d9af5a8777225c607"),
         "06-series.png": ("58a418b5e490d19f122d2843306a1d8144f07702e9f960d183ff21c94fdfdd84",
@@ -78,8 +114,8 @@ CAPTURES = {
     "tv4k": {
         "01-home.png": ("434aa7daeaf770a1bcbd2fef6b37049c67a106e91d0e3790574fec3e8d0a3800",
                         "5cd032b80fe42ef079d3f38c16c9dccdbf47b7a9ec1a527baeb12e17d3cd42ad"),
-        "03-detail.png": ("7df182084c4b7b9bdab643a0112626d939674f6c4c3b3f532946479690b647ab",
-                        "613e1d1a385a1d71a606056c8bb9f5573e2bd56156272126abc862157b7d7ff3"),
+        "03-detail.png": ("d5b100a77931dc1b34c699a99f5a7736668d6321de3a6d29ca2c7174417a64d5",
+                        "02ddd48e7b47e896c75cc989176a2c045180ea472c2283da858e3f21f7853ae4"),
         "05-movies.png": ("8356132a4e426df89af4f8d13a8b97c7400cd89a9fd9125e75568e2add943a17",
                         "6a834ade808abc20930350a1f0181ba636e9ec88a4f01105c33acd508175acfd"),
         "06-series.png": ("edbaa8e8bd7c8ea939df0204f4473571542e0dcca0ead7e2c4d4c9271a6e70e5",
@@ -161,6 +197,26 @@ def read_manifest(viewport):
 
 
 class GoldenProvenanceTest(unittest.TestCase):
+    def test_detail_v2_preserves_previous_capture_and_independent_runs(self):
+        review = (ROOT / "design/ui/goldens/REVIEW.md").read_text()
+        section = review.split("\n## Native detail pilot v2 refresh · 2026-12-22", 1)[1]
+        for value in (DETAIL_V2["source"], *map(str, DETAIL_V2["runs"].values()),
+                      *map(str, DETAIL_V2["artifacts"].values()), *DETAIL_V2["zipSha256"].values(),
+                      "0.028976 / 0.071030", "0.029814 / 0.071921",
+                      "9feebbd", "Codex visual review", "human review in the PR",
+                      "No owner sign-off"):
+            self.assertIn(value, section)
+        for viewport in BASELINES:
+            row = next(r for r in read_manifest(viewport)["screens"] if r["file"] == "03-detail.png")
+            old = row["supersededCapture"]
+            self.assertEqual(old["sourceCommit"], DETAIL_REFRESH["source"])
+            self.assertEqual(old["workflowRun"], DETAIL_REFRESH["run"])
+            self.assertEqual(old["artifactId"], DETAIL_REFRESH["artifacts"][viewport])
+            self.assertEqual((old["rawCaptureSha256"], old["baselineSha256"]),
+                             CAPTURES[viewport]["03-detail.png"])
+            for value in (*CAPTURES[viewport]["03-detail.png"], *DETAIL_V2_HASHES[viewport]):
+                self.assertIn(value, section)
+
     def test_original_screen_retains_manifest_defaults(self):
         self.assertEqual(compare.baseline_provenance({"sourceCommit": "original", "workflowRun": 1}, {}),
                          {"baselineSourceCommit": "original", "baselineWorkflowRun": 1})
@@ -222,18 +278,21 @@ class GoldenProvenanceTest(unittest.TestCase):
             self.assertEqual(list(captures), list(SCREENS))
             for row in manifest["screens"]:
                 with self.subTest(viewport=viewport, screen=row["file"]):
-                    refreshed = row["file"] in ("03-detail.png", "11-settings.png")
-                    expected = LATEST_REFRESH if refreshed else baseline
+                    refresh = (DETAIL_V2 if row["file"] == "03-detail.png" else
+                               LATEST_REFRESH if row["file"] == "11-settings.png" else None)
+                    expected = ({**DETAIL_V2, "run": DETAIL_V2["runs"][viewport]}
+                                if refresh is DETAIL_V2 else refresh or baseline)
                     self.assertEqual(row["sourceCommit"], expected["source"])
                     self.assertEqual(row["workflowRun"], expected["run"])
                     self.assertEqual(compare.baseline_provenance(manifest, row), {
                         "baselineSourceCommit": expected["source"], "baselineWorkflowRun": expected["run"],
                     })
-                    artifact = LATEST_REFRESH["artifacts"][viewport] if refreshed else baseline["artifact"]
+                    artifact = refresh["artifacts"][viewport] if refresh else baseline["artifact"]
                     self.assertEqual(row["artifactId"], artifact)
                     self.assertEqual(row["rawCaptureSize"], baseline["size"])
-                    self.assertEqual((row["rawCaptureSha256"], row["baselineSha256"]), captures[row["file"]])
-                    self.assertEqual(row["reviewedDate"], LATEST_REFRESH["date"] if refreshed else baseline["date"])
+                    hashes = DETAIL_V2_HASHES[viewport] if row["file"] == "03-detail.png" else captures[row["file"]]
+                    self.assertEqual((row["rawCaptureSha256"], row["baselineSha256"]), hashes)
+                    self.assertEqual(row["reviewedDate"], expected["date"])
                     self.assertGreater(len(row["reviewReason"]), 100)
             self.assertEqual(len({row["reviewReason"] for row in manifest["screens"]}), 6)
 
@@ -346,11 +405,17 @@ class GoldenProvenanceTest(unittest.TestCase):
         for viewport, baseline in BASELINES.items():
             manifest = read_manifest(viewport)
             for row in manifest["screens"]:
-                if row["file"] in ("03-detail.png", "11-settings.png"):
+                if row["file"] == "11-settings.png":
                     self.assertEqual(row["sourceCommit"], LATEST_REFRESH["source"])
                     self.assertEqual(row["workflowRun"], LATEST_REFRESH["run"])
                     self.assertEqual(row["artifactId"], LATEST_REFRESH["artifacts"][viewport])
                     self.assertEqual(row["reviewedDate"], LATEST_REFRESH["date"])
+                elif row["file"] == "03-detail.png":
+                    old_section = review.split("### Refreshed 2026-12-15 per-screen captures", 1)[1]
+                    line = next(line for line in old_section.splitlines() if f"{viewport}/03-detail.png" in line)
+                    for value in (LATEST_REFRESH["source"], str(LATEST_REFRESH["run"]),
+                                  str(LATEST_REFRESH["artifacts"][viewport]), *SUPERSEDED_DETAIL[viewport]):
+                        self.assertIn(value, line)
                 else:
                     self.assertEqual(row["sourceCommit"], baseline["source"])
                     self.assertEqual(row["workflowRun"], baseline["run"])
@@ -376,6 +441,26 @@ class GoldenProvenanceTest(unittest.TestCase):
                     self.assertIn(f"{viewport}/{name}", section)
                     for value in hashes:
                         self.assertIn(value, section)
+
+    def test_detail_pilot_refresh_preserves_history_and_exact_evidence(self):
+        review = (ROOT / "design/ui/goldens/REVIEW.md").read_text()
+        previous, section = review.split("\n## Native detail pilot refresh · 2026-12-22", 1)
+        self.assertEqual(hashlib.sha256(previous.encode()).hexdigest(),
+                         "3b99f1c2bc5e88364be1b647c9754d9573036a43c7bef2f874d34bbaff92867c")
+        for value in (DETAIL_REFRESH["source"], str(DETAIL_REFRESH["run"]),
+                      *DETAIL_REFRESH["zipSha256"].values(), "The source run remains failed",
+                      "d14ac9a07a8533ae222e5c76f41a7f0669436155", "Pillow 11.3.0",
+                      "0.074136 / 0.222463", "0.073390 / 0.215424",
+                      "Codex visual review", "human review in the PR"):
+            self.assertIn(value, section)
+        for viewport in BASELINES:
+            for label, hashes in (("Superseded", SUPERSEDED_DETAIL[viewport]),
+                                  ("Refreshed", CAPTURES[viewport]["03-detail.png"])):
+                ledger = section.split(f"### {label} detail records", 1)[1]
+                line = next(line for line in ledger.splitlines() if f"{viewport}/03-detail.png" in line)
+                for value in hashes:
+                    self.assertIn(value, line)
+            self.assertIn(str(DETAIL_REFRESH["artifacts"][viewport]), section)
 
     def test_settings_review_preserves_prior_history_and_exact_capture_evidence(self):
         review = (ROOT / "design/ui/goldens/REVIEW.md").read_text()

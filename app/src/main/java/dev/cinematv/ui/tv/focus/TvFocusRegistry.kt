@@ -16,6 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class TvFocusRegistry {
     private val targets = mutableMapOf<Triple<String, String, String>, FocusRequester>()
     private val lazyRegions = mutableMapOf<Pair<String, String>, suspend (String, Int) -> String?>()
+    private val visibleTargets = mutableMapOf<Pair<String, String>, (String) -> Boolean>()
     fun attach(route: String, region: String, key: String, requester: FocusRequester) {
         targets[Triple(route, region, key)] = requester
     }
@@ -25,7 +26,15 @@ class TvFocusRegistry {
     fun attachLazyRegion(route: String, region: String, prepare: suspend (String, Int) -> String?) {
         lazyRegions[route to region] = prepare
     }
-    fun detachLazyRegion(route: String, region: String) { lazyRegions.remove(route to region) }
+    fun attachVisibleTargets(route: String, region: String, visible: (String) -> Boolean) {
+        visibleTargets[route to region] = visible
+    }
+    fun isFullyVisible(route: String, region: String, key: String): Boolean =
+        visibleTargets[route to region]?.invoke(key) == true
+    fun detachLazyRegion(route: String, region: String) {
+        lazyRegions.remove(route to region)
+        visibleTargets.remove(route to region)
+    }
     internal suspend fun restore(route: String, bookmark: FocusCoordinator.Bookmark?, isCurrent: () -> Boolean,
         beforeRequest: () -> Unit = {}): FocusRestoreResult {
         // Saved scroll offsets belong to the old ordering. Resolve the logical
@@ -72,6 +81,12 @@ fun RegisterLazyFocusRegion(model: CinemaViewModel, region: String, state: LazyL
     val registry = LocalTvFocusRegistry.current
     val currentKeys by rememberUpdatedState(itemKeys)
     DisposableEffect(route, region, state, registry) {
+        registry.attachVisibleTargets(route, region) { key ->
+            val layout = state.layoutInfo
+            val item = layout.visibleItemsInfo.firstOrNull { it.key == key }
+            item != null && item.offset >= layout.viewportStartOffset &&
+                item.offset + item.size <= layout.viewportEndOffset
+        }
         registry.attachLazyRegion(route, region) { key, fallbackIndex ->
             // A removed title (for example, marked not interested) falls back
             // to its old position inside this rail rather than waiting forever.

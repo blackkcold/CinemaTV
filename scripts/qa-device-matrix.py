@@ -12,7 +12,7 @@ DEVICES = [
      "classes": "dev.cinematv.TvUiRegressionTest,dev.cinematv.TvSettingsNavigationTest,dev.cinematv.TvPlaybackPreflightUiTest,dev.cinematv.TvWorkNavigationTest,dev.cinematv.TvManualWorkAssociationTest,dev.cinematv.TvLibraryCatalogControlsTest,dev.cinematv.TvRecommendationDashboardTest,dev.cinematv.GlassMaterialSmokeTest,dev.cinematv.ui.typography.NotoFontsDeviceTest,dev.cinematv.TvPageStateTest"},
     # The only production-entry TV lane: a real Android TV image, not a resized phone.
     {"name": "tvNative", "target": "google-tv", "api": 33, "size": "1920x1080", "density": 320,
-     "classes": "dev.cinematv.TvLaunchSmokeTest,dev.cinematv.MainActivityPathSmokeTest,dev.cinematv.TvSettingsNavigationTest,dev.cinematv.TvPlaybackPreflightUiTest,dev.cinematv.TvRouteBackTest,dev.cinematv.TvImeBackTest,dev.cinematv.TvPlayerBackLadderTest,dev.cinematv.ui.TvPlayerProgressCompositionTest,dev.cinematv.TvStatusDialogTest,dev.cinematv.playback.NativePlaybackSessionTest,dev.cinematv.SourceSubscriptionsUiTest#nativeTvRemoteCanReadLongPreviewAndFailedRefreshKeepsImportedSources,dev.cinematv.GlassMaterialSmokeTest"},
+     "classes": "dev.cinematv.TvLaunchSmokeTest,dev.cinematv.MainActivityPathSmokeTest,dev.cinematv.TvSettingsNavigationTest,dev.cinematv.TvPlaybackPreflightUiTest,dev.cinematv.TvRouteBackTest,dev.cinematv.TvImeBackTest,dev.cinematv.TvPlayerBackLadderTest,dev.cinematv.ui.TvPlayerProgressCompositionTest,dev.cinematv.TvStatusDialogTest,dev.cinematv.playback.NativePlaybackSessionTest,dev.cinematv.SourceSubscriptionsUiTest#nativeTvRemoteCanReadLongPreviewAndFailedRefreshKeepsImportedSources,dev.cinematv.GlassMaterialSmokeTest,dev.cinematv.TvTabFocusNavigationTest,dev.cinematv.TvPerformancePreferenceNavigationTest"},
     # Component/compatibility lanes on phone images: API and visual evidence, not TV identity.
     {"name": "tv29", "target": "default", "api": 29, "size": "1920x1080", "density": 320,
      "classes": "dev.cinematv.GlassMaterialSmokeTest,dev.cinematv.TvFieldChipTest,dev.cinematv.ui.typography.NotoFontsDeviceTest"},
@@ -37,11 +37,19 @@ DISPATCH_ONLY = [
 # main has not changed since the last successful scheduled run.
 ALIASES = {"canary": "compat26"}
 
+LEGACY_PERF = [
+    {"name": f"legacy{api}", "target": target, "api": api, "size": "1920x1080", "density": 320,
+     "classes": "dev.cinematv.TvLegacyPerformanceTest,dev.cinematv.TvPerformancePreferenceNavigationTest,dev.cinematv.TvTabFocusNavigationTest,dev.cinematv.TvRouteBackTest#detailBackReturnsToTheSectionThatOpenedIt,dev.cinematv.TvPlayerBackLadderTest#backClosesThePanelThenHidesTheControlsThenLeavesThePlayer,dev.cinematv.TvHomeDelayedFocusTest"}
+    for api, target in ((26, "google_apis"), (29, "default"), (31, "default"))
+]
+
 
 def select(target):
     target = ALIASES.get(target, target)
     if target == "all":
         return {"include": DEVICES}
+    if target == "legacyPerf":
+        return {"include": LEGACY_PERF}
     devices = [device for device in DEVICES + DISPATCH_ONLY if device["name"] == target]
     if not devices:
         raise ValueError(f"Unknown QA target: {target!r}; expected all, canary, phone, tv1080, tv4k, compat26, reliability, tvNative, tv29, tv31 or tv36")
