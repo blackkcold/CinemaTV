@@ -7,7 +7,7 @@
 - 本次stable APK使用固定生产签名。旧调试预览的签名可能不同，不能保证从旧预览覆盖安装到正式包。
 - 出现 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 时请停止安装，不要为了消除报错直接卸载。卸载会删除本地设置、收藏、片库和观看进度；当前没有通用导出恢复或跨设备同步。
 
-历史版本：[Stable 0.12.1](releases/v0.12.1.md)、[Stable 0.12.0](releases/v0.12.0.md) 和 [Dev 0.13.0-dev.2](releases/v0.13.0-dev.2.md) 的安装边界见各自记录。
+历史版本：[Stable 0.12.1](releases/v0.12.1.md)、[Stable 0.12.0](releases/v0.12.0.md) 和 [Dev 0.13.0-dev.2](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.2) 的安装边界见各自记录。
 
 ### 发布通道与升级边界
 
