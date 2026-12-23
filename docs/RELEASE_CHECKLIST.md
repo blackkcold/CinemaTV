@@ -1,7 +1,16 @@
 # CinemaTV release acceptance scope
 
-Status: current Dev **0.13.0-dev.4 / code29**, latest Stable **0.12.1 / code28**. Historical records follow.
-This is not physical Android TV, codec/HDR or hardware-performance certification.
+Latest published Stable is **0.13.0 / code 30**. Latest published Dev is
+**0.13.0-dev.4 / code 29**. The ledger has nextCode 31 and no reservation.
+
+| Item | Verified record |
+|---|---|
+| Source | `6dcef26ce791d6a6525b17dc49595bb220a95117` |
+| Signed APK SHA-256 | `a6d9f5420643d898740b979b98b605df52186beb09f68c620c1203425c84ebac` |
+| Public certificate SHA-256 | `0798f1686a28ae4a386a376efcabba3a4c4bb547de760210d944a58455092e8c` |
+| Stable feed SHA-256 | `dca323ce728d3ba2edb471d8752c704f4b026ea2d6488d5c4e1469b66cb8673f` |
+| Stable feed validity | 2026-12-23 10:10:27 UTC to 2026-12-30 10:10:27 UTC |
+| Acceptance | [Stable release evidence](evidence/2026-12-23-release-v0.13.0.md) |
 
 ## Current Dev29 release record
 
