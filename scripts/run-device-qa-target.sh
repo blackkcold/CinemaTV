@@ -10,6 +10,9 @@ TARGET=$1
 export CINEMA_TARGET="$TARGET"
 shift
 case "$TARGET" in
+  legacy26|legacy29|legacy31)
+    exec python3 scripts/qa-legacy-perf.py "$TARGET" "$@"
+    ;;
   phone|tv1080)
     : "${RUNNER_TEMP:?RUNNER_TEMP is required for the isolated official server}"
     exec python3 scripts/libretv-contracts/android_acceptance.py \

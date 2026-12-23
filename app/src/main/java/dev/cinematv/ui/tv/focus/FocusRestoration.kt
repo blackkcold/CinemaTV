@@ -23,6 +23,7 @@ class TvNavigationFocusOwner(private val isAvailable: () -> Boolean = { true }) 
         private set
     internal var contentAcquisition: Long = 0
         private set
+    private var navigationAtLastContent: Long = 0
     val available: Boolean get() = isAvailable()
     val hasFocus: Boolean get() = available && focused
     private var restoreGeneration = 0L
@@ -37,7 +38,15 @@ class TvNavigationFocusOwner(private val isAvailable: () -> Boolean = { true }) 
         focused = hasFocus
     }
 
-    internal fun acquireContentFocus() { contentAcquisition++ }
+    internal fun acquireContentFocus() {
+        contentAcquisition++
+        navigationAtLastContent = acquisition
+    }
+
+    /** A default navigation icon may focus before any content. Only a later
+     * navigation acquisition after actual content focus represents a departure. */
+    internal val navigationAfterContent: Boolean
+        get() = hasFocus && contentAcquisition > 0 && acquisition > navigationAtLastContent
 
     /** Passive UI-thread diagnostics. No snapshot state or per-frame callbacks. */
     fun snapshot() = TvFocusSnapshot(hasFocus, acquisition, contentAcquisition, restoreRoute, restoreState,
@@ -62,6 +71,37 @@ class TvNavigationFocusOwner(private val isAvailable: () -> Boolean = { true }) 
             restoreState = result
             restoreFinishedAtNanos = System.nanoTime()
         }
+    }
+}
+
+/** Tracks content acquired during this HOME visit, independently of earlier pages. */
+internal class HomeInitialFocusVisit(private val owner: TvNavigationFocusOwner?) {
+    private val contentAtEntry = owner?.contentAcquisition
+    fun guard(route: String, bookmark: FocusCoordinator.Bookmark?) =
+        HomeInitialFocusGuard(route, bookmark, owner, contentAtEntry)
+}
+
+/** Guards HOME's delayed first hero focus, including data arriving after input. */
+internal class HomeInitialFocusGuard(
+    private val route: String,
+    private val bookmark: FocusCoordinator.Bookmark?,
+    private val owner: TvNavigationFocusOwner?,
+    private val contentAtEntry: Long?,
+) {
+    private val navigation = owner?.acquisition
+    private val content = owner?.contentAcquisition
+
+    fun canRequest(currentRoute: String, currentBookmark: FocusCoordinator.Bookmark?, tabSwitchEnabled: Boolean): Boolean {
+        if (route != currentRoute || bookmark !== currentBookmark ||
+            (currentBookmark != null && currentBookmark.region != HomeRegions.HERO) ||
+            (tabSwitchEnabled && owner?.hasFocus == true) ||
+            (owner?.navigationAfterContent == true && owner.contentAcquisition != contentAtEntry) ||
+            owner?.contentAcquisition != content) return false
+        val currentNavigation = owner?.acquisition
+        // The platform may put its first automatic focus on the navigation bar
+        // before any content is mounted. Allow that one initial acquisition.
+        return currentNavigation == navigation ||
+            (navigation == 0L && currentNavigation == 1L && content == 0L)
     }
 }
 

@@ -2,13 +2,13 @@ package dev.cinematv.ui.tv.components
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -88,14 +88,21 @@ fun AmbientArtwork(modifier: Modifier = Modifier, seed: Int = 0) {
     val tint = remember(seed) {
         listOf(Color(0xFF253B50), Color(0xFF45323C), Color(0xFF253F42), Color(0xFF353249))[seed.and(Int.MAX_VALUE) % 4]
     }
-    Canvas(modifier.background(TvColors.Background)) {
-        drawRect(Brush.radialGradient(listOf(tint, Color.Transparent), center = Offset(size.width * .76f, size.height * .36f), radius = size.width * .65f))
-        drawRect(Brush.linearGradient(listOf(Color.Transparent, Color(0x803D5361), Color.Transparent), start = Offset(0f, size.height * .64f), end = Offset(size.width, size.height * .16f)))
-        for (i in 0..6) {
-            val y = size.height * (.30f + i * .047f)
-            drawLine(Color.White.copy(alpha = .012f + i * .002f), Offset(size.width * .30f, y), Offset(size.width, y - size.height * .12f), strokeWidth = (i + 1) * 2f)
+    Spacer(modifier.background(TvColors.Background).drawWithCache {
+        if (size.width <= 0f || size.height <= 0f) return@drawWithCache onDrawBehind { }
+        val radial = Brush.radialGradient(listOf(tint, Color.Transparent),
+            center = Offset(size.width * .76f, size.height * .36f), radius = size.width * .65f)
+        val linear = Brush.linearGradient(listOf(Color.Transparent, Color(0x803D5361), Color.Transparent),
+            start = Offset(0f, size.height * .64f), end = Offset(size.width, size.height * .16f))
+        onDrawBehind {
+            drawRect(radial)
+            drawRect(linear)
+            for (i in 0..6) {
+                val y = size.height * (.30f + i * .047f)
+                drawLine(Color.White.copy(alpha = .012f + i * .002f), Offset(size.width * .30f, y), Offset(size.width, y - size.height * .12f), strokeWidth = (i + 1) * 2f)
+            }
         }
-    }
+    })
 }
 
 /** Decode before swapping; a failed or portrait-sized image resolves to fallback. */

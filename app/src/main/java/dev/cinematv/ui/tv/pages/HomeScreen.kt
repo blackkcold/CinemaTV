@@ -61,6 +61,7 @@ fun HomeScreen(
     val registry = LocalTvFocusRegistry.current
     val navigationDown = LocalTvNavigationDown.current
     val navigationOwner = LocalNavigationFocusOwner.current
+    val initialFocusVisit = remember(model.focusRoute, navigationOwner) { HomeInitialFocusVisit(navigationOwner) }
     val tabSwitch = LocalTvTabFocusSwitch.current
     val navHasFocus = rememberUpdatedState(LocalNavigationHasFocus.current)
     val scope = rememberCoroutineScope()
@@ -81,11 +82,13 @@ fun HomeScreen(
     val emptyActionInteractive = showsEmptyState && !isFirstConnection && connectionAction != ConnectionAction.WAIT
     // The hero is a manual, independent shelf: available movies first, then series,
     // then the bounded discovery result for a LibreTV-only install. It never auto-advances.
-    val heroItems = when {
-        model.featured.isNotEmpty() -> model.featured.take(8)
-        model.tvShows.isNotEmpty() -> model.tvShows.take(8)
-        discovery.items.isNotEmpty() -> discovery.items.take(8)
-        else -> emptyList()
+    val heroItems = remember(model.featured, model.tvShows, discovery.items) {
+        when {
+            model.featured.isNotEmpty() -> model.featured.take(8)
+            model.tvShows.isNotEmpty() -> model.tvShows.take(8)
+            discovery.items.isNotEmpty() -> discovery.items.take(8)
+            else -> emptyList()
+        }
     }
     val homeItemsByKey = remember(continueItems, model.featured, model.tvShows, discovery.items) {
         (continueItems + model.featured + model.tvShows + discovery.items)
@@ -101,22 +104,17 @@ fun HomeScreen(
         emptyActionInteractive -> emptyTarget
         else -> null
     }
-    val historyKeys = continueItems.map { it.presentationKey }
-    val featuredKeys = model.featured.map { it.presentationKey }
-    val seriesKeys = model.tvShows.map { it.presentationKey }
-    val discoveryKeys = discovery.items.map { it.presentationKey }
-    val rows = HomeFocusTraversal.rows(historyKeys, featuredKeys, seriesKeys, discoveryKeys,
-        heroInteractive = true, emptyInteractive = emptyActionInteractive)
+    val rowsCache = remember(model) { HomeRowsCache() }
+    val rows = rowsCache.rows(continueItems, model.featured, model.tvShows, discovery.items, emptyActionInteractive)
 
     /** Read the rows again inside a key handler: composition order is not a contract. */
     fun currentRows(): List<HomeRow> {
         val historyNow = model.continueWatching()
-        return HomeFocusTraversal.rows(
-            historyKeys = historyNow.map { it.presentationKey },
-            featuredKeys = model.featured.map { it.presentationKey },
-            seriesKeys = model.tvShows.map { it.presentationKey },
-            discoveryKeys = model.discovery.items.map { it.presentationKey },
-            heroInteractive = true,
+        return rowsCache.rows(
+            history = historyNow,
+            featured = model.featured,
+            series = model.tvShows,
+            discovery = model.discovery.items,
             emptyInteractive = historyNow.isEmpty() && model.featured.isEmpty() &&
                 model.tvShows.isEmpty() && model.discovery.items.isEmpty() && !model.discovery.loading &&
                 model.connectionState != ConnectionState.Unconfigured &&
@@ -316,7 +314,7 @@ fun HomeScreen(
 
     val entryBookmark = remember { model.focusCoordinator.last(model.focusRoute) }
     var prepared by remember { mutableStateOf(false) }
-    LaunchedEffect(historyKeys, featuredKeys, seriesKeys, discoveryKeys, showsEmptyState) {
+    LaunchedEffect(rows, showsEmptyState) {
         // Data changes only invalidate an unfinished focus request. They must never move the
         // viewport or pull focus back to the entry bookmark while the user is browsing.
         verticalJob?.cancel()
@@ -338,12 +336,18 @@ fun HomeScreen(
     LaunchedEffect(prepared, heroItems.isNotEmpty()) {
         if (!initialHeroFocusDone && prepared && heroItems.isNotEmpty() &&
             (homeBookmark == null || homeBookmark.region == HomeRegions.HERO)) {
-            val acquisition = navigationOwner?.contentAcquisition
-            withFrameNanos { }; withFrameNanos { }
-            if (model.focusRoute != route || (model.tvFocusTabSwitch &&
-                ((navigationOwner?.hasFocus ?: navHasFocus.value) ||
-                    navigationOwner?.contentAcquisition != acquisition))) return@LaunchedEffect
-            runCatching { entry.requestFocus() }
+            val guard = initialFocusVisit.guard(route, model.focusCoordinator.last(route))
+            fun current() = guard.canRequest(model.focusRoute, model.focusCoordinator.last(route), model.tvFocusTabSwitch)
+            // User input may acquire navigation or another content target during either
+            // frame, even when Tab switching is disabled. The initial empty hero can
+            // also have held focus before the replacement hero was composed.
+            if (current()) {
+                withFrameNanos { }
+                if (current()) {
+                    withFrameNanos { }
+                    if (current()) runCatching { entry.requestFocus() }
+                }
+            }
             initialHeroFocusDone = true
         }
     }
@@ -365,17 +369,14 @@ fun HomeScreen(
                             HomeRailFocusHeader(currentHomeItem, model, layout.gutter)
                         } else {
                             val heroFocusTarget = rememberFocusTarget(model, HomeRegions.HERO, "primary")
-                            if (heroItems.isEmpty()) {
-                                SideEffect { onHeroItemChanged(null) }
-                                CinemaHero(null, model, belowFocus = heroBelow, primaryTarget = heroFocusTarget,
+                            // Keep the primary focus node at one composition location when
+                            // the empty hero receives its first catalog item.
+                            TvHero(maxOf(1, heroItems.size), Modifier.height(layout.heroHeight)) { page ->
+                                val heroItem = heroItems.getOrNull(page)
+                                SideEffect { onHeroItemChanged(heroItem) }
+                                CinemaHero(heroItem, model, eyebrow = if (heroItem == null) "" else heroEyebrow,
+                                    belowFocus = heroBelow, primaryTarget = heroFocusTarget,
                                     onPrimaryPlaced = heroHandoff::placed)
-                            } else {
-                                TvHero(heroItems.size, Modifier.height(layout.heroHeight)) { page ->
-                                    val heroItem = heroItems[page]
-                                    SideEffect { onHeroItemChanged(heroItem) }
-                                    CinemaHero(heroItem, model, eyebrow = heroEyebrow, belowFocus = heroBelow,
-                                        primaryTarget = heroFocusTarget, onPrimaryPlaced = heroHandoff::placed)
-                                }
                             }
                         }
                     }

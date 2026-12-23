@@ -110,11 +110,15 @@ class DeviceMatrixTest(unittest.TestCase):
     def test_workflow_offers_every_target_and_all_test_classes_exist(self):
         root = SCRIPTS.parent
         workflow = (root / ".github/workflows/tv-smoke.yml").read_text()
-        self.assertIn("options: [all, phone, tv1080, tv4k, tvNative, tv29, tv31, tv36, compat26, reliability]", workflow)
+        self.assertIn("options: [all, phone, tv1080, tv4k, tvNative, tv29, tv31, tv36, compat26, reliability, legacyPerf]", workflow)
         all_names = [device["name"] for device in matrix.select("all")["include"]]
         self.assertNotIn("reliability", all_names)
         self.assertEqual(matrix.select("reliability")["include"], matrix.DISPATCH_ONLY)
-        for device in matrix.DEVICES + matrix.DISPATCH_ONLY:
+        self.assertEqual(matrix.select("legacyPerf")["include"], matrix.LEGACY_PERF)
+        self.assertEqual([(d["api"], d["target"]) for d in matrix.LEGACY_PERF],
+                         [(26, "google_apis"), (29, "default"), (31, "default")])
+        self.assertTrue(set(all_names).isdisjoint(d["name"] for d in matrix.LEGACY_PERF))
+        for device in matrix.DEVICES + matrix.DISPATCH_ONLY + matrix.LEGACY_PERF:
             for selector in device["classes"].split(","):
                 class_name, _, method = selector.partition("#")
                 path = root / "app/src/androidTest/java" / (class_name.replace(".", "/") + ".kt")

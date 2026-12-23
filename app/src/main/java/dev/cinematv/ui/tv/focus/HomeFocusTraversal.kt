@@ -1,5 +1,8 @@
 package dev.cinematv.ui.tv.focus
 
+import dev.cinematv.data.MediaItem
+import dev.cinematv.ui.shared.presentationKey
+
 /**
  * Stable semantic regions for the HOME page.
  *
@@ -37,6 +40,38 @@ internal data class HomeTarget(
     val itemKey: String,
     val fallbackIndex: Int,
 )
+
+/**
+ * HOME's lists are immutable snapshots from the view model. Key handlers must
+ * read the latest lists even before recomposition, but repeated guards in one
+ * focus transaction can share the projection while those references match.
+ */
+internal class HomeRowsCache {
+    private var history: List<MediaItem>? = null
+    private var featured: List<MediaItem>? = null
+    private var series: List<MediaItem>? = null
+    private var discovery: List<MediaItem>? = null
+    private var emptyInteractive = false
+    private var cached: List<HomeRow>? = null
+
+    fun rows(history: List<MediaItem>, featured: List<MediaItem>, series: List<MediaItem>,
+        discovery: List<MediaItem>, emptyInteractive: Boolean): List<HomeRow> {
+        cached?.let {
+            if (this.history === history && this.featured === featured && this.series === series &&
+                this.discovery === discovery && this.emptyInteractive == emptyInteractive) return it
+        }
+        val rows = HomeFocusTraversal.rows(history.map { it.presentationKey }, featured.map { it.presentationKey },
+            series.map { it.presentationKey }, discovery.map { it.presentationKey },
+            heroInteractive = true, emptyInteractive = emptyInteractive)
+        this.history = history
+        this.featured = featured
+        this.series = series
+        this.discovery = discovery
+        this.emptyInteractive = emptyInteractive
+        cached = rows
+        return rows
+    }
+}
 
 /**
  * Pure vertical traversal for HOME. No Compose state, no focus requests, no logging:

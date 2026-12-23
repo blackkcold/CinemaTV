@@ -37,11 +37,19 @@ DISPATCH_ONLY = [
 # main has not changed since the last successful scheduled run.
 ALIASES = {"canary": "compat26"}
 
+LEGACY_PERF = [
+    {"name": f"legacy{api}", "target": target, "api": api, "size": "1920x1080", "density": 320,
+     "classes": "dev.cinematv.TvLegacyPerformanceTest,dev.cinematv.TvPerformancePreferenceNavigationTest,dev.cinematv.TvTabFocusNavigationTest,dev.cinematv.TvRouteBackTest#detailBackReturnsToTheSectionThatOpenedIt,dev.cinematv.TvPlayerBackLadderTest#backClosesThePanelThenHidesTheControlsThenLeavesThePlayer,dev.cinematv.TvHomeDelayedFocusTest"}
+    for api, target in ((26, "google_apis"), (29, "default"), (31, "default"))
+]
+
 
 def select(target):
     target = ALIASES.get(target, target)
     if target == "all":
         return {"include": DEVICES}
+    if target == "legacyPerf":
+        return {"include": LEGACY_PERF}
     devices = [device for device in DEVICES + DISPATCH_ONLY if device["name"] == target]
     if not devices:
         raise ValueError(f"Unknown QA target: {target!r}; expected all, canary, phone, tv1080, tv4k, compat26, reliability, tvNative, tv29, tv31 or tv36")
