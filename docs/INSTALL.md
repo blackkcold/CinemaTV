@@ -2,18 +2,20 @@
 
 ## 下载与兼容性
 
-- 下载 [v0.11.0 Stable](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0)（code 21），或选择最新 [v0.13.0-dev.3 Dev](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.3)（code 27，[下载 APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.3/CinemaTV-0.13.0-dev.3-code27-dev.apk)）。Dev APK SHA-256 为 `4a479181da967d7a861c4475c9e7fb447130c286591d47e9058fb22a62b6f1d7`。核对 Release 中的 SHA-256 与生产证书指纹。历史 v0.7 预览和截图仍保留原版本归属。
+- 下载 [v0.12.1 Stable](https://github.com/blackkcold/CinemaTV/releases/tag/v0.12.1)（code 28），或选择最新 [v0.13.0-dev.4 Dev](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.4)（code 29，[下载 APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.4/CinemaTV-0.13.0-dev.4-code29-dev.apk)）。Dev APK SHA-256 为 `d546dac8675bff5dcac7e12f2f01c4946efe474160f36098666cd989b3c23ce2`。历史 v0.11.0 / code 21 与 v0.13.0-dev.3 / code 27 仍保留原版本归属。
 - 同一 APK 支持 Android TV / Google TV 和 Android 手机；最低 Android 8.0（API 26），包名 `dev.cinematv`。
 - Stable 与 Dev APK 使用同一固定生产签名。旧调试预览的签名可能不同，不能保证从旧预览覆盖安装到正式包。
 - 出现 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 时请停止安装，不要为了消除报错直接卸载。卸载会删除本地设置、收藏、片库和观看进度；当前没有通用导出恢复或跨设备同步。
 
 ### 发布通道与升级边界
 
-已公开 Stable `0.11.0 / code 21` 与最新 Dev `0.13.0-dev.3 / code 27` APK。Stable 更新清单仍记录于 2026年12月10日06:43:54 UTC 到期；过期仅阻止获取更新，不影响已安装 APK 使用。Dev 的 `channel-dev/update.json` 清单现已公开，有效至 `2026-12-25 06:40:03 UTC`。Dev APK 也可从上述 GitHub Release 下载。APK 或 feed 发布不代表所有设备和网络场景都经过测试。两条线（`dev-compose` 与 `main`）都不包含豆瓣个人账号模块（已移除）。
+已公开 Stable `0.12.1 / code 28` 与最新 Dev `0.13.0-dev.4 / code 29` APK。Stable 清单的历史到期记录为 2026年12月10日06:43:54 UTC；过期仅阻止获取更新，不影响已安装 APK 使用。Dev 的 `channel-dev/update.json` 有效至 `2026-12-30 06:47:13 UTC`。APK 或 feed 发布不代表所有设备和网络场景都经过测试。两条线（`dev-compose` 与 `main`）都不包含豆瓣个人账号模块（已移除）。
 
-两通道同包名、同证书，不能并排安装。订阅选择不等于已安装通道，只有实际升级后才改变安装版本及图标。只接受更大的 versionCode。可从已发布 Dev code 20 覆盖升级到 Stable code 21；不能从 Stable code 21 反向覆盖安装 Dev code 20。当前 Stable code 21 可升级到 Dev code 27。安装 code 27 后不能直接退回 Stable code 21，需等待更高 code 的 Stable 版本。Dev code 22 与 code 23 已消费但未发布。不要为切换渠道先卸载。Dev `0.13.0-dev.3` / code `27` 已发布，可从已发布 Dev code 24 覆盖升级。
+两通道同包名、同证书，不能并排安装。订阅选择不等于已安装通道，只有实际升级后才改变安装版本及图标。只接受更大的 versionCode。历史上可从已发布 Dev code 20 覆盖升级到 Stable code 21，不能从 Stable code 21 反向覆盖安装 Dev code 20。Dev code 22 与 code 23 已消费但未发布。Dev code 27 和 Stable code 28 均可升级到 Dev code 29。安装 code 29 后不能直接退回 Stable code 28，需等待更高 code 的 Stable 版本。不要为切换渠道先卸载。
 
-Stable 未明确保存渠道选择时，升级 Dev 后默认渠道变为 Dev。已验证的是在 Dev 内明确选择 Stable 后重启保留，不是升级前明确偏好的迁移，也不代表所有设置或数据兼容。
+Google TV API34 隔离模拟器已验证 Dev code 27 → 29 覆盖升级、启动、方向键与部分合成偏好保留。未验证全量数据迁移或实体电视。
+
+Stable 未明确保存渠道选择时，升级 Dev 后默认渠道变为 Dev。已验证的是在 Dev 内明确选择 Stable 后重启保留，不是升级前明确渠道偏好的迁移，也不代表所有设置或数据兼容。
 
 只有实际发布说明确认的版本与签名才构成可用升级路径。调试签名不能无损转换为另一把生产签名；不要假设切换通道可以降级或恢复被卸载的数据。相关开发：[更新通道 PR](https://github.com/blackkcold/CinemaTV/pull/27)。
 

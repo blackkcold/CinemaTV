@@ -1,13 +1,26 @@
 # CinemaTV release acceptance scope
 
-Status: historical Stable **v0.8.0** record followed by the current Dev **0.13.0-dev.3 / code27** release record below.
-Dev **0.8.0-dev.2 / code12** remains a separate historical prerelease with its scoped
-acceptance later in this file. The current Dev27 APK and channel-dev feed are public;
-Dev11 remains unpublished. Codes 22 and 23 remain consumed and unpublished. Stable and main exclude the account module.
+Status: current Dev **0.13.0-dev.4 / code29**, latest Stable **0.12.1 / code28**. Historical records follow.
 This is not physical Android TV, codec/HDR or hardware-performance certification.
-A stable channel label does not mean every possible device or workflow was tested.
 
-## Current Dev27 release record
+## Current Dev29 release record
+
+| Field | Value |
+|---|---|
+| Version | `0.13.0-dev.4`, code `29` |
+| Release URL | https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.4 |
+| APK URL | https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.4/CinemaTV-0.13.0-dev.4-code29-dev.apk |
+| Source SHA | `da80e3bb2a5e617eba1a20a0b2954e7dbb770fec` |
+| APK SHA-256 / bytes | `d546dac8675bff5dcac7e12f2f01c4946efe474160f36098666cd989b3c23ce2` / `63309459` |
+| Update feed expiry | `2026-12-30 06:47:13 UTC` |
+| CI and signed-install acceptance | See `docs/evidence/2026-12-23-release-v0.13.0-dev.4.md` |
+
+Dev **0.8.0-dev.2 / code12** remains a separate historical prerelease with its scoped
+acceptance later in this file. Dev11 remains unpublished. Codes 22 and 23 remain consumed
+and unpublished. Stable and main exclude the account module. A stable channel label
+does not mean every possible device or workflow was tested.
+
+## Historical Dev27 release record
 
 | Field | Value |
 |---|---|
@@ -19,7 +32,7 @@ A stable channel label does not mean every possible device or workflow was teste
 | Update feed expiry | `2026-12-25 06:40:03 UTC` |
 | CI and signed-install acceptance | See `docs/evidence/2026-12-18-release-v0.13.0-dev.3.md` |
 
-The code22 candidate was unpublished and consumed. Code23 was signed but not released after post-sign remote-control re-entry testing found the Settings focus error; its source and artifact hashes remain in `docs/releases/v0.13.0-dev.1.md`. Do not reuse either version code. Code 24 remains the prior published Dev release; code 28 is reserved for the next Stable candidate.
+The code22 candidate was unpublished and consumed. Code23 was signed but not released after post-sign remote-control re-entry testing found the Settings focus error; its source and artifact hashes remain in `docs/releases/v0.13.0-dev.1.md`. Do not reuse either version code. Code 24 remains the prior published Dev release; code 28 is the published Stable 0.12.1 release.
 
 
 ## Stable release identity and source
