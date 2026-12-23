@@ -1,19 +1,19 @@
 # Stable / dev updates
 
-Published APKs are [stable **0.11.0 / code 21**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.11.0)
-and the latest Dev [**0.13.0-dev.3 / code 27**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.3). The Dev APK is [available here](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.3/CinemaTV-0.13.0-dev.3-code27-dev.apk) with SHA-256 `4a479181da967d7a861c4475c9e7fb447130c286591d47e9058fb22a62b6f1d7`.
+Published APKs are [stable **0.12.1 / code 28**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.12.1)
+and the latest Dev [**0.13.0-dev.4 / code 29**](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.4). The Dev APK is [available here](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.4/CinemaTV-0.13.0-dev.4-code29-dev.apk) with SHA-256 `d546dac8675bff5dcac7e12f2f01c4946efe474160f36098666cd989b3c23ce2`.
 Both use the public identity in `release/signing-identity.json`; private signing
-material remains outside GitHub. The stable feed is public, but its published manifest
-expired on 2026-12-10 06:43:54 UTC; refreshing it is part of the next stable release.
+material remains outside GitHub. The historical stable manifest expired on
+2026-12-10 06:43:54 UTC; refreshing it is part of a stable release.
 The Dev feed at `https://github.com/blackkcold/CinemaTV/releases/download/channel-dev/update.json`
-is published for code 27 and is valid through `2026-12-25 06:40:03 UTC`.
+is published for code 29 and is valid through `2026-12-30 06:47:13 UTC`.
 Neither line contains the personal-account experiment (removed by `95376a5`); the
 anonymous public-list channel and the diagnostic log ship in both.
 This release APK explicitly enables user-initiated update checks. Ordinary builds
 still default to disabled network updates, and debug APKs always disable them.
 
-APK publication and active feed verification are separate records. The code27 APK and
-Dev feed payload are recorded in `docs/evidence/2026-12-18-release-v0.13.0-dev.3.md`;
+APK publication and active feed verification are separate records. The code29 APK and
+Dev feed payload are recorded in `docs/evidence/2026-12-23-release-v0.13.0-dev.4.md`;
 review their exact hashes, signature and expiry there. Final feed/download/installer
 acceptance scope is limited to the devices and steps listed in that evidence. Existing preview pipelines remain unchanged. The
 obsolete production workflow is a fail-closed notice with no signing-secret
@@ -65,7 +65,7 @@ not tested. This distinction must not be reported as universal preference retent
 1. Fixed HTTPS endpoints:
    `https://github.com/blackkcold/CinemaTV/releases/download/channel-dev/update.json`
    and `.../channel-stable/update.json`. These are the fixed channel locations. Both
-   feeds are public; the Dev manifest currently expires at `2026-12-25 06:40:03 UTC`.
+   feeds are public; the Dev manifest currently expires at `2026-12-30 06:47:13 UTC`.
    A release APK alone does not prove a feed is current or valid; verify the actual
    response, signature, payload identity and expiry independently.
 2. Envelope: `{ "schema": 1, "payload": "<base64 UTF-8 JSON>", "signature": "<base64>" }`.
@@ -90,9 +90,9 @@ not tested. This distinction must not be reported as universal preference retent
    read permission. There is no storage permission, DownloadManager, trust-all TLS,
    unsigned fallback, untrusted URL setting, background polling or silent install.
 
-The public stable manifest expired at **2026-12-10 06:43:54 UTC**. Its exact
+The historical 0.11.0 stable manifest expired at **2026-12-10 06:43:54 UTC**. Its exact
 payload-byte signature and publicly downloaded bytes were independently verified.
-The code27 Dev manifest is public until `2026-12-25 06:40:03 UTC`. Expiry blocks
+The code29 Dev manifest is public until `2026-12-30 06:47:13 UTC`. Expiry blocks
 obtaining updates from a manifest, not use of an already installed APK; remote retrieval
 checks are not a substitute for final-APK installer acceptance.
 
@@ -246,36 +246,22 @@ export/import migration needs to exist before offering a data-preserving move.
 ## Public unsigned candidate transfer
 
 `build-unsigned-candidate.sh` is the unsigned, no-credential candidate pipeline for both
-channels. The latest published Stable is 0.11.0 / code 21 and the latest published Dev is
-0.13.0-dev.3 / code 27. Codes 22 and 23 remain consumed but unpublished. The
+channels. The latest published Stable is 0.12.1 / code 28 and the latest published Dev is
+0.13.0-dev.4 / code 29. Codes 22 and 23 remain consumed but unpublished. The
 0.12.0-dev.1 / code 22 candidate was not published. The 0.13.0-dev.1 / code 23 candidate was signed;
 fresh install and in-place upgrade passed, but the post-sign remote-control recheck found
 incorrect focus restoration on settings re-entry, so publication was terminated. Do not
-reuse either code or attach the code23 artifacts to a release. Code 24 is the published
-0.13.0-dev.2 candidate; code 27 is the published 0.13.0-dev.3 candidate, both described in
-the release and evidence records. Earlier Dev12 was built separately with the
-account-candidate workflow; that module has since been removed.
+reuse either code. Code 24 is the published 0.13.0-dev.2 candidate; code 27 is the published
+0.13.0-dev.3 candidate and code 29 is the published 0.13.0-dev.4 candidate.
+Earlier Dev12 was built separately with the account-candidate workflow; that module has since been removed.
 
-`build-unsigned-candidate.sh` supports these two entries in one global
-versionCode sequence:
-
-| Invocation | Channel | Version | Code | Output | Published |
-|---|---|---|---|---|---|
-| no argument (unchanged default), or `stable` | stable | `0.11.0` | `21` | `candidate/` | yes, `v0.11.0` |
-| `dev` | dev | `0.13.0-dev.3` | `27` | `candidate-dev/` | published as `v0.13.0-dev.3` |
-
-The stable candidate is built from `main`, which carries the accepted `dev-compose`
-payload. The personal-account module was removed from both lines by `95376a5`; the
-Gradle stable guard remains as a regression fence even though those paths are absent. Codes 10 (`v0.8.0`), 12 (`v0.8.0-dev.2`), 13 (the archived TV Web build),
-14 (`v0.9.0-dev.2`), 15 (`v0.9.0-dev.3`), 16 (`v0.9.0`), 17 (`v0.9.0-dev.4`),
-18 (`v0.9.0-dev.5`), 19 (`v0.10.0`), 20 (`v0.11.0-dev.1`) and 21 (`v0.11.0`)
-are recorded releases. Code 22 was consumed by the unpublished 0.12.0-dev.1 unsigned
-candidate; code 23 was consumed by the rejected unpublished 0.13.0-dev.1 candidate;
-code 24 is the published 0.13.0-dev.2 candidate and code 27 is the published
-0.13.0-dev.3 candidate; codes 25 and 26 are published Stable 0.11.1 and 0.12.0
-releases, and code 28 is the published Stable 0.12.1 release. The machine-readable
-`release/version-ledger.json` records codes 27 and 28 as published (`nextCode` 29)
-with no outstanding reservation, validated by `scripts/updates/version-ledger.py`.
+Historical candidate invocations included stable 0.11.0 / code 21 and Dev 0.13.0-dev.3 / code 27.
+The candidate script explicitly specifies its version and must match the ledger reservation
+before a new release build. The stable candidate is built from `main`; Dev from `dev-compose`. The personal-account module was removed
+from both lines by `95376a5`; the Gradle stable guard remains a regression fence.
+Codes 25 and 26 are published Stable 0.11.1 and 0.12.0, and code 28 is published Stable
+0.12.1. The machine-readable ledger records code 29 as published, with nextCode 30 and
+no outstanding reservation.
 
 The dedicated stable and dev CI jobs check out the exact workflow SHA (the tested
 merge commit on a PR), not a moving branch. Each builds release bytes with the
