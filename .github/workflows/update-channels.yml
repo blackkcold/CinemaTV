@@ -168,7 +168,7 @@ jobs:
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -1)
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .cache/cinematv-noto-fonts
           key: noto-fonts-v2-${{ hashFiles('scripts/fonts/noto-fonts.lock.json') }}
@@ -298,7 +298,7 @@ jobs:
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -1)
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .cache/cinematv-noto-fonts
           key: noto-fonts-v2-${{ hashFiles('scripts/fonts/noto-fonts.lock.json') }}
@@ -402,7 +402,7 @@ jobs:
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -1)
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .cache/cinematv-noto-fonts
           key: noto-fonts-v2-${{ hashFiles('scripts/fonts/noto-fonts.lock.json') }}
@@ -436,7 +436,7 @@ jobs:
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -1)
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .cache/cinematv-noto-fonts
           key: noto-fonts-v2-${{ hashFiles('scripts/fonts/noto-fonts.lock.json') }}
