@@ -9,7 +9,7 @@ Stable feed readback at 2026-12-23 10:15:58 UTC recorded SHA-256 `dca323ce728d3b
 The public signing certificate SHA-256 is `0798f1686a28ae4a386a376efcabba3a4c4bb547de760210d944a58455092e8c`.
 The Dev 0.13.0-dev.4 APK SHA-256 is
 `d546dac8675bff5dcac7e12f2f01c4946efe474160f36098666cd989b3c23ce2`.
-Its feed was verified through 2026-12-30 06:47:13 UTC.
+The Dev feed at `https://github.com/blackkcold/CinemaTV/releases/download/channel-dev/update.json` was verified through 2026-12-30 06:47:13 UTC.
 See [docs/evidence/2026-12-23-release-v0.13.0.md](evidence/2026-12-23-release-v0.13.0.md) for the verified scope.
 The shared ledger records code 30 as published, nextCode 31, with no reservation.
 Stable and Dev use the public identity in release/signing-identity.json.
@@ -239,13 +239,41 @@ same-package in-place migration to the new key. Do not uninstall, clear data or
 suggest that a channel toggle bypasses Android signing. A separate, tested
 export/import migration needs to exist before offering a data-preserving move.
 
-## Unsigned candidate transfer
+## Public unsigned candidate transfer
 
-Stable 0.13.0 / code 30 has been published. The former code 30 candidate
-must not be reused. The next globally available code is 31 and has no
-reservation. Reserve a new version and code before preparing a candidate.
-The Dev safety fixture is not a release candidate. Dev build configuration
-remains on dev-compose.
+`build-unsigned-candidate.sh` is the unsigned, no-credential candidate pipeline for both
+channels. The published Stable is 0.13.0 / code 30 and the published Dev is
+0.13.0-dev.4 / code 29. Codes 22 and 23 remain consumed but unpublished. The
+0.12.0-dev.1 / code 22 candidate was not published. The 0.13.0-dev.1 / code 23
+candidate was signed; fresh install and in-place upgrade passed, but the
+post-sign remote-control recheck found incorrect focus restoration on settings
+re-entry, so publication was terminated. Do not reuse either code. Code 24
+is published 0.13.0-dev.2, code 27 is published 0.13.0-dev.3 and code 29 is
+published 0.13.0-dev.4. Earlier Dev12 was built separately with the
+account-candidate workflow; that module has since been removed by `95376a5`.
+
+Historical candidate invocations included stable 0.11.0 / code 21 and Dev
+0.13.0-dev.3 / code 27. The candidate script explicitly specifies its version
+and must match the ledger reservation before a new release build. The stable
+candidate is built from `main`; Dev from `dev-compose`. Codes 25 and 26 are
+published Stable 0.11.1 and 0.12.0, and code 28 is published Stable 0.12.1.
+The ledger records code 30 as published, nextCode 31, with no reservation.
+
+The dedicated stable and dev CI jobs check out the exact workflow SHA (the tested
+merge commit on a PR), not a moving branch. Each builds release bytes with the
+updater enabled and explicit `cinematvUnsignedCandidate=true`. This mode rejects
+every signing credential and outputs an unsigned, non-installable artifact labeled
+**NOT FOR INSTALLATION**. Its receipt records source commit/tree, originating PR
+head, app/backdrop source trees, app build configuration, workflow run/attempt,
+packaged identity and unsigned APK SHA-256. Existing output is not overwritten.
+Gradle also rejects production signing variables in GitHub Actions. No private
+key is needed to compile public code, and neither candidate job signs or publishes.
+
+The external signer must compare this receipt and APK hash before signing, verify
+the signed APK's package/channel/version/minSdk and approved public certificate,
+and record its new hash. Only the signed bytes can undergo final installer/device
+acceptance. The unsigned candidate, test-key fixtures and earlier debug evidence
+are never a production release. The candidate job does not publish or certify it.
 
 ## Release provenance preflight
 

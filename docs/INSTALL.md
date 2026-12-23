@@ -9,9 +9,11 @@
 
 ### 发布通道与升级边界
 
-当前 Stable 为 0.13.0 / code 30，Dev 为 0.13.0-dev.4 / code 29。Stable 清单于 2026-12-23 10:15:58 UTC 读回，有效至 2026-12-30 10:10:27 UTC。使用前请核对 Release 和对应清单的版本、签名与有效期。Dev 清单有效至 2026-12-30 06:47:13 UTC。两条线（dev-compose 与 main）均不包含豆瓣个人账号模块。
+当前 Stable 为 0.13.0 / code 30，Dev 为 0.13.0-dev.4 / code 29。Stable 清单于 2026-12-23 10:15:58 UTC 读回，有效至 2026-12-30 10:10:27 UTC。使用前请核对 Release 和对应清单的版本、签名与有效期。Dev 清单有效至 2026-12-30 06:47:13 UTC。两条线（dev-compose 与 main）都不包含豆瓣个人账号模块。
 
-两通道同包名、同证书，不能并排安装。只接受更大的 versionCode。已安装 Dev code 29 时，Stable code 30 的版本号方向允许升级，实际安装仍由系统校验。从 Stable 切回 Dev 需等待更高 code 的 Dev 包。明确订阅 Dev 的用户请检查通道选择。签名不兼容时停止安装，不要为切换通道先卸载。
+历史上可从已发布 Dev code 20 覆盖升级到 Stable code 21，不能从 Stable code 21 反向覆盖安装 Dev code 20。Dev code 22 与 code 23 已消费但未发布。
+
+两通道同包名、同证书，不能并排安装。只接受更大的 versionCode。已安装 Dev code 29 时，Stable code 30 的版本号方向允许升级，实际安装仍由系统校验。从 Stable 切回 Dev 需等待更高 code 的 Dev 包。已安装 code 30 后不能直接退回 Stable code 28。明确订阅 Dev 的用户请检查通道选择。签名不兼容时停止安装，不要为切换通道先卸载。
 
 Google TV API34 隔离模拟器已验证 Dev code 27 → 29 覆盖升级、启动、方向键与部分合成偏好保留。未验证全量数据迁移或实体电视。
 
