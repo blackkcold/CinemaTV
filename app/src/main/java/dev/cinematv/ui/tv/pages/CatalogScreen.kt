@@ -41,11 +41,15 @@ fun CatalogScreen(model: CinemaViewModel, series: Boolean) {
     RestorePageFocus(model)
     val entryBookmark = remember(model.focusRoute) { model.focusCoordinator.last(model.focusRoute) }
     val navigationHasFocus by rememberUpdatedState(LocalNavigationHasFocus.current)
+    val navigationOwner = LocalNavigationFocusOwner.current
     var initialFilterFocusDone by remember(model.focusRoute) { mutableStateOf(false) }
     LaunchedEffect(model.focusRoute, all.isEmpty()) {
         if (!initialFilterFocusDone && !navigationHasFocus && all.isNotEmpty() &&
             (entryBookmark == null || entryBookmark.region != region)) {
+            val acquisition = navigationOwner?.contentAcquisition
             withFrameNanos { }; withFrameNanos { }
+            if (model.focusRoute != route || (model.tvFocusTabSwitch && (navigationHasFocus ||
+                navigationOwner?.hasFocus == true || navigationOwner?.contentAcquisition != acquisition))) return@LaunchedEffect
             runCatching { entry.requestFocus() }
             initialFilterFocusDone = true
         }

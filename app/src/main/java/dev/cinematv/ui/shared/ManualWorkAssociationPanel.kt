@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import dev.cinematv.CinemaViewModel
 import dev.cinematv.data.MediaDomainMapper
 import dev.cinematv.data.MediaItem
@@ -21,6 +22,8 @@ import dev.cinematv.data.library.associationEvidence
 import dev.cinematv.data.library.visibleAssociationItems
 import kotlinx.coroutines.delay
 import dev.cinematv.ui.tv.components.GlassAction
+import dev.cinematv.ui.tv.components.TvDialogSurface
+import dev.cinematv.ui.tv.components.TvDialogHeading
 import dev.cinematv.ui.mobile.MobileGlassOutlinedButton
 import dev.cinematv.ui.tv.design.TvColors
 import dev.cinematv.ui.tv.focus.awaitFocus
@@ -68,13 +71,16 @@ fun ManualWorkAssociationPanel(model: CinemaViewModel, tv: Boolean) {
     val visibleCandidates = visibleAssociationItems(candidates, renderTime)
     val visibleTarget = target?.let { visibleAssociationItems(listOf(it), renderTime).firstOrNull() }
     val close = remember(sourceId) { FocusRequester() }
-    Dialog(onDismissRequest = { editing = false }) {
+    Dialog(onDismissRequest = { editing = false }, properties = DialogProperties(usePlatformDefaultWidth = !tv)) {
         LaunchedEffect(Unit) { if (tv) awaitFocus(close) { editing } }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 620.dp).background(TvColors.Background).padding(20.dp)
+        val panel: @Composable () -> Unit = {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 620.dp)
+            .then(if (tv) Modifier else Modifier.background(TvColors.Background)).padding(20.dp)
             .testTag("association-dialog-list"),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Text("本地作品关联", color = TvColors.Text, fontSize = 22.sp)
+                if (tv) TvDialogHeading("本地作品关联", "核对本机片源与作品证据")
+                else Text("本地作品关联", color = TvColors.Text, fontSize = 22.sp)
                 AssociationButton(model, tv, "close", "取消 / 返回", Modifier.focusRequester(close)) { editing = false }
                 Text(safeSource?.let(::associationEvidence) ?: "资料已过期，请关闭后重新查看", color = TvColors.Text, fontSize = 14.sp)
                 Text("只改变本机导航。不会修改外部 ID、片源、剧集身份、收藏、状态或进度。请选择已保存在本机的目标片源，不会根据标题自动匹配。", color = TvColors.Secondary, fontSize = 13.sp)
@@ -125,6 +131,8 @@ fun ManualWorkAssociationPanel(model: CinemaViewModel, tv: Boolean) {
                 }
             }
         }
+        }
+        if (tv) TvDialogSurface(Modifier.fillMaxWidth(.82f)) { panel() } else panel()
     }
 }
 
@@ -133,7 +141,7 @@ private fun AssociationButton(model: CinemaViewModel, tv: Boolean, id: String, l
     modifier: Modifier = Modifier, action: () -> Unit) {
     val target = rememberFocusTarget(model, "association", id)
     val tagged = modifier.testTag("association-$id").focusRequester(target)
-    if (tv) GlassAction(label, tagged.fillMaxWidth().heightIn(min = 48.dp),
+    if (tv) GlassAction(label, tagged.fillMaxWidth().heightIn(min = 48.dp), destructive = id == "unlink",
         onFocus = { model.focusCoordinator.remember(model.focusRoute, "association", id) }, onClick = action)
     else MobileGlassOutlinedButton(onClick = action, modifier = tagged.heightIn(min = 48.dp)) { Text(label) }
 }

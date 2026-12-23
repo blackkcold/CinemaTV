@@ -25,7 +25,8 @@ import dev.cinematv.data.MediaItem
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.shared.LibraryProgressReview
 import dev.cinematv.ui.shared.LibraryProgressReviews
-import dev.cinematv.ui.tv.components.CinemaGlassSurface
+import dev.cinematv.ui.tv.components.TvDialogSurface
+import dev.cinematv.ui.tv.components.TvDialogHeading
 import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.design.TvColors
 import dev.cinematv.ui.tv.design.LocalTvLayout
@@ -76,8 +77,9 @@ internal fun LibraryProgressReviewDialog(model: CinemaViewModel, onDismiss: () -
     val close = remember { FocusRequester() }
     val reviews = remember(model.libraryVersion) { LibraryProgressReviews.project(model.repo.library.snapshot) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        CinemaGlassSurface(Modifier.fillMaxWidth(.86f).fillMaxHeight(.88f), radius = 26.dp, level = GlassRenderMode.BASIC) {
+        TvDialogSurface(Modifier.fillMaxWidth(.86f).fillMaxHeight(.88f)) {
             Column(Modifier.padding(26.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                TvDialogHeading("观看记录回顾", "核对旧片单记录与当前作品")
                 GlassAction("返回资料库", Modifier.focusRequester(close).width(155.dp).height(40.dp), onClick = onDismiss)
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     libraryProgressReviewItems(reviews) { item -> onDismiss(); model.open(item) }

@@ -27,7 +27,8 @@ class MobileLibraryCatalogControlsTest {
 
 @RunWith(AndroidJUnit4::class)
 class TvLibraryCatalogControlsTest {
-    @get:Rule val rule = createAndroidComposeRule<TvTestActivity>()
+    val rule = createAndroidComposeRule<TvTestActivity>()
+    @get:Rule val rules = org.junit.rules.RuleChain.outerRule(TvTestLibraryIsolationRule()).around(rule)
     @Test fun unconfiguredCatalogNeverRequestsUpstream() = metadataBoundary(rule, rule.activity)
     @Test fun browseAndSearchLoadMore() = catalogControls(rule, rule.activity, true)
     @Test fun partialThenExpiredPage() = catalogControls(rule, rule.activity, true, expired = true)
@@ -153,6 +154,7 @@ private fun discoveryCatalogControls(rule: ComposeContentTestRule, activity: Com
         rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         rule.onNodeWithTag("catalog-panel-open").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
         rule.onNodeWithTag("catalog-panel-close").assertIsFocused()
+        PilotV2Evidence.capture(activity, "discovery-pagination", rule)
         rule.onNode(isDialog()).performKeyInput { pressKey(Key.DirectionDown) }
         rule.onNodeWithTag("catalog-more:false").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
         rule.waitUntil(15000) { model.movieBrowse.pages == 2 && !model.movieBrowse.loading }
@@ -212,6 +214,7 @@ private fun libraryControls(rule: ComposeContentTestRule, activity: ComponentAct
             activate(rule.onNodeWithText(trigger).performScrollTo(), tv)
             rule.onNodeWithText(title).assertExists()
             if (tv) rule.onNodeWithText("取消").assertIsFocused()
+        if (tv) PilotV2Evidence.capture(activity, "history-cleanup-confirm", rule)
         }
         fun assertPreserved() = rule.runOnIdle {
             assertEquals(12000L, model.repo.library.snapshot.progress(item, 0)!!.positionMs)

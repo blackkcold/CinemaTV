@@ -1,8 +1,8 @@
 # CinemaTV release acceptance scope
 
 Status: **Stable v0.12.1 / code 28 is the latest published Stable release.**
-The latest published Dev is **v0.13.0-dev.3 / code 27**. Its feed is public through
-2026-12-25 06:40:03 UTC. Stable v0.12.1 and its signed Stable feed were read back
+The latest published Dev is **v0.13.0-dev.4 / code 29**. Its feed is public through
+2026-12-30 06:47:13 UTC. Stable 0.13.0 / code 30 is reserved for an unsigned candidate only. Stable v0.12.1 and its signed Stable feed were read back
 and verified on 2026-12-18. The Stable feed is valid through 2026-12-25 07:22:08 UTC.
 Stable v0.12.0 / code 26 and Stable v0.11.1 / code 25 are previous published Stable releases. The older Stable 0.11.0 feed expired on 2026-12-10 06:43:54 UTC. Codes 22 and 23
 were consumed by unpublished candidates and must not be reused. Code 20 belongs to

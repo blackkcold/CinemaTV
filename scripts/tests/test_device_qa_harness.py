@@ -60,7 +60,7 @@ class DeviceMatrixTest(unittest.TestCase):
             {"name": 'tv4k', "target": 'default', "api": 33, "size": '3840x2160', "density": 640,
              "classes": 'dev.cinematv.TvUiRegressionTest,dev.cinematv.TvSettingsNavigationTest,dev.cinematv.TvPlaybackPreflightUiTest,dev.cinematv.TvWorkNavigationTest,dev.cinematv.TvManualWorkAssociationTest,dev.cinematv.TvLibraryCatalogControlsTest,dev.cinematv.TvRecommendationDashboardTest,dev.cinematv.GlassMaterialSmokeTest,dev.cinematv.ui.typography.NotoFontsDeviceTest,dev.cinematv.TvPageStateTest'},
             {"name": 'tvNative', "target": 'google-tv', "api": 33, "size": '1920x1080', "density": 320,
-             "classes": 'dev.cinematv.TvLaunchSmokeTest,dev.cinematv.MainActivityPathSmokeTest,dev.cinematv.TvSettingsNavigationTest,dev.cinematv.TvPlaybackPreflightUiTest,dev.cinematv.TvRouteBackTest,dev.cinematv.TvImeBackTest,dev.cinematv.TvPlayerBackLadderTest,dev.cinematv.ui.TvPlayerProgressCompositionTest,dev.cinematv.TvStatusDialogTest,dev.cinematv.playback.NativePlaybackSessionTest,dev.cinematv.SourceSubscriptionsUiTest#nativeTvRemoteCanReadLongPreviewAndFailedRefreshKeepsImportedSources,dev.cinematv.GlassMaterialSmokeTest'},
+             "classes": 'dev.cinematv.TvLaunchSmokeTest,dev.cinematv.MainActivityPathSmokeTest,dev.cinematv.TvSettingsNavigationTest,dev.cinematv.TvPlaybackPreflightUiTest,dev.cinematv.TvRouteBackTest,dev.cinematv.TvImeBackTest,dev.cinematv.TvPlayerBackLadderTest,dev.cinematv.ui.TvPlayerProgressCompositionTest,dev.cinematv.TvStatusDialogTest,dev.cinematv.playback.NativePlaybackSessionTest,dev.cinematv.SourceSubscriptionsUiTest#nativeTvRemoteCanReadLongPreviewAndFailedRefreshKeepsImportedSources,dev.cinematv.GlassMaterialSmokeTest,dev.cinematv.TvTabFocusNavigationTest,dev.cinematv.TvPerformancePreferenceNavigationTest'},
             {"name": 'tv29', "target": 'default', "api": 29, "size": '1920x1080', "density": 320,
              "classes": 'dev.cinematv.GlassMaterialSmokeTest,dev.cinematv.TvFieldChipTest,dev.cinematv.ui.typography.NotoFontsDeviceTest'},
             {"name": 'tv31', "target": 'default', "api": 31, "size": '1920x1080', "density": 320,
@@ -110,11 +110,15 @@ class DeviceMatrixTest(unittest.TestCase):
     def test_workflow_offers_every_target_and_all_test_classes_exist(self):
         root = SCRIPTS.parent
         workflow = (root / ".github/workflows/tv-smoke.yml").read_text()
-        self.assertIn("options: [all, phone, tv1080, tv4k, tvNative, tv29, tv31, tv36, compat26, reliability]", workflow)
+        self.assertIn("options: [all, phone, tv1080, tv4k, tvNative, tv29, tv31, tv36, compat26, reliability, legacyPerf]", workflow)
         all_names = [device["name"] for device in matrix.select("all")["include"]]
         self.assertNotIn("reliability", all_names)
         self.assertEqual(matrix.select("reliability")["include"], matrix.DISPATCH_ONLY)
-        for device in matrix.DEVICES + matrix.DISPATCH_ONLY:
+        self.assertEqual(matrix.select("legacyPerf")["include"], matrix.LEGACY_PERF)
+        self.assertEqual([(d["api"], d["target"]) for d in matrix.LEGACY_PERF],
+                         [(26, "google_apis"), (29, "default"), (31, "default")])
+        self.assertTrue(set(all_names).isdisjoint(d["name"] for d in matrix.LEGACY_PERF))
+        for device in matrix.DEVICES + matrix.DISPATCH_ONLY + matrix.LEGACY_PERF:
             for selector in device["classes"].split(","):
                 class_name, _, method = selector.partition("#")
                 path = root / "app/src/androidTest/java" / (class_name.replace(".", "/") + ".kt")

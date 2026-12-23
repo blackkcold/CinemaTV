@@ -24,6 +24,7 @@ import dev.cinematv.CinemaViewModel
 import dev.cinematv.Page
 import dev.cinematv.ui.tv.components.GlassAction
 import dev.cinematv.ui.tv.components.TvField
+import dev.cinematv.ui.tv.components.TvDialogSurface
 import dev.cinematv.ui.mobile.MobileGlassOutlinedButton
 import dev.cinematv.ui.tv.design.TvColors
 import dev.cinematv.ui.tv.focus.awaitFocus
@@ -189,7 +190,9 @@ private fun PreviewSourceRow(name: String, url: String, tag: String, tv: Boolean
 @Composable
 fun SourceSubscriptionsDialog(model: CinemaViewModel, tv: Boolean = false, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(TvColors.Background).statusBarsPadding().navigationBarsPadding()
+        val panel: @Composable () -> Unit = {
+        Column(Modifier.fillMaxSize().then(if (tv) Modifier.padding(20.dp)
+            else Modifier.background(TvColors.Background).statusBarsPadding().navigationBarsPadding())
             .testTag("source-subscriptions-dialog")) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 SubscriptionAction("返回设置", "source-subscriptions-close", tv, onClick = onDismiss)
@@ -198,6 +201,8 @@ fun SourceSubscriptionsDialog(model: CinemaViewModel, tv: Boolean = false, onDis
                 onDismiss(); model.navigate(Page.SETTINGS)
             })
         }
+        }
+        if (tv) TvDialogSurface(Modifier.fillMaxWidth(.92f).fillMaxHeight(.9f)) { panel() } else panel()
     }
 }
 

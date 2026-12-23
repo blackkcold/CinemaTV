@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,7 +27,7 @@ import dev.cinematv.ui.tv.design.*
 import dev.cinematv.ui.tv.focus.*
 
 @Composable
-fun CinemaHero(item: MediaItem?, model: CinemaViewModel, eyebrow: String = "", compact: Boolean = false, belowFocus: FocusRequester? = null, reserveNavigation: Boolean = false, primaryTarget: FocusRequester? = null) {
+fun CinemaHero(item: MediaItem?, model: CinemaViewModel, eyebrow: String = "", compact: Boolean = false, belowFocus: FocusRequester? = null, reserveNavigation: Boolean = false, primaryTarget: FocusRequester? = null, onPrimaryPlaced: ((FocusRequester) -> Unit)? = null) {
     val layout = LocalTvLayout.current
     val entry = LocalContentFocus.current
     val navigation = LocalNavigationFocus.current
@@ -59,6 +60,9 @@ fun CinemaHero(item: MediaItem?, model: CinemaViewModel, eyebrow: String = "", c
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
                 GlassAction(heroLabel,
                     Modifier.focusRequester(entry).focusRequester(target).focusProperties { up = navigation; down = belowFocus ?: FocusRequester.Default }
+                        .then(if (onPrimaryPlaced == null) Modifier else Modifier.onGloballyPositioned {
+                            if (it.isAttached) onPrimaryPlaced(target)
+                        })
                         .width(164.dp).height(45.dp).testTag("home-hero-primary-action"), prominent = true,
                     enabled = item != null || action != ConnectionAction.WAIT,
                     onFocus = { model.focusCoordinator.remember(model.focusRoute, "hero", "primary") }) {

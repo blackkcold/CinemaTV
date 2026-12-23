@@ -1,5 +1,8 @@
 package dev.cinematv.ui.tv.focus
 
+import dev.cinematv.data.MediaItem
+import dev.cinematv.ui.shared.presentationKey
+
 /**
  * Stable semantic regions for the HOME page.
  *
@@ -39,10 +42,53 @@ internal data class HomeTarget(
 )
 
 /**
+ * HOME's lists are immutable snapshots from the view model. Key handlers must
+ * read the latest lists even before recomposition, but repeated guards in one
+ * focus transaction can share the projection while those references match.
+ */
+internal class HomeRowsCache {
+    private var history: List<MediaItem>? = null
+    private var featured: List<MediaItem>? = null
+    private var series: List<MediaItem>? = null
+    private var discovery: List<MediaItem>? = null
+    private var emptyInteractive = false
+    private var cached: List<HomeRow>? = null
+
+    fun rows(history: List<MediaItem>, featured: List<MediaItem>, series: List<MediaItem>,
+        discovery: List<MediaItem>, emptyInteractive: Boolean): List<HomeRow> {
+        cached?.let {
+            if (this.history === history && this.featured === featured && this.series === series &&
+                this.discovery === discovery && this.emptyInteractive == emptyInteractive) return it
+        }
+        val rows = HomeFocusTraversal.rows(history.map { it.presentationKey }, featured.map { it.presentationKey },
+            series.map { it.presentationKey }, discovery.map { it.presentationKey },
+            heroInteractive = true, emptyInteractive = emptyInteractive)
+        this.history = history
+        this.featured = featured
+        this.series = series
+        this.discovery = discovery
+        this.emptyInteractive = emptyInteractive
+        cached = rows
+        return rows
+    }
+}
+
+/**
  * Pure vertical traversal for HOME. No Compose state, no focus requests, no logging:
  * the page owns preparation, cancellation and the actual request.
  */
 internal object HomeFocusTraversal {
+    private val ordinaryRails = setOf(HomeRegions.CONTINUE, HomeRegions.FEATURED, HomeRegions.SERIES, HomeRegions.DISCOVERY)
+    fun isOrdinaryRail(region: String?) = region in ordinaryRails
+    fun fullyVisible(offset: Int, size: Int, viewportStart: Int, viewportEnd: Int): Boolean =
+        size > 0 && offset >= viewportStart && offset + size <= viewportEnd
+
+    fun canRequestVisibleTarget(
+        fromNavigation: Boolean, sourceRegion: String?, targetRegion: String,
+        rowFullyVisible: Boolean, itemFullyVisible: Boolean, current: Boolean,
+    ): Boolean = !fromNavigation && sourceRegion != null &&
+        isOrdinaryRail(sourceRegion) && isOrdinaryRail(targetRegion) &&
+        rowFullyVisible && itemFullyVisible && current
     /**
      * Rows in fixed vertical order: hero, continue, featured, series, discovery, empty.
      * A row is included only when it is interactive; status/loading text never is.

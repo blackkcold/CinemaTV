@@ -1,6 +1,5 @@
 package dev.cinematv.ui.tv.motion
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -9,10 +8,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
 import dev.cinematv.ui.tv.design.TvColors
 
@@ -46,12 +47,17 @@ fun LayeredPosterFrame(
         Box(Modifier.fillMaxSize().posterArtworkMotion(motion), content = artwork)
         // A live, independent face sheen. Reduced Motion retains its static focus
         // material; neither artwork bitmaps nor typography are raster-cached here.
-        if (focused && cardDepth) Canvas(Modifier.matchParentSize()) {
-            val center = Offset(size.width * (.5f + motion.rotationY / 20f), -size.height * .45f)
-            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .18f), Color.Transparent),
-                center = center, radius = size.width), radius = size.width,
-                center = Offset(size.width * .5f, -size.height * .45f))
-        }
+        if (focused && cardDepth) Box(Modifier.matchParentSize().drawWithCache {
+            val center = Offset(size.width * .5f, -size.height * .45f)
+            val brush = Brush.radialGradient(listOf(Color.White.copy(alpha = .18f), Color.Transparent),
+                center = center, radius = size.width)
+            onDrawBehind {
+                val shift = size.width * motion.rotationY / 20f
+                translate(left = shift) {
+                    drawCircle(brush, radius = size.width, center = center - Offset(shift, 0f))
+                }
+            }
+        })
         content()
     }
 }

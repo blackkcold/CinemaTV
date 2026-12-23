@@ -26,7 +26,8 @@ class MobileManualWorkAssociationTest {
 
 @RunWith(AndroidJUnit4::class)
 class TvManualWorkAssociationTest {
-    @get:Rule val rule = createAndroidComposeRule<TvTestActivity>()
+    val rule = createAndroidComposeRule<TvTestActivity>()
+    @get:Rule val rules = org.junit.rules.RuleChain.outerRule(TvTestLibraryIsolationRule()).around(rule)
     @Test fun explicitEvidenceCancelBackSpecialsUnknownUnlinkUndo() = associationEditor(rule, rule.activity, true)
 }
 
@@ -122,6 +123,7 @@ private fun associationEditor(rule: ComposeContentTestRule, activity: ComponentA
             dialogNode(hasText("目标证据：${associationEvidence(target)}")).assertExists()
             dialogNode(hasText("tmdb 外部 ID 冲突", substring = true)).assertExists()
             dialogNode(hasText("年份不同", substring = true)).assertExists()
+            if (tv) PilotV2Evidence.capture(activity, "association-evidence", rule)
         }
         fun closedWithFocus() {
             if (tv) {

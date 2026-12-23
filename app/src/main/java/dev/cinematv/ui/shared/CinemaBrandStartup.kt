@@ -47,13 +47,18 @@ fun CinemaBrandSession(
 ) {
     val context = LocalContext.current
     val capabilities = LocalBrandMotionCapabilities.current
-    val deviceLowCost = remember(context) {
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.let {
-            brandDeviceNeedsStaticMotion(it.isLowRamDevice, it.memoryClass)
-        } ?: true
+    val lowRam = if (capabilities != null) {
+        brandDeviceNeedsStaticMotion(capabilities.lowRam, capabilities.memoryClassMb)
+    } else remember(context) {
+        // Missing or broken vendor services must leave the header usable.
+        readPlatformHint(true) {
+            (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.let {
+                brandDeviceNeedsStaticMotion(it.isLowRamDevice, it.memoryClass)
+            } ?: true
+        }
     }
-    val lowRam = capabilities?.let { brandDeviceNeedsStaticMotion(it.lowRam, it.memoryClassMb) } ?: deviceLowCost
-    val animatorsEnabled = capabilities?.animatorsEnabled ?: ValueAnimator.areAnimatorsEnabled()
+    val animatorsEnabled = capabilities?.animatorsEnabled
+        ?: readPlatformHint(false) { ValueAnimator.areAnimatorsEnabled() }
     var finished by rememberSaveable { mutableStateOf(false) }
     val elapsed = remember { Animatable(if (finished) 6000f else 0f) }
     val animate = !reducedMotion && !lowCost && !lowRam && animatorsEnabled && !finished
