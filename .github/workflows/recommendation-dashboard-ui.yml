@@ -44,7 +44,7 @@ jobs:
             density: 320
             class: dev.cinematv.TvRecommendationDashboardTest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
