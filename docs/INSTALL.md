@@ -2,16 +2,18 @@
 
 ## 下载与兼容性
 
-- 下载 [v0.12.1 Stable](https://github.com/blackkcold/CinemaTV/releases/tag/v0.12.1)（code 28），或选择最新 [v0.13.0-dev.4 Dev](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.4)（code 29，[下载 APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.4/CinemaTV-0.13.0-dev.4-code29-dev.apk)）。Dev APK SHA-256 为 `d546dac8675bff5dcac7e12f2f01c4946efe474160f36098666cd989b3c23ce2`。历史 v0.11.0 / code 21 与 v0.13.0-dev.3 / code 27 仍保留原版本归属。
+- 下载 [v0.13.0 Stable](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0)（code 30，[APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0/CinemaTV-0.13.0-code30-stable.apk)），或选择 [v0.13.0-dev.4 Dev](https://github.com/blackkcold/CinemaTV/releases/tag/v0.13.0-dev.4)（code 29，[APK](https://github.com/blackkcold/CinemaTV/releases/download/v0.13.0-dev.4/CinemaTV-0.13.0-dev.4-code29-dev.apk)）。Stable APK SHA-256 为 `a6d9f5420643d898740b979b98b605df52186beb09f68c620c1203425c84ebac`。Dev APK SHA-256 为 `d546dac8675bff5dcac7e12f2f01c4946efe474160f36098666cd989b3c23ce2`。历史版本与截图保留原归属。
 - 同一 APK 支持 Android TV / Google TV 和 Android 手机；最低 Android 8.0（API 26），包名 `dev.cinematv`。
 - Stable 与 Dev APK 使用同一固定生产签名。旧调试预览的签名可能不同，不能保证从旧预览覆盖安装到正式包。
 - 出现 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 时请停止安装，不要为了消除报错直接卸载。卸载会删除本地设置、收藏、片库和观看进度；当前没有通用导出恢复或跨设备同步。
 
 ### 发布通道与升级边界
 
-已公开 Stable `0.12.1 / code 28` 与最新 Dev `0.13.0-dev.4 / code 29` APK。Stable 清单的历史到期记录为 2026年12月10日06:43:54 UTC；过期仅阻止获取更新，不影响已安装 APK 使用。Dev 的 `channel-dev/update.json` 有效至 `2026-12-30 06:47:13 UTC`。APK 或 feed 发布不代表所有设备和网络场景都经过测试。两条线（`dev-compose` 与 `main`）都不包含豆瓣个人账号模块（已移除）。
+当前 Stable 为 0.13.0 / code 30，Dev 为 0.13.0-dev.4 / code 29。Stable 清单于 2026-12-23 10:15:58 UTC 读回，有效至 2026-12-30 10:10:27 UTC。使用前请核对 Release 和对应清单的版本、签名与有效期。Dev 清单有效至 2026-12-30 06:47:13 UTC。两条线（dev-compose 与 main）都不包含豆瓣个人账号模块。
 
-两通道同包名、同证书，不能并排安装。订阅选择不等于已安装通道，只有实际升级后才改变安装版本及图标。只接受更大的 versionCode。历史上可从已发布 Dev code 20 覆盖升级到 Stable code 21，不能从 Stable code 21 反向覆盖安装 Dev code 20。Dev code 22 与 code 23 已消费但未发布。Dev code 27 和 Stable code 28 均可升级到 Dev code 29。安装 code 29 后不能直接退回 Stable code 28，需等待更高 code 的 Stable 版本。不要为切换渠道先卸载。
+历史上可从已发布 Dev code 20 覆盖升级到 Stable code 21，不能从 Stable code 21 反向覆盖安装 Dev code 20。Dev code 22 与 code 23 已消费但未发布。
+
+两通道同包名、同证书，不能并排安装。只接受更大的 versionCode。已安装 Dev code 29 时，Stable code 30 的版本号方向允许升级，实际安装仍由系统校验。从 Stable 切回 Dev 需等待更高 code 的 Dev 包。已安装 code 30 后不能直接退回 Stable code 28。明确订阅 Dev 的用户请检查通道选择。签名不兼容时停止安装，不要为切换通道先卸载。
 
 Google TV API34 隔离模拟器已验证 Dev code 27 → 29 覆盖升级、启动、方向键与部分合成偏好保留。未验证全量数据迁移或实体电视。
 
