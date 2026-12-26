@@ -20,7 +20,7 @@ The five original runtime JARs are RankSys core/novdiv/diversity 0.4.3, fastutil
 
 ## License/source delivery
 
-RankSys is MPL-2.0. fastutil and jOOL are Apache-2.0, with additional fastutil CERN attribution retained. CinemaTV's independently written adapter remains MIT. Full license texts, exact version attribution and three SHA256-pinned original RankSys source JARs are included under `assets/recommendation-third-party/` in the APK. The dashboard's license dialog reads these locally and can export a ZIP through Android's system document picker. The export contains only public library sources/notices, never preference vectors, titles, playback URLs or local history. No external account or storage permission is requested by the app.
+RankSys is MPL-2.0. fastutil and jOOL are Apache-2.0, with additional fastutil CERN attribution retained. CinemaTV's independently written adapter is MITNC-1.0. Full license texts, exact version attribution and three SHA256-pinned original RankSys source JARs are included under `assets/recommendation-third-party/` in the APK. The dashboard's license dialog reads these locally and can export a ZIP through Android's system document picker. The export contains only public library sources/notices, never preference vectors, titles, playback URLs or local history. No external account or storage permission is requested by the app.
 
 The source configuration is non-transitive and checks the exact three filenames plus pinned bytes, so it cannot accidentally bundle runtime JARs as sources. The system file picker may be absent on a TV, in which case the UI explains how to extract the same sources from the APK archive. This is engineering license/source delivery, not a claim of formal legal review of every upstream source file.
 

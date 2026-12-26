@@ -35,7 +35,7 @@ Reviewed reference: [DpadTV commit fa0fe3099aaa79d0716412f3cdf592d37952b60b](htt
 
 The reference uses website JSON and HTML, rather than demonstrating an official licensed API. Its [Top 250 path](https://github.com/blackkcold/DpadTV/blob/fa0fe3099aaa79d0716412f3cdf592d37952b60b/app/src/main/java/io/github/blackkcold/librepro/CollectionRepo.kt#L145-L163) requests only offsets 0 and 25. Its [request gate](https://github.com/blackkcold/DpadTV/blob/fa0fe3099aaa79d0716412f3cdf592d37952b60b/app/src/main/java/io/github/blackkcold/librepro/RequestGate.kt#L17-L83) and [response/cache handling](https://github.com/blackkcold/DpadTV/blob/fa0fe3099aaa79d0716412f3cdf592d37952b60b/app/src/main/java/io/github/blackkcold/librepro/CollectionRepo.kt#L173-L250) motivated the explicit 429, persistence, single-flight and freshness requirements above.
 
-No DpadTV implementation, bundled metadata, images or branding was copied. DpadTV's GPL license does not supply rights to Douban data, and CinemaTV's MIT source license does not supply those rights either.
+No DpadTV implementation, bundled metadata, images or branding was copied. DpadTV's GPL license does not supply rights to Douban data, and CinemaTV's project source license does not supply those rights either.
 
 ## What has not been established
 

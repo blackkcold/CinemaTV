@@ -1,6 +1,6 @@
 # Isolated official LibreTV contracts
 
-This is original MIT-licensed black-box test tooling, **not a LibreTV mock** and
+This is original MITNC-1.0-licensed black-box test tooling, **not a LibreTV mock** and
 not a copy of LibreTV implementation. It executes the separately downloaded,
 unmodified upstream AGPL-3.0-or-later standalone release in a disposable directory.
 No upstream implementation, dependencies, password or cookie is committed here.
