@@ -49,7 +49,7 @@ All font bytes are unmodified, not locally subsetted:
   This deliberately avoids another approximately 20 MB collection on TV devices.
 
 Both original copyright/OFL 1.1 licenses ship in `assets/fonts/`. Fonts remain under
-OFL, separate from the application's MIT source license. Do not strip the licenses.
+OFL, separate from the application's MITNC-1.0 source license. Do not strip the licenses.
 
 ## Weight-resolution correction
 
