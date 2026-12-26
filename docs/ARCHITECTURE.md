@@ -2,7 +2,7 @@
 
 ## Boundaries
 
-CinemaTV is an original MIT-licensed Android client. TV and mobile are separate native
+CinemaTV is an original source-available MITNC-1.0-licensed Android client. TV and mobile are separate native
 Compose presentations over one shared Kotlin core. LibreTV remains a separately deployed
 service. Source JSON parsing stays in `data/`; TV and mobile share the ViewModel, domain
 identity, repository and playback factory. `MainActivity` dispatches on

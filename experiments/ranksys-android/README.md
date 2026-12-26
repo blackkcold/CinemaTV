@@ -2,7 +2,7 @@
 
 This is **not a CinemaTV production dependency**. It evaluates the published `org.ranksys:RankSys-diversity:0.4.3` recommender implementation on minSdk26, with its real cosine-distance and MMR code. No network permission, account, licensed movie dataset or copied upstream implementation source is used. An emulator pass establishes only those API/ABI/functional checks, not low-end TV performance or recommendation quality.
 
-RankSys is [MPL 2.0](RANKSYS-MPL-2.0.txt); original source is [RankSys/RankSys](https://github.com/RankSys/RankSys) and the versioned Maven Central source artifact. Preserve MPL notices/source availability if eventually distributed. Other resolved modules retain their licenses. CinemaTV-authored harness code is MIT. No production licensing approval is inferred from this experiment.
+RankSys is [MPL 2.0](RANKSYS-MPL-2.0.txt); original source is [RankSys/RankSys](https://github.com/RankSys/RankSys) and the versioned Maven Central source artifact. Preserve MPL notices/source availability if eventually distributed. Other resolved modules retain their licenses. CinemaTV-authored harness code is MITNC-1.0. No production licensing approval is inferred from this experiment.
 
 Build: `gradle -p experiments/ranksys-android :app:assembleDebug :app:assembleDebugAndroidTest :app:reportDependencies`
 

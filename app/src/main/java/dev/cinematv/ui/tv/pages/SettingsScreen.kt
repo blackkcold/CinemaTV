@@ -590,7 +590,7 @@ fun SettingsScreen(model: CinemaViewModel, initialSection: Int = 0) {
                                     }
                                     item {
                                         Text(
-                                            "开源组件：Kotlin、AndroidX Compose、系统 WebView、Media3、Coil、Kyant Backdrop（Apache-2.0）。CinemaTV 原创代码采用 MIT 许可；第三方许可与修改说明随 APK 提供。\n仅添加你有权访问的服务器和内容源。",
+                                            "开源组件：Kotlin、AndroidX Compose、系统 WebView、Media3、Coil、Kyant Backdrop（Apache-2.0）。CinemaTV 原创代码采用 MITNC-1.0 许可；第三方许可与修改说明随 APK 提供。\n仅添加你有权访问的服务器和内容源。",
                                             color = TvColors.Secondary, fontSize = 13.sp, lineHeight = 22.sp
                                         )
                                     }
