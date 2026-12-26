@@ -118,7 +118,7 @@ The rendering engine is pinned to
 [Kyant0/AndroidLiquidGlass 896a94a](https://github.com/Kyant0/AndroidLiquidGlass/tree/896a94a3ade1cc1a940b92365f942a34971fecda),
 under Apache-2.0. `backdrop/NOTICE.md`, `LICENSE` and `upstream-lock.json` document
 source and modifications; license assets are packaged with the APK. CinemaTV's
-own integration is MIT. The earlier `GlassRenderPolicy`/StillLens tests document
+own integration is MITNC-1.0. The earlier `GlassRenderPolicy`/StillLens tests document
 the retired V4 renderer and do not govern this production renderer. Aerial's
 design/settings research was reference only, not copied implementation code.
 

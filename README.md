@@ -12,7 +12,7 @@ Native Compose TV, native Media3 playback and a separate touch interface.
 
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](docs/INSTALL.md)
 [![Stable](https://img.shields.io/github/v/release/blackkcold/CinemaTV?label=stable)](https://github.com/blackkcold/CinemaTV/releases)
-[![License: MIT](https://img.shields.io/badge/project%20license-MIT-blue.svg)](docs/LICENSING.md)
+[![License: MITNC-1.0](https://img.shields.io/badge/project%20license-MITNC--1.0-blue.svg)](docs/LICENSING.md)
 
 [下载 APK](https://github.com/blackkcold/CinemaTV/releases) · [安装](#安装) · [配置](#配置) · [更多文档](#更多文档)
 
@@ -78,4 +78,4 @@ CinemaTV 连接你自建的 [LibreTV](https://github.com/LibreSpark/LibreTV)，�
 - 来源与合规：[豆瓣公开访问](docs/DOUBAN_PUBLIC_ACCESS.md) · [豆瓣获取边界](docs/DOUBAN_ACQUISITION.md) · [许可与第三方](docs/LICENSING.md) · [第三方资产](docs/THIRD_PARTY_ASSETS.md)
 - 截图：[截图说明](docs/images/README.md)
 
-CinemaTV 原创代码采用 [MIT License](LICENSE)；第三方组件与字体许可见[许可与第三方](docs/LICENSING.md)。
+本仓库原创项目内容采用 [MITNC-1.0](LICENSE)（`LicenseRef-MITNC-1.0`），属于源码可用（source-available），并非 OSI 认可的开源许可。历史版本保留其原有许可；第三方组件和独立授权材料继续适用其原许可。 第三方组件与字体许可见[许可与第三方](docs/LICENSING.md)。
