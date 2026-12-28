@@ -14,7 +14,7 @@ Native LibreTV client for Android TV, Google TV and Android phones; browse, sear
 [![Stable](https://img.shields.io/github/v/release/blackkcold/CinemaTV?label=stable)](https://github.com/blackkcold/CinemaTV/releases)
 [![License: MITNC-1.0](https://img.shields.io/badge/project%20license-MITNC--1.0-blue.svg)](docs/LICENSING.md)
 
-[下载 Stable APK / Download](https://github.com/blackkcold/CinemaTV/releases/latest) · [安装 / Install](#安装) · [配置](#配置) · [更多文档](#更多文档)
+[下载 APK / Download (Stable / Dev)](https://github.com/blackkcold/CinemaTV/releases) · [安装 / Install](#安装) · [配置](#配置) · [更多文档](#更多文档)
 
 </div>
 
@@ -22,7 +22,7 @@ CinemaTV 连接你自建的 [LibreTV](https://github.com/LibreSpark/LibreTV)，�
 
 应用不附带公共片源、账号或影视内容。使用前需要配置自己的服务和有权访问的内容来源。本项目与 LibreTV、DpadTV 及所列第三方服务均无隶属关系。
 
-## 使用场景 / Use cases
+**使用场景 / Use cases**
 
 - **客厅电视：** 在 Android TV / Google TV 用方向键、OK 和返回键搜索自建 LibreTV 媒体，查看详情、选集和续播，无需在电视上操作网页界面。
 - **手机触屏：** 同一 APK 在 Android 手机上提供独立触控界面，使用自己的媒体目录；本地片库和观看进度不跨设备同步。
@@ -30,7 +30,7 @@ CinemaTV 连接你自建的 [LibreTV](https://github.com/LibreSpark/LibreTV)，�
 
 For a self-hosted LibreTV setup, install the same APK on Android TV or a phone (Android 8.0+), connect your server and use your authorized sources. Native Media3 playback supports source/episode selection and resume; M3U live TV and optional XMLTV are for subscriptions you have rights to use. CinemaTV ships no public streams, media, service account or hosted video library.
 
-[Download the latest stable APK](https://github.com/blackkcold/CinemaTV/releases/latest) · [Setup and upgrade guide](docs/INSTALL.md) · [Configuration](docs/CONFIGURATION.md)
+[Download the APK (choose Stable or Dev)](https://github.com/blackkcold/CinemaTV/releases) · [Setup and upgrade guide](docs/INSTALL.md) · [Configuration](docs/CONFIGURATION.md)
 
 ## 界面
 
@@ -64,7 +64,7 @@ For a self-hosted LibreTV setup, install the same APK on Android TV or a phone (
 
 最低要求 **Android 8.0 / API 26**。同一 APK 支持 Android TV / Google TV 与 Android 手机，包名 `dev.cinematv`。
 
-1. 从 [最新 Stable Release](https://github.com/blackkcold/CinemaTV/releases/latest) 下载 APK 并安装。
+1. 从 [Releases 中的 Stable 发布](https://github.com/blackkcold/CinemaTV/releases) 下载 APK 并安装。
 2. 打开「设置 → 连接服务」，填写自建 LibreTV 地址并按需登录。
 3. 在「片源与直播」使用服务端已配置的来源，或添加自己有权访问的 Apple CMS JSON API / M3U 订阅。
 
