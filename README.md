@@ -4,23 +4,33 @@
 
 # CinemaTV
 
-**为遥控器与触屏分别设计的 Android 影视客户端**
+**连接自建 LibreTV 的原生 Android TV / Google TV 影视客户端**
 
-Android TV · Google TV · Android 手机
+电视端遥控器 / D-pad · Android 手机触屏 · 原生 Compose / Media3 播放
 
-Native Compose TV, native Media3 playback and a separate touch interface.
+Native LibreTV client for Android TV, Google TV and Android phones; browse, search and play through your own authorized sources.
 
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](docs/INSTALL.md)
 [![Stable](https://img.shields.io/github/v/release/blackkcold/CinemaTV?label=stable)](https://github.com/blackkcold/CinemaTV/releases)
 [![License: MITNC-1.0](https://img.shields.io/badge/project%20license-MITNC--1.0-blue.svg)](docs/LICENSING.md)
 
-[下载 APK](https://github.com/blackkcold/CinemaTV/releases) · [安装](#安装) · [配置](#配置) · [更多文档](#更多文档)
+[下载 APK / Download (Stable / Dev)](https://github.com/blackkcold/CinemaTV/releases) · [安装 / Install](#安装) · [配置](#配置) · [更多文档](#更多文档)
 
 </div>
 
 CinemaTV 连接你自建的 [LibreTV](https://github.com/LibreSpark/LibreTV)，把浏览、搜索、选集、播放和本地片库放在同一个应用里。电视与手机使用各自的原生 Compose 界面，Media3 负责播放。
 
 应用不附带公共片源、账号或影视内容。使用前需要配置自己的服务和有权访问的内容来源。本项目与 LibreTV、DpadTV 及所列第三方服务均无隶属关系。
+
+**使用场景 / Use cases**
+
+- **客厅电视：** 在 Android TV / Google TV 用方向键、OK 和返回键搜索自建 LibreTV 媒体，查看详情、选集和续播，无需在电视上操作网页界面。
+- **手机触屏：** 同一 APK 在 Android 手机上提供独立触控界面，使用自己的媒体目录；本地片库和观看进度不跨设备同步。
+- **自有订阅与片库：** 只添加有权访问的 Apple CMS JSON API 或 M3U 订阅，XMLTV 节目单可选，本地推荐基于设备上的偏好与进度。
+
+For a self-hosted LibreTV setup, install the same APK on Android TV or a phone (Android 8.0+), connect your server and use your authorized sources. Native Media3 playback supports source/episode selection and resume; M3U live TV and optional XMLTV are for subscriptions you have rights to use. CinemaTV ships no public streams, media, service account or hosted video library.
+
+[Download the APK (choose Stable or Dev)](https://github.com/blackkcold/CinemaTV/releases) · [Setup and upgrade guide](docs/INSTALL.md) · [Configuration](docs/CONFIGURATION.md)
 
 ## 界面
 
@@ -54,7 +64,7 @@ CinemaTV 连接你自建的 [LibreTV](https://github.com/LibreSpark/LibreTV)，�
 
 最低要求 **Android 8.0 / API 26**。同一 APK 支持 Android TV / Google TV 与 Android 手机，包名 `dev.cinematv`。
 
-1. 从 [Releases](https://github.com/blackkcold/CinemaTV/releases) 下载 APK 并安装。
+1. 从 [Releases](https://github.com/blackkcold/CinemaTV/releases) 选择 Stable 正式版或 Dev 测试版 APK，并按[安装指南](docs/INSTALL.md)核对通道与签名。
 2. 打开「设置 → 连接服务」，填写自建 LibreTV 地址并按需登录。
 3. 在「片源与直播」使用服务端已配置的来源，或添加自己有权访问的 Apple CMS JSON API / M3U 订阅。
 
