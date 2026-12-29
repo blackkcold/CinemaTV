@@ -23,7 +23,7 @@ Stable 未明确保存渠道选择时，升级 Dev 后默认渠道变为 Dev。�
 
 ## 首次使用
 
-1. 通过 U 盘、设备文件管理器，或 `adb install -r CinemaTV-0.11.0-code21-stable.apk` 安装。
+1. 从上方所选的 Stable 或 Dev Release 下载 APK，通过 U 盘、设备文件管理器，或使用 `adb install -r` 加上实际下载的 APK 文件名安装。例如当前 Stable 为 `adb install -r CinemaTV-0.13.0-code30-stable.apk`，当前 Dev 为 `adb install -r CinemaTV-0.13.0-dev.4-code29-dev.apk`；二选一，按所下载版本替换文件名，不要把旧版命令用于新版安装。覆盖安装前先核对上述签名与版本号边界。
 2. 打开设置 →「连接与账户」，输入自建 LibreTV 地址；如服务需要密码，完成登录。
 3. 使用服务器已配置的片源，或在「片源与订阅」添加有权访问的 Apple CMS JSON API。
 4. 直播添加 M3U 订阅；XMLTV 节目单地址可选。只有可访问的订阅和媒体流才可播放。
